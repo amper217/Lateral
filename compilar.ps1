@@ -27,7 +27,7 @@ if ($p.ExitCode) { throw "La vista previa falló (código $($p.ExitCode)): revis
 
 # Las capturas del README salen de las vistas.
 New-Item -ItemType Directory -Force "$dir\docs\capturas" | Out-Null
-foreach ($n in 'rgb', 'otras', 'ajustes_es', 'ajustes_en', 'cristal', 'claro') { Copy-Item "$dir\vista\vista_$n.png" "$dir\docs\capturas\$n.png" -Force }
+foreach ($n in 'rgb', 'otras', 'ajustes_es', 'ajustes_en', 'cristal', 'claro', 'cristal_oscuro', 'cristal_blanco', 'aurora') { Copy-Item "$dir\vista\vista_$n.png" "$dir\docs\capturas\$n.png" -Force }
 
 if ($Prueba) {
     foreach ($caso in 'datos', 'iconos', 'barra') {

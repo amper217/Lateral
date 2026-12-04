@@ -1052,11 +1052,25 @@ static class Estilos
         {
             case "gx":
             case "neon":
+            case "aurora":
+            case "atardecer":
+            case "oceano":
             case "rgb":
             default:
                 var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.25, 0.5), SpreadMethod = GradientSpreadMethod.Repeat };
                 Color fondo;
-                if (c.Estilo == "gx" || c.Estilo == "neon")
+                Color[] tramo;
+                if (Degradados.TryGetValue(c.Estilo, out tramo))
+                {
+                    // Degradados con nombre: corren igual que el arcoíris, con su propio fondo apenas teñido.
+                    for (int k = 0; k < tramo.Length; k++) g.GradientStops.Add(new GradientStop(tramo[k], k / (double)(tramo.Length - 1)));
+                    g.RelativeTransform = flujo;
+                    p.Acento = tramo[1];
+                    p.Animado = true;
+                    fondo = tenido(tramo[1]);
+                    p.Resalte = Solido(Alfa(tramo[1], 52));
+                }
+                else if (c.Estilo == "gx" || c.Estilo == "neon")
                 {
                     Color a = c.Estilo == "gx" ? Color.FromRgb(0xFA, 0x1E, 0x4E) : acento;
                     Color b = c.Estilo == "gx" ? Color.FromRgb(0xFF, 0x4F, 0xA8) : Mas(a, 60);
@@ -1112,9 +1126,43 @@ static class Estilos
                 p.Resalte = Solido(Alfa(Colors.White, 40));
                 p.TipFondo = Solido(Color.FromArgb(0xE8, 0x20, 0x24, 0x30));
                 break;
+            case "cristal_oscuro":
+                // Vidrio ahumado: casi negro y translúcido, con el filo del color de acento.
+                var ah = new LinearGradientBrush(Alfa(Color.FromRgb(0x1A, 0x1B, 0x22), 0xC8 * op), Alfa(Color.FromRgb(0x02, 0x02, 0x04), 0xA8 * op), 90);
+                ah.Freeze();
+                p.Fondo = ah;
+                p.Borde = Solido(Alfa(Mas(acento, 30), 0xB4));
+                p.Separador = Solido(Alfa(acento, 0x70));
+                p.Grosor = 1.2;
+                p.Acento = acento;
+                p.Resalte = Solido(Alfa(acento, 50));
+                p.TipFondo = Solido(Color.FromArgb(0xEE, 0x10, 0x11, 0x16));
+                break;
+            case "cristal_blanco":
+                // Vidrio esmerilado blanco: lechoso y translúcido, con letras oscuras.
+                var bl = new LinearGradientBrush(Alfa(Colors.White, 0xC4 * op), Alfa(Color.FromRgb(0xE4, 0xE8, 0xF2), 0x96 * op), 90);
+                bl.Freeze();
+                p.Fondo = bl;
+                p.Borde = Solido(Alfa(Colors.White, 0xE6));
+                p.Separador = Solido(Alfa(acento, 0x90));
+                p.Grosor = 1.2;
+                p.Acento = acento;
+                p.Resalte = Solido(Alfa(acento, 60));
+                p.Texto = Solido(Color.FromRgb(0x1A, 0x1D, 0x26));
+                p.Tenue = Solido(Color.FromRgb(0x5E, 0x64, 0x74));
+                p.TipFondo = Solido(Color.FromArgb(0xF2, 0xF7, 0xF8, 0xFB));
+                break;
         }
         return p;
     }
+
+    static Color Hex(uint v) { return Color.FromRgb((byte)(v >> 16), (byte)(v >> 8), (byte)v); }
+    static readonly Dictionary<string, Color[]> Degradados = new Dictionary<string, Color[]>
+    {
+        { "aurora",    new[] { Hex(0x00F5A0), Hex(0x00D9F5), Hex(0x7B61FF), Hex(0xE040FB), Hex(0x00F5A0) } },
+        { "atardecer", new[] { Hex(0xFF5F6D), Hex(0xFF9A5C), Hex(0xFFC371), Hex(0xFF4FA8), Hex(0xFF5F6D) } },
+        { "oceano",    new[] { Hex(0x00C6FF), Hex(0x0072FF), Hex(0x28D7C4), Hex(0x3D5AFE), Hex(0x00C6FF) } },
+    };
 
     public static Geometry Forma(string forma, double x, double y, double w, double h)
     {
@@ -1160,8 +1208,8 @@ static class Estilos
             decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 2 });
         }
         else decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = p.Grosor });
-        if (c.Estilo == "cristal")
-            decor.Children.Add(new Trazo { Data = Forma(c.Forma, i + 1.5, i + 1.5, cw - 3, ch - 3), Stroke = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1 });
+        if (c.Estilo.StartsWith("cristal"))
+            decor.Children.Add(new Trazo { Data = Forma(c.Forma, i + 1.5, i + 1.5, cw - 3, ch - 3), Stroke = new SolidColorBrush(Color.FromArgb((byte)(c.Estilo == "cristal_blanco" ? 0x70 : 0x22), 0xFF, 0xFF, 0xFF)), StrokeThickness = 1 });
         if (p.Marcas && c.Forma == "punta")
         {
             // Tramos gruesos junto a los cortes grandes y una marca a media altura, del lado de afuera.

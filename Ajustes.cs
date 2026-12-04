@@ -68,9 +68,9 @@ static class Archivo
 // ======================================================================= AJUSTES (ajustes.txt)
 class Config
 {
-    public string Estilo = "rgb";          // rgb, gx, neon, oscuro, claro, cristal
+    public string Estilo = "rgb";          // ver Estilos
     public string Forma = "punta";         // punta, redondeada, recta
-    public string Acento = "#6E82FF";      // color de Neón y del resaltado en Oscuro, Claro y Cristal
+    public string Acento = "#6E82FF";      // color de Neón, de los cristales y del resaltado en Oscuro y Claro
     public double Velocidad = 6;           // segundos que tarda el arcoíris en dar la vuelta (2 a 20)
     public int Opacidad = 90;              // del fondo, 30 a 100 %
     public int Tamano = 52;                // de los íconos, 32 a 72
@@ -88,7 +88,9 @@ class Config
     public bool Actualizar;                // actualización automática (apagada de inicio)
     public DateTime UltimaBusqueda = DateTime.MinValue;
 
-    public static readonly string[] Estilos = { "rgb", "gx", "neon", "oscuro", "claro", "cristal" };
+    public static readonly string[] Estilos = { "rgb", "aurora", "atardecer", "oceano", "gx", "neon", "oscuro", "claro", "cristal", "cristal_oscuro", "cristal_blanco" };
+    // Los que tienen un borde de varios colores que corre (usan Velocidad y Animar, no el color de acento).
+    public static bool Corre(string estilo) { return estilo == "rgb" || estilo == "aurora" || estilo == "atardecer" || estilo == "oceano"; }
     public static readonly string[] Formas = { "punta", "redondeada", "recta" };
 
     readonly string ruta;
@@ -368,7 +370,10 @@ class VentanaAjustes : Window
     public StackPanel Contenido;
     static readonly Color CFondo = Color.FromRgb(0x14, 0x16, 0x1C), CTarjeta = Color.FromRgb(0x1C, 0x1F, 0x27), CLinea = Color.FromRgb(0x2C, 0x30, 0x3C),
         CTexto = Color.FromRgb(0xE8, 0xEA, 0xF0), CTenue = Color.FromRgb(0x92, 0x99, 0xAB), CBoton = Color.FromRgb(0x26, 0x2A, 0x35);
-    static readonly string[] Colores = { "#6E82FF", "#28D7C4", "#30E06A", "#FFE620", "#FF9F0A", "#FA1E4E", "#FF4FA8", "#C03BFF" };
+    static readonly string[] Colores = {
+        "#6E82FF", "#3D7BFF", "#0072FF", "#20D5FF", "#00E5FF", "#28D7C4", "#00F5A0", "#30E06A", "#9BE22D", "#D4F03C", "#FFE620",
+        "#FFC23D", "#FF9F0A", "#FF6A3D", "#FF3B30", "#FA1E4E", "#FF4F7B", "#FF4FA8", "#E040FB", "#C03BFF", "#8E5CFF", "#B9A6FF",
+        "#FFB3C7", "#FFD6A5", "#A8E6CF", "#A0C4FF", "#C9CED8", "#FFFFFF" };
 
     public VentanaAjustes(Barra barra)
     {
@@ -408,16 +413,16 @@ class VentanaAjustes : Window
         foreach (var e in Config.Estilos) estilos.Children.Add(Miniatura(e));
         ap.Children.Add(estilos);
         ap.Children.Add(Fila(T.X("Forma", "Shape"), Opciones(Config.Formas, new[] { T.X("En punta", "Angled"), T.X("Redondeada", "Rounded"), T.X("Recta", "Square") }, cfg.Forma, v => cfg.Forma = v)));
-        if (cfg.Estilo != "rgb" && cfg.Estilo != "gx") ap.Children.Add(Fila(T.X("Color de acento", "Accent color"), SelectorColor()));
-        if (cfg.Estilo == "rgb")
-            ap.Children.Add(Fila(T.X("Velocidad del arcoíris", "Rainbow speed"), Deslizador(2, 20, 22 - cfg.Velocidad, 1,
+        if (!Config.Corre(cfg.Estilo) && cfg.Estilo != "gx") ap.Children.Add(Fila(T.X("Color de acento", "Accent color"), SelectorColor()));
+        if (Config.Corre(cfg.Estilo))
+            ap.Children.Add(Fila(T.X("Velocidad del degradado", "Gradient speed"), Deslizador(2, 20, 22 - cfg.Velocidad, 1,
                 v => string.Format(T.X("una vuelta en {0:0} s", "one lap in {0:0} s"), 22 - v), v => cfg.Velocidad = 22 - v)));
         ap.Children.Add(Fila(T.X("Opacidad del fondo", "Background opacity"), Deslizador(30, 100, cfg.Opacidad, 5, v => v + " %", v => cfg.Opacidad = (int)v)));
         ap.Children.Add(Fila(T.X("Tamaño de los íconos", "Icon size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));
         ap.Children.Add(Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v)));
         ap.Children.Add(Fila(T.X("Nombres de las apps", "App names"), Opciones(new[] { "pasar", "siempre", "nunca" },
             new[] { T.X("Al pasar el mouse", "On hover"), T.X("Siempre", "Always"), T.X("Nunca", "Never") }, cfg.Nombres, v => cfg.Nombres = v)));
-        if (cfg.Estilo == "rgb")
+        if (Config.Corre(cfg.Estilo))
             ap.Children.Add(Fila(T.X("Animar el borde", "Animate the border"), Opciones(new[] { "siempre", "abierta", "nunca" },
                 new[] { T.X("Siempre", "Always"), T.X("Solo abierta", "Only when open"), T.X("Nunca", "Never") }, cfg.Animar, v => cfg.Animar = v),
                 SystemParameters.ClientAreaAnimation ? null : T.X("Los efectos de animación de Windows están apagados: el borde no se mueve.", "Windows animation effects are off: the border stays still.")));
@@ -591,7 +596,8 @@ class VentanaAjustes : Window
         foreach (var col in new[] { "#FF2D55", "#30E06A", "#20D5FF" })
             iconos.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 5, 0, 5), Background = new SolidColorBrush(Estilos.ColorDe(col, Colors.Gray)) });
         mini.Children.Add(iconos);
-        string[] nombres = { "Gamer RGB", "Gamer GX", T.X("Neón", "Neon"), T.X("Oscuro", "Dark"), T.X("Claro", "Light"), T.X("Cristal", "Glass") };
+        string[] nombres = { "Gamer RGB", "Aurora", T.X("Atardecer", "Sunset"), T.X("Océano", "Ocean"), "Gamer GX", T.X("Neón", "Neon"), T.X("Oscuro", "Dark"), T.X("Claro", "Light"),
+            T.X("Cristal", "Glass"), T.X("Cristal oscuro", "Smoked glass"), T.X("Cristal blanco", "Frosted glass") };
         bool sel = estilo == cfg.Estilo;
         var sp = new StackPanel();
         // Fondo de "escritorio" para que se note la transparencia.
@@ -600,7 +606,7 @@ class VentanaAjustes : Window
             Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x4A, 0x75), Color.FromRgb(0x7B, 0x4A, 0x7E), 30), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 10, 8),
             Child = new Viewbox { Width = 34, Height = 82, Child = mini }
         });
-        sp.Children.Add(new TextBlock { Text = nombres[Array.IndexOf(Config.Estilos, estilo)], FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) });
+        sp.Children.Add(new TextBlock { Text = nombres[Array.IndexOf(Config.Estilos, estilo)], FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) });
         var t = new Border
         {
             Child = sp, Padding = new Thickness(5), Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Width = 78,

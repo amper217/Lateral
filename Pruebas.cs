@@ -570,6 +570,9 @@ partial class Barra
         int antes = ancho();
         ok(Pruebas.Clic(v.Contenido, "Izquierda") && Cfg.Lado == "izquierda", "Ajustes: el lado cambia a la izquierda");
         ok(Pruebas.Clic(v.Contenido, "Gamer GX") && Cfg.Estilo == "gx" && !Pal.Animado && !tRgb.IsEnabled, "Ajustes: el estilo GX no anima el borde");
+        ok(Pruebas.Clic(v.Contenido, "Aurora") && Cfg.Estilo == "aurora" && Pal.Animado && Pruebas.Buscar(v.Contenido, "Velocidad del degradado") != null && Pruebas.Buscar(v.Contenido, "Color de acento") == null,
+            "Ajustes: Aurora corre y trae su velocidad, sin color de acento");
+        ok(Pruebas.Clic(v.Contenido, "Cristal blanco") && Cfg.Estilo == "cristal_blanco" && !Pal.Animado && Pruebas.Buscar(v.Contenido, "Color de acento") != null, "Ajustes: Cristal blanco usa el color de acento");
         ok(Pruebas.Clic(v.Contenido, "Neón") && Cfg.Estilo == "neon" && Pruebas.Buscar(v.Contenido, "Color de acento") != null, "Ajustes: con el estilo Neón aparece el color de acento");
         ok(Pruebas.Clic(v.Contenido, "Siempre") && Cfg.Nombres == "siempre" && ancho() > antes, string.Format("Ajustes: con nombres siempre visibles la barra se ensancha ({0} → {1} px)", antes, ancho()));
         Cfg.Tamano = 72; CambiarAjustes();
