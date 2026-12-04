@@ -218,7 +218,6 @@ partial class Barra : Window
             Log(string.Format("abierta {0} ({1} apps, estilo {2}, {3}, escala {4})", Actualizador.Actual.ToString(3), Apps.Items.Count, Cfg.Estilo, Cfg.Lado, escala));
             if (prueba) return;
             RevisarPantalla();
-            if (abrirAjustes || !Apps.Existia) { }
             if (abrirAjustes) AbrirAjustes();
             Despues(3000, Adelgazar);
             Despues(60000, () => RevisarActualizacion(false));

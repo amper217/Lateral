@@ -1,0 +1,63 @@
+﻿LATERAL {VERSION}
+=================
+
+Lateral es una barra lateral de apps y juegos para Windows. Se pega al borde
+de tu pantalla, se esconde a una franja delgada y sale al pasar el mouse.
+
+Lateral is a side bar for your apps and games on Windows. It sticks to the
+edge of your screen, hides to a thin strip and slides out on hover.
+(English below.)
+
+
+CÓMO SE USA
+-----------
+
+- Agregar apps: suelta un .exe, un acceso directo, un acceso de Steam o
+  Epic, una carpeta o un archivo encima de la barra (o de su franja).
+- Ordenar: arrastra los íconos dentro de la barra.
+- Clic derecho en un ícono: abrir como administrador, abrir ubicación,
+  cambiar nombre, cambiar ícono, agregar separador o quitar.
+- Clic derecho en un espacio vacío: Ajustes, fijar o esconder, salir.
+- Ajustes: estilo (Gamer RGB, Gamer GX, Neón, Oscuro, Claro, Cristal),
+  forma, tamaño, lado, monitor, idioma e iniciar con Windows. Todo se
+  aplica al momento.
+- Si cierras la barra, ábrela otra vez desde el menú Inicio. Si ya está
+  abierta, abrirla de nuevo abre sus Ajustes.
+
+
+INSTALAR
+--------
+
+La forma fácil es Lateral-Setup.exe (no necesita permisos de administrador).
+Si prefieres este zip: descomprímelo en una carpeta fija (por ejemplo
+Documentos\Lateral) y abre Lateral.exe. Tus apps y ajustes se guardan en esa
+misma carpeta (lateral.txt, ajustes.txt e iconos\).
+
+Requisitos: Windows 10 u 11. No hay que instalar nada más.
+
+
+ACTUALIZAR SOLA (opcional)
+--------------------------
+
+Apagada de inicio. Si la enciendes en Ajustes, una vez al día revisa
+github.com/amper217/Lateral y solo instala versiones firmadas por el autor.
+
+
+-------------------------------------------------------------------------------
+
+HOW TO USE
+----------
+
+- Add apps: drop an .exe, a shortcut, a Steam or Epic shortcut, a folder or a
+  file on the bar (or on its strip).
+- Reorder: drag the icons inside the bar.
+- Right-click an icon: run as administrator, open file location, rename,
+  change icon, add separator or remove.
+- Right-click an empty spot: Settings, pin or auto-hide, exit.
+- Settings: style, shape, size, side, display, language and start with
+  Windows. Everything applies instantly.
+
+Install with Lateral-Setup.exe (no administrator rights needed), or unzip this
+folder somewhere permanent and open Lateral.exe.
+
+Licencia / License: MIT (LICENSE).

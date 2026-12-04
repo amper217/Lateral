@@ -25,6 +25,10 @@ if ($LASTEXITCODE) { throw 'No compiló: revisa los errores de arriba.' }
 $p = Start-Process $out -ArgumentList '--vista', "`"$dir\vista`"" -PassThru -Wait
 if ($p.ExitCode) { throw "La vista previa falló (código $($p.ExitCode)): revisa vista\resultado.txt" }
 
+# Las capturas del README salen de las vistas.
+New-Item -ItemType Directory -Force "$dir\docs\capturas" | Out-Null
+foreach ($n in 'rgb', 'otras', 'ajustes_es', 'ajustes_en', 'cristal', 'claro') { Copy-Item "$dir\vista\vista_$n.png" "$dir\docs\capturas\$n.png" -Force }
+
 if ($Prueba) {
     foreach ($caso in 'datos', 'iconos', 'barra') {
         $p = Start-Process $out -ArgumentList "--prueba-$caso", "`"$dir\pruebas\$caso`"" -PassThru

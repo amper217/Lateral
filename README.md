@@ -1,0 +1,73 @@
+# Lateral
+
+**Una barra lateral de apps y juegos para Windows.** Se pega al borde de la pantalla, se esconde a una franja de 9 px y sale al pasar el mouse. Gratis y de código abierto (MIT).
+
+[English](README.en.md)
+
+![Lateral en sus seis estilos](docs/capturas/rgb.png)
+
+## Qué hace
+
+- **Agregas apps soltándolas encima.** Un .exe, un acceso directo, un acceso de Steam o Epic, una carpeta o cualquier archivo. Se agrega justo donde lo sueltas, también sobre la franja escondida.
+- **Íconos automáticos y en alta definición.** Los saca del propio programa (256 px) y los guarda en una caché, así la barra arranca al instante.
+- **Se ordena arrastrando.** Clic derecho en un ícono para abrir como administrador, abrir su ubicación, cambiarle el nombre o el ícono, agregar un separador o quitarlo.
+- **Seis estilos:** Gamer RGB (arcoíris que corre por el borde), Gamer GX, Neón con tu color, Oscuro, Claro y Cristal. Tres formas: en punta, redondeada o recta.
+- **Ajustes que se aplican al momento**, sin botón Aplicar: lado (derecha o izquierda), monitor, altura, tamaño de los íconos, zoom, nombres, retrasos para mostrarse y esconderse, idioma (español o inglés) e iniciar con Windows.
+- **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor.
+- **Ligera:** sin GPU, no roba el foco, fuera de Alt+Tab. Escondida gasta 0.02 % de CPU con el arcoíris y 0 % sin él.
+
+| Detalles | Ajustes |
+|---|---|
+| ![Primera vez, nombres, tamaños](docs/capturas/otras.png) | ![Ventana de Ajustes](docs/capturas/ajustes_es.png) |
+
+## Instalar
+
+1. Baja **Lateral-Setup.exe** de la [página de versiones](https://github.com/amper217/Lateral/releases/latest).
+2. Ábrelo y dale **Instalar**. No necesita permisos de administrador.
+3. Lateral aparece en el borde derecho de tu pantalla. Suelta tus apps encima.
+
+¿Ya la tienes abierta y la cerraste? Ábrela desde el menú Inicio. Si está abierta, abrirla otra vez abre sus Ajustes.
+
+Se desinstala desde *Configuración > Aplicaciones* como cualquier programa.
+
+Windows SmartScreen puede avisar que es un programa poco conocido: dale *Más información > Ejecutar de todas formas*.
+
+### Actualizar sola (opcional)
+
+Viene apagada. Si la enciendes en Ajustes, una vez al día revisa este repositorio y **solo instala versiones firmadas por el autor**: el zip trae una firma RSA de 3072 bits que se revisa antes de abrirlo.
+
+### Si usabas otra barra con `barra.txt`
+
+*Ajustes > Apps > Importar barra.txt…* trae tus apps con sus íconos, el borde y si se escondía.
+
+## Dónde guarda tus cosas
+
+Todo va junto a `Lateral.exe` (con el instalador, en `%LOCALAPPDATA%\Lateral`):
+
+- `lateral.txt`: tus apps (`Nombre|icono|ruta`, `---` es un separador).
+- `ajustes.txt`: tus ajustes.
+- `iconos\`: la caché de íconos.
+
+Se guardan sin riesgo: primero en un archivo temporal y luego se cambia por el bueno, dejando un `.bak`. Si un archivo quedó cortado (un apagón), se usa el `.bak`.
+
+## Compilar
+
+Solo necesitas Windows: usa el compilador de C# que ya trae .NET Framework 4.x.
+
+```powershell
+.\compilar.ps1 -Prueba
+```
+
+Deja `Lateral_nueva.exe` y corre las pruebas sin ventanas. Cada una se puede correr sola:
+
+- `--prueba-datos <carpeta>`: guardar, leer, líneas malas, archivos cortados, importar, firmas.
+- `--prueba-iconos <carpeta>`: íconos de un .exe, un .lnk, un .url de Steam y de Epic, una carpeta.
+- `--prueba-barra <carpeta>`: la barra fuera de la pantalla: soltar, reordenar, esconderse y la ventana de Ajustes.
+- `--prueba-cpu <carpeta>`: CPU escondida y abierta en cada estilo.
+- `--vista <carpeta>`: dibuja cada estilo, forma y lado en PNG.
+
+`empaquetar.ps1` arma el zip del Release y `Lateral-Setup.exe`, y prueba el instalador con `/probar`.
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).
