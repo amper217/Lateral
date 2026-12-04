@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -354,6 +355,19 @@ static partial class Pruebas
             otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "claro", Forma = "redondeada", Tamano = 72, Opacidad = 100 }, apps));
             otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "neon", Acento = "#FF7A1A", Tamano = 32, Opacidad = 60 }, apps));
             Guardar(Fondo(otras, "otras"), Path.Combine(dir, "vista_otras.png"));
+            // La ventana de Ajustes, en español y en inglés.
+            foreach (var idioma in new[] { "es", "en" })
+            {
+                var c = new Config(apps.Dir) { Estilo = idioma == "es" ? "rgb" : "neon", Idioma = idioma };
+                T.Idioma = idioma;
+                var v = new VentanaAjustes(new Barra(c, apps, true));
+                var cont = v.Contenido;
+                ((ScrollViewer)v.Content).Content = null;
+                var marco = new Border { Background = v.Background, Width = 620, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
+            }
+            T.Idioma = "auto";
             res.Add("vistas en " + dir);
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "vista", ex); }
@@ -361,6 +375,8 @@ static partial class Pruebas
     }
 
     // Unas apps de Windows para las vistas y la prueba de CPU (más una que ya no existe).
+    public static Lista MuestraPublica(string dir) { return Muestra(dir); }
+
     static Lista Muestra(string dir)
     {
         var l = new Lista(dir);
@@ -540,10 +556,68 @@ partial class Barra
         Aplicar(); Esconder(false);
         ok(abierta && !franja && panel.Children.Count == 1, "sin apps no se esconde y muestra «Suelta aquí tus apps»");
     }
+
+    // La ventana de Ajustes sin mostrarla: cada clic cambia la barra al momento.
+    public void PruebaAjustes(Action<bool, string> ok)
+    {
+        Apps = Muestra2(Apps.Dir);
+        Cfg.Restablecer(); Cfg.Idioma = "es"; Cfg.Esconder = true;
+        Aplicar();
+        var v = new VentanaAjustes(this);
+        Ajustes = v;
+        Func<int> ancho = () => { Win.RECT r; Win.GetWindowRect(hwnd, out r); return r.R - r.L; };
+        Mostrar(false);
+        int antes = ancho();
+        ok(Pruebas.Clic(v.Contenido, "Izquierda") && Cfg.Lado == "izquierda", "Ajustes: el lado cambia a la izquierda");
+        ok(Pruebas.Clic(v.Contenido, "Gamer GX") && Cfg.Estilo == "gx" && !Pal.Animado && !tRgb.IsEnabled, "Ajustes: el estilo GX no anima el borde");
+        ok(Pruebas.Clic(v.Contenido, "Neón") && Cfg.Estilo == "neon" && Pruebas.Buscar(v.Contenido, "Color de acento") != null, "Ajustes: con el estilo Neón aparece el color de acento");
+        ok(Pruebas.Clic(v.Contenido, "Siempre") && Cfg.Nombres == "siempre" && ancho() > antes, string.Format("Ajustes: con nombres siempre visibles la barra se ensancha ({0} → {1} px)", antes, ancho()));
+        Cfg.Tamano = 72; CambiarAjustes();
+        int grande = ancho();
+        Cfg.Tamano = 32; CambiarAjustes();
+        ok(ancho() < grande, string.Format("Ajustes: el tamaño de los íconos cambia la barra ({0} → {1} px)", grande, ancho()));
+        ok(Pruebas.Clic(v.Contenido, "English") && T.Ingles && v.Title == "Lateral — Settings", "Ajustes: cambia a inglés al momento");
+        ok(Pruebas.Clic(v.Contenido, "Español") && !T.Ingles, "Ajustes: y de regreso a español");
+        ok(Pruebas.Clic(v.Contenido, "Restablecer ajustes") && Cfg.Estilo == "neon", "Ajustes: restablecer pide un segundo clic");
+        ok(Pruebas.Clic(v.Contenido, "¿Seguro?") && Cfg.Estilo == "rgb" && Cfg.Lado == "derecha" && Cfg.Tamano == 52, "Ajustes: con el segundo clic se restablece");
+        ok(Apps.Items.Count > 0, "Ajustes: restablecer no borra tus apps");
+        foreach (var e in Config.Estilos)
+            foreach (var f in Config.Formas) { Cfg.Estilo = e; Cfg.Forma = f; Aplicar(); }
+        ok(true, "Ajustes: todos los estilos y formas se aplican sin errores");
+        Cfg.Tamano = 60; Cfg.Estilo = "cristal"; CambiarAjustes();
+    }
+
+    static Lista Muestra2(string dir) { return Pruebas.MuestraPublica(dir); }
 }
 
 static partial class Pruebas
 {
+    // Busca el texto en la ventana y le da clic al botón que lo contiene (sin mostrar la ventana).
+    public static bool Clic(DependencyObject raiz, string texto)
+    {
+        var tb = Buscar(raiz, texto);
+        if (tb == null) return false;
+        DependencyObject p = tb;
+        while (p != null && !(p is Border && ((Border)p).Cursor == System.Windows.Input.Cursors.Hand)) p = LogicalTreeHelper.GetParent(p);
+        if (p == null) return false;
+        ((UIElement)p).RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        return true;
+    }
+
+    public static TextBlock Buscar(DependencyObject d, string texto)
+    {
+        var tb = d as TextBlock;
+        if (tb != null && tb.Text != null && tb.Text.StartsWith(texto)) return tb;
+        foreach (var h in LogicalTreeHelper.GetChildren(d))
+        {
+            var o = h as DependencyObject;
+            if (o == null) continue;
+            var r = Buscar(o, texto);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     public static int BarraViva(string dirArg)
     {
         string dir = null;
@@ -557,9 +631,16 @@ static partial class Pruebas
             b.Iniciar(true, false, false);
             b.Loaded += (s, e) => Barra.Despues(800, () =>
             {
-                try { b.Autoprueba(Ok, dir); }
+                try { b.Autoprueba(Ok, dir); b.PruebaAjustes(Ok); }
                 catch (Exception ex) { Ok(false, "excepción: " + ex); }
-                app.Shutdown();
+                // Los ajustes se guardan solos un instante después del último cambio.
+                Barra.Despues(1200, () =>
+                {
+                    var leida = Config.Cargar(dir);
+                    Ok(leida.Tamano == c.Tamano && leida.Estilo == c.Estilo && File.Exists(Path.Combine(dir, "ajustes.txt")), "los cambios en Ajustes se guardan solos en ajustes.txt");
+                    b.Ajustes = null;
+                    app.Shutdown();
+                });
             });
             app.Run(b);
         }

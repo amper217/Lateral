@@ -1,4 +1,4 @@
-# Compila Lateral a Lateral_nueva.exe SIN tocar la Lateral que esté corriendo.
+﻿# Compila Lateral a Lateral_nueva.exe SIN tocar la Lateral que esté corriendo.
 #   .\compilar.ps1           compila y genera las vistas previas en vista\
 #   .\compilar.ps1 -Prueba   además corre las pruebas sin ventanas (datos e íconos) en pruebas\
 param([switch]$Prueba)

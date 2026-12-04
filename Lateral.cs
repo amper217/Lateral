@@ -849,7 +849,7 @@ partial class Barra : Window
     }
 
     // ================================================================ monitores
-    public class Monitor { public IntPtr H; public string Nombre; public Rect Trabajo, Pantalla; public bool Principal; }
+    public class Monitor { public IntPtr H; public string Nombre; public Rect Trabajo, Pantalla; public bool Principal; public int Ancho, Alto; }
 
     public List<Monitor> Monitores()
     {
@@ -860,12 +860,18 @@ partial class Barra : Window
             if (Win.GetMonitorInfo(h, ref mi))
                 l.Add(new Monitor
                 {
-                    H = h, Nombre = mi.szDevice, Principal = (mi.flags & 1) != 0,
+                    H = h, Nombre = mi.szDevice, Principal = (mi.flags & 1) != 0, Ancho = mi.mon.R - mi.mon.L, Alto = mi.mon.B - mi.mon.T,
                     Trabajo = new Rect(mi.work.L / escala, mi.work.T / escala, (mi.work.R - mi.work.L) / escala, (mi.work.B - mi.work.T) / escala),
                     Pantalla = new Rect(mi.mon.L / escala, mi.mon.T / escala, (mi.mon.R - mi.mon.L) / escala, (mi.mon.B - mi.mon.T) / escala)
                 });
             return true;
         }, IntPtr.Zero);
+        // La resolución real (las coordenadas de un monitor con otra escala vienen ajustadas por Windows).
+        foreach (var m in l)
+        {
+            var dm = new Win.DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(Win.DEVMODE)) };
+            try { if (Win.EnumDisplaySettings(m.Nombre, -1 /* ENUM_CURRENT_SETTINGS */, ref dm) && dm.dmPelsWidth > 0) { m.Ancho = dm.dmPelsWidth; m.Alto = dm.dmPelsHeight; } } catch { }
+        }
         return l;
     }
 
@@ -975,7 +981,7 @@ partial class Barra : Window
     [DllImport("user32.dll")] static extern uint GetDpiForSystem();
 
     // ================================================================ actualización automática
-    void RevisarActualizacion(bool ahora)
+    public void RevisarActualizacion(bool ahora)
     {
         Actualizador.Revisar(this, ahora);
         if (Actualizador.Pendiente != null) InstalarActualizacion();
@@ -1287,6 +1293,18 @@ static class Win
         public int cb; public RECT mon, work; public uint flags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
     }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields;
+        public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string dispositivo, int modo, ref DEVMODE dm);
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public int uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
     public delegate bool MonitorProc(IntPtr h, IntPtr dc, ref RECT r, IntPtr d);
