@@ -1,0 +1,569 @@
+// Pruebas sin ventanas (como las de Pixbeast). Cada una trabaja en la carpeta que le digas, la vacía primero,
+// escribe resultado.txt ahí mismo y sale con código 1 si algo falló. Nunca usar una carpeta dentro de AppData.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+static partial class Pruebas
+{
+    static readonly List<string> res = new List<string>();
+    static int fallas;
+
+    public static void Ok(bool c, string texto)
+    {
+        res.Add((c ? "ok    " : "FALLA ") + texto);
+        if (!c) fallas++;
+    }
+
+    static string Preparar(string dir)
+    {
+        dir = Path.GetFullPath(dir);
+        string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (dir.StartsWith(appdata, StringComparison.OrdinalIgnoreCase) || dir.StartsWith(local, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("no uses una carpeta de AppData para las pruebas: " + dir);
+        if (File.Exists(Path.Combine(dir, "Lateral.cs"))) throw new Exception("esa es la carpeta del código");
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        res.Clear(); fallas = 0;
+        return dir;
+    }
+
+    static int Terminar(string dir, string nombre)
+    {
+        res.Insert(0, string.Format("{0} {1}: {2} comprobaciones, {3} fallas", DateTime.Now.ToString("s"), nombre, res.Count, fallas));
+        File.WriteAllLines(Path.Combine(dir, "resultado.txt"), res.ToArray(), new UTF8Encoding(true));
+        return fallas > 0 ? 1 : 0;
+    }
+
+    static int Fallo(string dir, string nombre, Exception ex)
+    {
+        res.Add("FALLA excepción: " + ex);
+        fallas++;
+        try { return Terminar(dir, nombre); } catch { return 1; }
+    }
+
+    static string Sys(string exe) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), exe); }
+
+    // Un PNG de color liso, para íconos de prueba.
+    static void Png(string ruta, Color c, int lado)
+    {
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen()) dc.DrawRoundedRectangle(new SolidColorBrush(c), null, new Rect(0, 0, lado, lado), lado / 6.0, lado / 6.0);
+        var r = new RenderTargetBitmap(lado, lado, 96, 96, PixelFormats.Pbgra32);
+        r.Render(dv);
+        global::Iconos.GuardarPng(r, ruta);
+    }
+
+    // Un .ico con un PNG adentro (así vienen los íconos de los juegos de Steam).
+    static void Ico(string ruta, string png)
+    {
+        var d = File.ReadAllBytes(png);
+        using (var f = new BinaryWriter(File.Create(ruta)))
+        {
+            f.Write((short)0); f.Write((short)1); f.Write((short)1);
+            f.Write((byte)64); f.Write((byte)64); f.Write((byte)0); f.Write((byte)0); f.Write((short)1); f.Write((short)32);
+            f.Write(d.Length); f.Write(22);
+            f.Write(d);
+        }
+    }
+
+    static void Acceso(string lnk, string destino)
+    {
+        var sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+        a.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, a, new object[] { destino });
+        a.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
+    }
+
+    static string Lineas(Lista l)
+    {
+        var sb = new StringBuilder();
+        foreach (var e in l.Items) sb.Append(e.Linea()).Append('\n');
+        return sb.ToString();
+    }
+
+    // ================================================================ --prueba-datos
+    public static int Datos(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            // Ajustes: por defecto, guardar y leer.
+            var c = Config.Cargar(dir);
+            Ok(c.Estilo == "rgb" && c.Tamano == 52 && c.Esconder && !c.Actualizar && c.Lado == "derecha", "sin ajustes.txt usa los valores por defecto");
+            c.Estilo = "neon"; c.Acento = "#12AB34"; c.Tamano = 64; c.Lado = "izquierda"; c.Velocidad = 9.5; c.Nombres = "siempre"; c.Monitor = "\\\\.\\DISPLAY2"; c.Zoom = false;
+            c.Guardar();
+            var c2 = Config.Cargar(dir);
+            Ok(c2.Estilo == "neon" && c2.Acento == "#12AB34" && c2.Tamano == 64 && c2.Lado == "izquierda" && c2.Velocidad == 9.5 && c2.Nombres == "siempre"
+                && c2.Monitor == "\\\\.\\DISPLAY2" && !c2.Zoom, "los ajustes se guardan y se leen igual");
+            Ok(File.Exists(Path.Combine(dir, "ajustes.txt")) && !File.Exists(Path.Combine(dir, "ajustes.txt.tmp")), "no queda el archivo temporal");
+
+            // Líneas malas: se ignoran y se queda el valor por defecto.
+            File.WriteAllLines(Path.Combine(dir, "ajustes.txt"), new[] { "estilo=morado", "tamano=999", "zoom=quizas", "basura sin igual", "=sin clave",
+                "opacidad=-5", "acento=#XYZ123", "lado=izquierda", "velocidad=abc", "retrasoMostrar=200", Archivo.Fin });
+            var c3 = Config.Cargar(dir);
+            Ok(c3.Estilo == "rgb" && c3.Tamano == 52 && c3.Zoom && c3.Opacidad == 90 && c3.Acento == "#6E82FF" && c3.Velocidad == 6, "las líneas malas se ignoran");
+            Ok(c3.Lado == "izquierda" && c3.RetrasoMostrar == 200, "las líneas buenas junto a las malas sí se leen");
+
+            // Archivo cortado: se usa el .bak.
+            var c4 = Config.Cargar(dir); c4.Estilo = "gx"; c4.Guardar();
+            c4.Estilo = "claro"; c4.Guardar();   // ahora el .bak tiene gx
+            Cortar(Path.Combine(dir, "ajustes.txt"));
+            Ok(Config.Cargar(dir).Estilo == "gx", "ajustes.txt cortado: se lee el .bak");
+
+            // Restablecer.
+            var c5 = Config.Cargar(dir); c5.UltimaBusqueda = new DateTime(2026, 1, 2); c5.Tamano = 40; c5.Restablecer();
+            Ok(c5.Tamano == 52 && c5.Estilo == "rgb" && c5.UltimaBusqueda == new DateTime(2026, 1, 2), "restablecer vuelve a lo de fábrica (menos la última búsqueda)");
+
+            // Apps: agregar, guardar y leer.
+            var l = Lista.Cargar(dir);
+            Ok(!l.Existia && l.Items.Count == 0, "sin lateral.txt es la primera vez");
+            l.Agregar(l.Crear(Sys("notepad.exe")), 0);
+            l.Agregar(Elemento.Sep(), 1);
+            l.Agregar(l.Crear(Sys("cmd.exe")), 2);
+            l.Agregar(l.Crear(Environment.GetFolderPath(Environment.SpecialFolder.Windows)), 0);
+            Ok(l.Items.Count == 4 && l.Items[0].Nombre.Equals("Windows", StringComparison.OrdinalIgnoreCase) && l.Items[1].Nombre == "notepad" && l.Items[2].Separador, "agregar en un lugar");
+            Ok(File.Exists(l.RutaIcono(l.Items[1])) && File.Exists(l.RutaIcono(l.Items[0])), "cada app nueva tiene su ícono en la caché");
+            l.Guardar();
+            var l2 = Lista.Cargar(dir);
+            Ok(l2.Existia && Lineas(l2) == Lineas(l), "las apps se guardan y se leen igual");
+
+            // Reordenar y quitar.
+            l2.Mover(3, 0);
+            Ok(l2.Items[0].Nombre == "cmd" && l2.Items[1].Nombre.Equals("Windows", StringComparison.OrdinalIgnoreCase), "reordenar hacia arriba");
+            l2.Mover(0, 3);
+            Ok(l2.Items[3].Nombre == "cmd" && l2.Items[0].Nombre.Equals("Windows", StringComparison.OrdinalIgnoreCase), "reordenar hacia abajo");
+            l2.Mover(0, 9); l2.Mover(-1, 0);
+            Ok(l2.Items.Count == 4, "mover fuera de rango no hace nada");
+            string icoNotepad = l2.RutaIcono(l2.Items[1]);
+            l2.Items.Add(new Elemento { Nombre = "otro notepad", Icono = l2.Items[1].Icono, Ruta = Sys("notepad.exe") });
+            l2.Quitar(1);
+            Ok(File.Exists(icoNotepad), "quitar una app deja el ícono si otra lo usa");
+            l2.Quitar(l2.Items.Count - 1);
+            Ok(!File.Exists(icoNotepad) && l2.Items.Count == 3, "quitar la última que lo usaba borra el ícono");
+            l2.Quitar(0); l2.Quitar(0);
+            Ok(l2.Items.Count == 1 && l2.Items[0].Nombre == "cmd", "quitar un separador");
+
+            // Líneas malas en lateral.txt.
+            File.WriteAllLines(Path.Combine(dir, "lateral.txt"), new[] { "# comentario", "solo|dos", "a|b|", "x|y|C:\\z|w", "Bueno|b.png|C:\\bueno.exe", "---", "", "   ", "Otro||C:\\otro.exe", Archivo.Fin });
+            var l3 = Lista.Cargar(dir);
+            Ok(l3.Items.Count == 3 && l3.Items[0].Nombre == "Bueno" && l3.Items[1].Separador && l3.Items[2].Icono == "", "las líneas malas de lateral.txt se ignoran");
+
+            // lateral.txt cortado: se usa el .bak.
+            var l4 = new Lista(dir); l4.Items.Add(new Elemento { Nombre = "A", Ruta = "C:\\a.exe" }); l4.Guardar();
+            l4.Items.Add(new Elemento { Nombre = "B", Ruta = "C:\\b.exe" }); l4.Items.Add(new Elemento { Nombre = "C", Ruta = "C:\\c.exe" }); l4.Guardar();
+            Cortar(Path.Combine(dir, "lateral.txt"));
+            var l5 = Lista.Cargar(dir);
+            Ok(l5.Items.Count == 1 && l5.Items[0].Nombre == "A", "lateral.txt cortado: se leen las apps del .bak");
+            File.Delete(Path.Combine(dir, "lateral.txt.bak"));
+            Ok(Lista.Cargar(dir).Items.Count >= 0, "cortado y sin .bak: no truena");
+            Ok(new Elemento { Ruta = "C:\\no\\existe.exe" }.Falta &&!new Elemento { Ruta = Sys("notepad.exe") }.Falta
+                && !new Elemento { Ruta = "steam://rungameid/123" }.Falta && !new Elemento { Ruta = "%WINDIR%\\notepad.exe" }.Falta, "sabe qué apps ya no existen");
+
+            // Importar la barra.txt vieja.
+            string vieja = Path.Combine(dir, "barra-vieja");
+            Directory.CreateDirectory(Path.Combine(vieja, "iconos"));
+            Png(Path.Combine(vieja, "iconos", "Juego.png"), Colors.OrangeRed, 128);
+            Png(Path.Combine(vieja, "absoluto.png"), Colors.SeaGreen, 128);
+            File.WriteAllLines(Path.Combine(vieja, "barra.txt"), new[] {
+                "# Nombre|icono|ruta", "ocultar=0", "borde=#22AAFF", "velocidad=8",
+                "Juego|iconos\\Juego.png|" + Sys("notepad.exe"),
+                "Absoluto|" + Path.Combine(vieja, "absoluto.png") + "|" + Sys("cmd.exe"),
+                "---",
+                "Sin ícono|iconos\\noexiste.png|" + Sys("notepad.exe"),
+                "Rota|x.png|" }, new UTF8Encoding(true));
+            var l6 = new Lista(Path.Combine(dir, "importada"));
+            var c6 = new Config(l6.Dir);
+            int n = l6.Importar(Path.Combine(vieja, "barra.txt"), c6);
+            Ok(n == 3 && l6.Items.Count == 4 && l6.Items[2].Separador, "importa 3 apps y el separador de barra.txt");
+            Ok(!c6.Esconder && c6.Estilo == "neon" && c6.Acento == "#22AAFF" && c6.Velocidad == 8, "importa ocultar, borde y velocidad");
+            bool iconosCopiados = true;
+            foreach (var e in l6.Items) if (!e.Separador && (!File.Exists(l6.RutaIcono(e)) || !l6.RutaIcono(e).StartsWith(l6.CarpetaIconos))) iconosCopiados = false;
+            Ok(iconosCopiados, "los íconos quedan copiados en su caché (y el que faltaba se saca del exe)");
+            Ok(l6.Items[0].Icono != l6.Items[3].Icono, "dos apps con la misma ruta no comparten el ícono importado");
+            var px = PixelCentral(l6.RutaIcono(l6.Items[0]));
+            Ok(px.R > 200 && px.G < 120, "el ícono importado es el de la barra vieja");
+
+            // Actualizador: firmas, versiones e instalar encima.
+            ProbarActualizador(dir);
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
+        return Terminar(dir, "prueba-datos");
+    }
+
+    static void Cortar(string ruta)
+    {
+        var b = File.ReadAllBytes(ruta);
+        var m = new byte[b.Length / 2];
+        Array.Copy(b, m, m.Length);
+        File.WriteAllBytes(ruta, m);
+    }
+
+    static Color PixelCentral(string png)
+    {
+        var bi = new BitmapImage();
+        using (var f = File.OpenRead(png)) { bi.BeginInit(); bi.StreamSource = f; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); }
+        var c = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+        var px = new byte[4];
+        c.CopyPixels(new Int32Rect(c.PixelWidth / 2, c.PixelHeight / 2, 1, 1), px, 4, 0);
+        return Color.FromArgb(px[3], px[2], px[1], px[0]);
+    }
+
+    static void ProbarActualizador(string dir)
+    {
+        var paquete = Encoding.UTF8.GetBytes("un zip cualquiera");
+        using (var rsa = Actualizador.NuevoRsa())
+        {
+            string pub = rsa.ToXmlString(false);
+            var firma = rsa.SignData(paquete, "SHA256");
+            Ok(Actualizador.FirmaValida(paquete, firma, pub), "una firma buena se acepta");
+            paquete[0] ^= 1;
+            Ok(!Actualizador.FirmaValida(paquete, firma, pub), "un zip cambiado después de firmar se rechaza");
+            paquete[0] ^= 1;
+            using (var otra = Actualizador.NuevoRsa())
+                Ok(!Actualizador.FirmaValida(paquete, otra.SignData(paquete, "SHA256"), pub), "una firma de otra llave se rechaza");
+            Ok(!Actualizador.FirmaValida(paquete, firma, ""), "sin llave pública no se acepta nada");
+        }
+        Ok(!string.IsNullOrEmpty(Actualizador.LlavePublica), "trae la llave pública del autor");
+        Ok(Actualizador.LeerVersion("v1.2") > new Version(1, 1, 0, 0) && Actualizador.LeerVersion("basura") == null, "lee el número de versión de GitHub");
+        string inst = Path.Combine(dir, "instalada"), nueva = Path.Combine(dir, "nueva", "Lateral");
+        Directory.CreateDirectory(inst); Directory.CreateDirectory(nueva);
+        File.WriteAllText(Path.Combine(inst, "Lateral.exe"), "vieja");
+        File.WriteAllText(Path.Combine(inst, "lateral.txt"), "mis apps");
+        File.WriteAllText(Path.Combine(nueva, "Lateral.exe"), "nueva");
+        File.WriteAllText(Path.Combine(nueva, "LEEME.txt"), "léeme");
+        string err = Actualizador.Instalar(nueva, inst);
+        Ok(err == null && File.ReadAllText(Path.Combine(inst, "Lateral.exe")) == "nueva" && File.ReadAllText(Path.Combine(inst, "Lateral_anterior.exe")) == "vieja",
+            "la actualización deja el exe nuevo y guarda el anterior");
+        Ok(File.ReadAllText(Path.Combine(inst, "lateral.txt")) == "mis apps" && File.Exists(Path.Combine(inst, "LEEME.txt")), "la actualización no toca tus apps");
+    }
+
+    // ================================================================ --prueba-iconos
+    public static int Iconos(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            string cache = Path.Combine(dir, "iconos"), fuentes = Path.Combine(dir, "fuentes");
+            Directory.CreateDirectory(fuentes);
+            var casos = new List<KeyValuePair<string, string>>();
+            casos.Add(new KeyValuePair<string, string>("exe (notepad.exe)", Sys("notepad.exe")));
+            string lnk = Path.Combine(fuentes, "Bloc de notas.lnk");
+            Acceso(lnk, Sys("notepad.exe"));
+            casos.Add(new KeyValuePair<string, string>("acceso .lnk", lnk));
+            string urlEpic = Path.Combine(fuentes, "Juego de Epic.url");
+            File.WriteAllLines(urlEpic, new[] { "[InternetShortcut]", "URL=com.epicgames.launcher://apps/prueba?action=launch", "IconIndex=0", "IconFile=" + Sys("cmd.exe") });
+            casos.Add(new KeyValuePair<string, string>(".url estilo Epic (IconFile = un .exe)", urlEpic));
+            string png = Path.Combine(fuentes, "rojo.png"), ico = Path.Combine(fuentes, "juego.ico");
+            Png(png, Color.FromRgb(0xE0, 0x20, 0x30), 64);
+            Ico(ico, png);
+            string urlSteam = Path.Combine(fuentes, "Juego de Steam.url");
+            File.WriteAllLines(urlSteam, new[] { "[InternetShortcut]", "URL=steam://rungameid/123", "IconIndex=0", "IconFile=" + ico });
+            casos.Add(new KeyValuePair<string, string>(".url estilo Steam (IconFile = un .ico)", urlSteam));
+            casos.Add(new KeyValuePair<string, string>("carpeta", Environment.GetFolderPath(Environment.SpecialFolder.Windows)));
+            casos.Add(new KeyValuePair<string, string>("imagen PNG (Cambiar ícono)", png));
+            casos.Add(new KeyValuePair<string, string>("archivo .txt", Path.Combine(dir, "resultado_previo.txt")));
+            File.WriteAllText(Path.Combine(dir, "resultado_previo.txt"), "hola");
+            foreach (var c in casos)
+            {
+                var sw = Stopwatch.StartNew();
+                string nombre = global::Iconos.Guardar(c.Value, cache);
+                sw.Stop();
+                string ruta = nombre == null ? null : Path.Combine(cache, nombre);
+                bool ok = ruta != null && File.Exists(ruta);
+                int lado = 0; double lleno = 0;
+                if (ok) Medir(ruta, out lado, out lleno);
+                Ok(ok && lado >= 32 && lleno > 0.15, string.Format("{0}: {1} ({2} px, {3:P0} con dibujo, {4} ms)", c.Key, nombre ?? "sin ícono", lado, lleno, sw.ElapsedMilliseconds));
+                if (ok) File.Copy(ruta, Path.Combine(dir, Limpio(c.Key) + ".png"), true);
+            }
+            var rojo = PixelCentral(Path.Combine(dir, Limpio(casos[3].Key) + ".png"));
+            Ok(rojo.R > 180 && rojo.G < 90, "el .url de Steam usa el .ico de su IconFile");
+            var sw2 = Stopwatch.StartNew();
+            var b = global::Iconos.Cargar(Path.Combine(dir, Limpio(casos[0].Key) + ".png"), 64);
+            sw2.Stop();
+            Ok(b != null && b.PixelWidth == 64 && b.IsFrozen, string.Format("cargar un ícono de la caché a 64 px ({0} ms)", sw2.ElapsedMilliseconds));
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-iconos", ex); }
+        return Terminar(dir, "prueba-iconos");
+    }
+
+    static string Limpio(string s)
+    {
+        var sb = new StringBuilder();
+        foreach (var ch in s) sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+        return sb.ToString();
+    }
+
+    // Lado del PNG y qué parte tiene dibujo (no transparente).
+    static void Medir(string ruta, out int lado, out double lleno)
+    {
+        var bi = new BitmapImage();
+        using (var f = File.OpenRead(ruta)) { bi.BeginInit(); bi.StreamSource = f; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); }
+        var c = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+        lado = c.PixelWidth;
+        var px = new byte[c.PixelWidth * c.PixelHeight * 4];
+        c.CopyPixels(px, c.PixelWidth * 4, 0);
+        int n = 0;
+        for (int i = 3; i < px.Length; i += 4) if (px[i] > 16) n++;
+        lleno = n / (double)(c.PixelWidth * c.PixelHeight);
+    }
+
+    // ================================================================ --vista
+    // Un PNG por estilo con las tres formas a la derecha y a la izquierda, abierta y escondida (la franja).
+    public static int Vista(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            var apps = Muestra(Path.Combine(dir, "_datos"));
+            foreach (var estilo in Config.Estilos)
+            {
+                var fila = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10) };
+                foreach (var lado in new[] { "derecha", "izquierda" })
+                    foreach (var forma in Config.Formas)
+                    {
+                        var c = new Config(apps.Dir) { Estilo = estilo, Forma = forma, Lado = lado, Acento = "#28D7C4" };
+                        var celda = new StackPanel { Margin = new Thickness(8, 0, 8, 0) };
+                        celda.Children.Add(new TextBlock { Text = forma + " · " + lado, Foreground = Brushes.White, FontSize = 12, Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Center });
+                        var par = new StackPanel { Orientation = Orientation.Horizontal };
+                        var abierta = Abierta(c, apps);
+                        var franja = Franja(c, apps);
+                        if (lado == "derecha") { par.Children.Add(abierta); par.Children.Add(franja); }
+                        else { par.Children.Add(franja); par.Children.Add(abierta); }
+                        celda.Children.Add(par);
+                        fila.Children.Add(celda);
+                    }
+                Guardar(Fondo(fila, estilo), Path.Combine(dir, "vista_" + estilo + ".png"));
+            }
+            // Detalles: primera vez, nombres siempre visibles e íconos grandes, y la app que falta.
+            var otras = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10) };
+            var vacia = new Lista(Path.Combine(dir, "_vacia"));
+            otras.Children.Add(Abierta(new Config(vacia.Dir), vacia));
+            otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "oscuro", Forma = "redondeada", Nombres = "siempre", Tamano = 40 }, apps));
+            otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "claro", Forma = "redondeada", Tamano = 72, Opacidad = 100 }, apps));
+            otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "neon", Acento = "#FF7A1A", Tamano = 32, Opacidad = 60 }, apps));
+            Guardar(Fondo(otras, "otras"), Path.Combine(dir, "vista_otras.png"));
+            res.Add("vistas en " + dir);
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "vista", ex); }
+        return Terminar(dir, "vista");
+    }
+
+    // Unas apps de Windows para las vistas y la prueba de CPU (más una que ya no existe).
+    static Lista Muestra(string dir)
+    {
+        var l = new Lista(dir);
+        foreach (var exe in new[] { "notepad.exe", "cmd.exe", "taskmgr.exe", "mspaint.exe", "calc.exe", "control.exe" })
+            if (File.Exists(Sys(exe))) l.Agregar(l.Crear(Sys(exe)), l.Items.Count);
+        l.Agregar(Elemento.Sep(), 3);
+        l.Agregar(l.Crear(Environment.GetFolderPath(Environment.SpecialFolder.Windows)), l.Items.Count);
+        l.Items.Add(new Elemento { Nombre = "Juego borrado", Ruta = "C:\\no\\existe\\juego.exe" });
+        l.Guardar();
+        return l;
+    }
+
+    static FrameworkElement Abierta(Config c, Lista apps)
+    {
+        var b = new Barra(c, apps, true);
+        b.Flujo.Y = 0.12;
+        var caja = b.Caja;
+        ((Panel)caja.Parent).Children.Remove(caja);
+        return new Border { Child = caja, Margin = new Thickness(Barra.MargenFuera) };
+    }
+
+    // Escondida: solo se ve la franja de 9 px, pegada al borde del monitor.
+    static FrameworkElement Franja(Config c, Lista apps)
+    {
+        var b = new Barra(c, apps, true);
+        b.Flujo.Y = 0.12;
+        var caja = b.Caja;
+        ((Panel)caja.Parent).Children.Remove(caja);
+        caja.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        caja.Arrange(new Rect(caja.DesiredSize));
+        bool izq = c.Lado == "izquierda";
+        var lienzo = new Canvas { Width = Barra.Asoma, Height = caja.Height, ClipToBounds = true };
+        Canvas.SetLeft(caja, izq ? Barra.Asoma - caja.Width : 0);
+        lienzo.Children.Add(caja);
+        // El borde del monitor: una línea gris para ver dónde termina la pantalla.
+        var borde = new Border { Width = 2, Background = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)) };
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, Barra.MargenFuera, 6, Barra.MargenFuera), VerticalAlignment = VerticalAlignment.Top };
+        if (izq) { sp.Children.Add(borde); sp.Children.Add(lienzo); } else { sp.Children.Add(lienzo); sp.Children.Add(borde); }
+        return sp;
+    }
+
+    static FrameworkElement Fondo(FrameworkElement contenido, string estilo)
+    {
+        // Un fondo de escritorio con dos colores, para que se note la transparencia.
+        var g = new LinearGradientBrush(Color.FromRgb(0x1E, 0x3A, 0x5F), Color.FromRgb(0x6B, 0x3F, 0x6E), 20);
+        if (estilo == "claro") g = new LinearGradientBrush(Color.FromRgb(0x5B, 0x8F, 0xC9), Color.FromRgb(0xC9, 0x9B, 0xB8), 20);
+        return new Border { Background = g, Child = contenido };
+    }
+
+    public static void Guardar(FrameworkElement v, string ruta)
+    {
+        v.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        v.Arrange(new Rect(v.DesiredSize));
+        v.UpdateLayout();
+        var r = new RenderTargetBitmap((int)Math.Ceiling(v.ActualWidth), (int)Math.Ceiling(v.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        r.Render(v);
+        global::Iconos.GuardarPng(r, ruta);
+    }
+
+    // ================================================================ --prueba-cpu
+    // La abre fuera de la pantalla con apps de muestra y mide la CPU de este proceso en cada estado.
+    public static int Cpu(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            var apps = Muestra(dir);
+            var c = new Config(dir) { Estilo = "rgb", Esconder = true, Animar = "siempre" };
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var b = new Barra(c, apps, false);
+            b.Iniciar(true, false, false);
+            var yo = Process.GetCurrentProcess();
+            TimeSpan cpu0 = TimeSpan.Zero; DateTime t0 = DateTime.Now;
+            Action inicio = () => { yo.Refresh(); cpu0 = yo.TotalProcessorTime; t0 = DateTime.Now; };
+            Func<string, string> fin = nombre =>
+            {
+                yo.Refresh();
+                double p = (yo.TotalProcessorTime - cpu0).TotalMilliseconds / (DateTime.Now - t0).TotalMilliseconds / Environment.ProcessorCount * 100;
+                string s = string.Format("{0}: {1:N2} % CPU, memoria {2:N0} MB (privada {3:N0} MB)", nombre, p, yo.WorkingSet64 / 1048576.0, yo.PrivateMemorySize64 / 1048576.0);
+                res.Add(s);
+                return s;
+            };
+            var pasos = new List<KeyValuePair<int, Action>>
+            {
+                new KeyValuePair<int, Action>(2500, () => { Barra.Adelgazar(); inicio(); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("rgb escondida (franja, 4 cuadros/s)"); b.Mostrar(false); inicio(); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("rgb abierta (20 cuadros/s)"); c.Estilo = "gx"; b.Aplicar(); b.Esconder(false); Barra.Adelgazar(); inicio(); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("gx escondida (sin animación)"); b.Mostrar(false); inicio(); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("gx abierta (sin animación)"); c.Estilo = "rgb"; c.Animar = "abierta"; b.Aplicar(); b.Esconder(false); Barra.Adelgazar(); inicio(); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("rgb escondida con «Animar borde: solo abierta»"); app.Shutdown(); }),
+            };
+            int k = 0;
+            Action siguiente = null;
+            siguiente = () =>
+            {
+                if (k >= pasos.Count) return;
+                var p = pasos[k++];
+                Barra.Despues(p.Key, () => { p.Value(); siguiente(); });
+            };
+            b.Loaded += (s, e) => siguiente();
+            app.Run(b);
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-cpu", ex); }
+        return Terminar(dir, "prueba-cpu");
+    }
+}
+
+// ======================================================================= --prueba-barra
+// La barra de verdad, fuera de la pantalla: soltar archivos, reordenar, quitar, esconderse a la franja.
+partial class Barra
+{
+    public void Autoprueba(Action<bool, string> ok, string dir)
+    {
+        Func<int> ancho = () => { Win.RECT r; Win.GetWindowRect(hwnd, out r); return r.R - r.L; };
+        int franjaPx = (int)Math.Round(Asoma * escala);
+        ok(franja && !abierta, "arranca escondida");
+        ok(ancho() == franjaPx, string.Format("escondida, la ventana mide la franja ({0} px)", ancho()));
+        Mostrar(false);
+        ok(!franja && abierta && ancho() > 60, string.Format("abierta, la ventana mide la barra completa ({0} px)", ancho()));
+
+        int n = Apps.Items.Count;
+        string lnk = Path.Combine(dir, "Soltado.lnk"), carpeta = Path.Combine(dir, "Carpeta soltada");
+        Directory.CreateDirectory(carpeta);
+        var sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+        a.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, a, new object[] { Path.Combine(Environment.SystemDirectory, "notepad.exe") });
+        a.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
+        AgregarArchivos(new[] { lnk, carpeta }, 1);
+        ok(Apps.Items.Count == n + 2 && Apps.Items[1].Ruta == lnk && Apps.Items[2].Ruta == carpeta && Apps.Items[1].Nombre == "Soltado", "soltar dos archivos los agrega donde cayeron");
+        ok(File.ReadAllText(Apps.Ruta).Contains(lnk), "y quedan guardados en lateral.txt");
+        ok(panel.Children.Count == Apps.Items.Count, "la barra muestra todas las apps");
+
+        panel.UpdateLayout();
+        var primero = (FrameworkElement)panel.Children[0];
+        string nombre = Apps.Items[0].Nombre;
+        ok(Indice(-5) == 0 && Indice(panel.ActualHeight + 50) == panel.Children.Count, "dónde cae algo soltado arriba y abajo de todo");
+        Reordenar(primero, panel.ActualHeight + 10);
+        ok(Apps.Items[Apps.Items.Count - 1].Nombre == nombre && panel.Children[panel.Children.Count - 1] == primero && primero.Parent == panel, "arrastrar la primera hasta abajo");
+        Reordenar(primero, 1);
+        ok(Apps.Items[0].Nombre == nombre && panel.Children[0] == primero, "y de regreso hasta arriba");
+        var tercero = (FrameworkElement)panel.Children[3];
+        double y = tercero.TranslatePoint(new Point(0, tercero.ActualHeight * 0.75), panel).Y;
+        Reordenar(primero, y);
+        ok(panel.Children.IndexOf(primero) == 3 && Apps.Items[3].Nombre == nombre, "arrastrarla a media barra la deja donde la sueltas");
+        bool mismoOrden = true;
+        for (int i = 0; i < panel.Children.Count; i++) if (((FrameworkElement)panel.Children[i]).Tag != Apps.Items[i]) mismoOrden = false;
+        ok(mismoOrden, "la barra y la lista quedan en el mismo orden");
+        GuardarApps();
+        var leida = Lista.Cargar(Apps.Dir);
+        ok(leida.Items[3].Nombre == nombre && leida.Items.Count == Apps.Items.Count, "el orden nuevo se guarda");
+
+        Quitar(Apps.Items[1]);
+        ok(Apps.Items.Count == n + 1 && panel.Children.Count == n + 1, "quitar una app");
+        AgregarSeparador(2);
+        ok(Apps.Items[2].Separador && panel.Children.Count == n + 2, "agregar un separador");
+
+        Esconder(false);
+        ok(franja && !abierta && ancho() == franjaPx, "se esconde a la franja");
+        bool sueltos = true;
+        foreach (var kv in imagenes) if (kv.Key.Source != null) sueltos = false;
+        ok(sueltos, "escondida suelta los íconos");
+        Mostrar(false);
+        bool cargados = true;
+        foreach (var kv in imagenes) if (kv.Key.Source == null) cargados = false;
+        ok(cargados && abierta && ancho() > 60, "al abrirse los vuelve a cargar");
+
+        Cfg.Lado = "izquierda"; Aplicar(); Esconder(false);
+        ok(franja && ancho() == franjaPx && Math.Abs(mover.X - XFranja) < 0.01, "a la izquierda también se esconde a la franja");
+        Mostrar(false);
+        ok(Math.Abs(mover.X) < 0.01 && ancho() > 60, "y se abre");
+
+        Cfg.Esconder = false; Aplicar(); Esconder(false);
+        ok(abierta && !franja, "con «siempre visible» no se esconde");
+        Cfg.Esconder = true;
+        while (Apps.Items.Count > 0) Apps.Quitar(0);
+        Aplicar(); Esconder(false);
+        ok(abierta && !franja && panel.Children.Count == 1, "sin apps no se esconde y muestra «Suelta aquí tus apps»");
+    }
+}
+
+static partial class Pruebas
+{
+    public static int BarraViva(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            var apps = Muestra(dir);
+            var c = new Config(dir) { Estilo = "rgb", Esconder = true };
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var b = new Barra(c, apps, false);
+            b.Iniciar(true, false, false);
+            b.Loaded += (s, e) => Barra.Despues(800, () =>
+            {
+                try { b.Autoprueba(Ok, dir); }
+                catch (Exception ex) { Ok(false, "excepción: " + ex); }
+                app.Shutdown();
+            });
+            app.Run(b);
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-barra", ex); }
+        return Terminar(dir, "prueba-barra");
+    }
+}

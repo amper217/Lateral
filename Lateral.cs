@@ -1,0 +1,1315 @@
+// Lateral: barra lateral de apps para Windows (C# 5 + WPF, sin instalar nada más).
+// Se pega al borde de un monitor, se esconde a una franja de 9 px y se abre al pasar el mouse.
+// Las apps se agregan soltándolas encima y se reordenan arrastrando. Clic derecho para todo lo demás.
+//   Lateral.exe                      la barra (si ya corre, abre sus Ajustes)
+//   Lateral.exe --vista <carpeta>    dibuja cada estilo, forma y lado en PNG, sin abrir ventanas
+//   Lateral.exe --prueba-datos <c>   pruebas de guardar, leer, importar y actualizar (código 1 si algo falla)
+//   Lateral.exe --prueba-iconos <c>  saca íconos de un .exe, un .lnk, un .url y una carpeta
+//   Lateral.exe --prueba-cpu <c>     mide la CPU escondida y abierta, fuera de la pantalla
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using Trazo = System.Windows.Shapes.Path;
+using Rectangle = System.Windows.Shapes.Rectangle;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Lateral")]
+[assembly: AssemblyProduct("Lateral")]
+[assembly: AssemblyDescription("Barra lateral de apps para Windows")]
+[assembly: AssemblyCopyright("MIT License")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+
+partial class Barra : Window
+{
+    public static readonly string Dir = AppDomain.CurrentDomain.BaseDirectory;
+    public static EventWaitHandle SenalAjustes, SenalCerrar;
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        // Sin GPU: el driver de video cargaría cientos de MB para una barra de íconos.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        string a0 = args.Length > 0 ? args[0] : "", a1 = args.Length > 1 ? args[1] : null;
+        if (a0 == "--hacer-icono") { Estilos.HacerIcono(a1 ?? Path.Combine(Dir, "lateral.ico")); return 0; }
+        if (a0 == "--vista") return Pruebas.Vista(a1 ?? Path.Combine(Dir, "vista"));
+        if (a0 == "--prueba-datos") return Pruebas.Datos(a1 ?? Path.Combine(Dir, "pruebas\\datos"));
+        if (a0 == "--prueba-iconos") return Pruebas.Iconos(a1 ?? Path.Combine(Dir, "pruebas\\iconos"));
+        if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
+        if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
+        if (a0 == "--buscar-actualizacion")
+        {
+            string r;
+            try { r = Actualizador.Buscar(false); } catch (Exception ex) { r = "error: " + ex.Message; }
+            File.WriteAllText(Path.Combine(Dir, "prueba_actualizacion.txt"), r + "\r\n");
+            return 0;
+        }
+
+        bool nuevo;
+        var unico = new Mutex(true, "Local\\Lateral", out nuevo);
+        // Abrir Lateral otra vez mientras ya corre = abrir sus Ajustes.
+        SenalAjustes = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\LateralAjustes");
+        // El instalador pide cerrarla con esta señal.
+        SenalCerrar = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\LateralCerrar");
+        if (!nuevo) { SenalAjustes.Set(); return 0; }
+
+        var cfg = Config.Cargar(Dir);
+        var apps = Lista.Cargar(Dir);
+        T.Idioma = cfg.Idioma;
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        var errores = new Queue<DateTime>();
+        app.DispatcherUnhandledException += (s, e) =>
+        {
+            Log("error: " + e.Exception.GetType().Name + ": " + e.Exception.Message + " @ " + e.Exception.StackTrace);
+            e.Handled = true;
+            errores.Enqueue(DateTime.Now);
+            while (errores.Count > 0 && (DateTime.Now - errores.Peek()).TotalSeconds > 60) errores.Dequeue();
+            if (errores.Count > 20) { Log("error: demasiados errores seguidos; se cierra"); app.Shutdown(); }
+        };
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("error fatal: " + e.ExceptionObject);
+        var b = new Barra(cfg, apps, false);
+        b.Iniciar(false, a0 == "--ajustes", a0 == "--actualizada");
+        app.Run(b);
+        if (Actualizador.Reiniciar)
+        {
+            try { unico.ReleaseMutex(); unico.Dispose(); unico = null; } catch { }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Dir, "Lateral.exe"), "--actualizada") { WorkingDirectory = Dir }); }
+            catch (Exception ex) { Log("error: no pude abrir la versión nueva: " + ex.Message); }
+        }
+        GC.KeepAlive(unico);
+        return 0;
+    }
+
+    // log.txt nunca pasa de ~64 KB.
+    static int lineasLog;
+    public static void Log(string texto)
+    {
+        try
+        {
+            if (++lineasLog > 2000) return;
+            var ruta = System.IO.Path.Combine(Dir, "log.txt");
+            var fi = new FileInfo(ruta);
+            if (fi.Exists && fi.Length > 64 * 1024)
+            {
+                var l = File.ReadAllLines(ruta);
+                var mitad = new string[l.Length / 2];
+                Array.Copy(l, l.Length - mitad.Length, mitad, 0, mitad.Length);
+                File.WriteAllLines(ruta, mitad, System.Text.Encoding.UTF8);
+            }
+            File.AppendAllText(ruta, DateTime.Now.ToString("s") + " " + texto + "\r\n");
+        }
+        catch { }
+    }
+
+    // ================================================================ estado
+    public Config Cfg;
+    public Lista Apps;
+    readonly bool vista;                    // solo para dibujar en PNG (--vista): sin eventos ni ventana real
+    public const double Asoma = 9;          // px que se ven cuando está escondida
+    public const double Hueco = 4;          // espacio para el brillo del borde, dentro de la caja
+    public const double MargenFuera = 18;   // espacio transparente hacia la pantalla (y arriba y abajo): para el zoom
+    public const double MargenBorde = 5;    // espacio entre la caja y el borde del monitor
+    static readonly Brush Casi = Congelado(new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));   // invisible pero recibe el mouse
+
+    readonly Canvas raiz = new Canvas { ClipToBounds = true };
+    readonly Rectangle pegado = new Rectangle { Fill = Casi };   // la orilla pegada al borde del monitor
+    public Grid Caja;
+    Canvas decor, capa;
+    StackPanel panel;
+    Border marca;
+    readonly TranslateTransform mover = new TranslateTransform();
+    public readonly TranslateTransform Flujo = new TranslateTransform();
+    public Paleta Pal;
+    double cajaW, cajaH;
+    bool abierta = true, franja, pantallaCompleta, menuAbierto, arrastrando;
+    public VentanaAjustes Ajustes;
+    IntPtr hwnd, monitorH;
+    double escala = 1;
+    public bool FueraDePantalla;            // --prueba-cpu: la dibuja fuera de la vista
+    readonly List<KeyValuePair<Image, Func<ImageSource>>> imagenes = new List<KeyValuePair<Image, Func<ImageSource>>>();
+    readonly DispatcherTimer tEsconder = new DispatcherTimer(), tMostrar = new DispatcherTimer(), tRgb = new DispatcherTimer(),
+        tMouse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }, tGuardar = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) },
+        tRevisar = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+
+    static T Congelado<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
+    public Barra(Config cfg, Lista apps, bool vista)
+    {
+        Cfg = cfg; Apps = apps; this.vista = vista;
+        Title = "Lateral";
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Topmost = true;
+        ResizeMode = ResizeMode.NoResize;
+        SizeToContent = SizeToContent.Manual;
+        Content = raiz;
+        try { escala = GetDpiForSystem() / 96.0; } catch { }
+        Construir();
+    }
+
+    // Lo que solo hace la barra de verdad: eventos de Windows, timers y la posición.
+    public void Iniciar(bool prueba, bool abrirAjustes, bool actualizada)
+    {
+        Left = -10000; Top = 0; Width = 10; Height = 10;
+        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (!IsMouseOver) Esconder(true); };
+        tMostrar.Tick += (s, e) => { tMostrar.Stop(); if (IsMouseOver) Mostrar(true); };
+        tRgb.Tick += (s, e) => { Flujo.Y = (Flujo.Y + tRgb.Interval.TotalSeconds / Cfg.Velocidad * 0.5) % 0.5; };
+        tMouse.Tick += (s, e) => { if (!abierta && MonitorDelMouse() != monitorH) Aplicar(); };
+        tGuardar.Tick += (s, e) => { tGuardar.Stop(); GuardarAjustes(); };
+        tRevisar.Tick += (s, e) => RevisarActualizacion(false);
+
+        MouseEnter += (s, e) =>
+        {
+            tEsconder.Stop();
+            if (abierta && !franja) return;
+            if (Cfg.RetrasoMostrar <= 0) Mostrar(true);
+            else { tMostrar.Interval = TimeSpan.FromMilliseconds(Cfg.RetrasoMostrar); tMostrar.Start(); }
+        };
+        MouseLeave += (s, e) => { tMostrar.Stop(); PedirEsconder(); };
+        MouseRightButtonUp += (s, e) => { if (!e.Handled) { e.Handled = true; MenuGeneral(); } };
+        AllowDrop = true;
+        DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { tEsconder.Stop(); tMostrar.Stop(); Mostrar(true); } };
+        DragOver += (s, e) =>
+        {
+            bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
+            e.Effects = !ok ? DragDropEffects.None : (e.AllowedEffects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : DragDropEffects.Copy;
+            e.Handled = true;
+            tEsconder.Stop();
+            if (ok && !franja) MostrarMarca(e.GetPosition(panel).Y);
+        };
+        DragLeave += (s, e) => { if (marca != null) marca.Visibility = Visibility.Collapsed; PedirEsconder(); };
+        Drop += (s, e) => Soltar(e);
+
+        if (prueba) FueraDePantalla = true;
+        SourceInitialized += (s, e) =>
+        {
+            hwnd = new WindowInteropHelper(this).Handle;
+            SinFoco();
+            var src = HwndSource.FromHwnd(hwnd);
+            escala = src.CompositionTarget.TransformToDevice.M11;
+            if (prueba) return;
+            src.AddHook(Mensajes);
+            RegistrarAppBar();
+            Win.ganchoProc = (h, ev, w, o, c, hilo, t) => AlCambiarVentana();
+            Win.gancho = Win.SetWinEventHook(3 /* EVENT_SYSTEM_FOREGROUND */, 3, IntPtr.Zero, Win.ganchoProc, 0, 0, 0x2 /* SKIPOWNPROCESS */);
+        };
+        Loaded += (s, e) =>
+        {
+            bool empezarEscondida = Cfg.Esconder && Apps.Items.Count > 0 && !abrirAjustes;
+            if (empezarEscondida) { abierta = false; franja = true; SoltarIconos(); }
+            Aplicar();
+            Log(string.Format("abierta {0} ({1} apps, estilo {2}, {3}, escala {4})", Actualizador.Actual.ToString(3), Apps.Items.Count, Cfg.Estilo, Cfg.Lado, escala));
+            if (prueba) return;
+            RevisarPantalla();
+            if (abrirAjustes || !Apps.Existia) { }
+            if (abrirAjustes) AbrirAjustes();
+            Despues(3000, Adelgazar);
+            Despues(60000, () => RevisarActualizacion(false));
+            tRevisar.Start();
+            if (actualizada) Log("actualización: ya corre la " + Actualizador.Actual.ToString(3));
+        };
+        if (!prueba)
+        {
+            SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == "WorkArea") Dispatcher.BeginInvoke((Action)Aplicar); };
+            SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
+            ThreadPool.RegisterWaitForSingleObject(SenalAjustes, (o, t) => Dispatcher.BeginInvoke((Action)AbrirAjustes), null, -1, false);
+            ThreadPool.RegisterWaitForSingleObject(SenalCerrar, (o, t) => Dispatcher.BeginInvoke((Action)Close), null, -1, false);
+        }
+        Closed += (s, e) =>
+        {
+            if (tGuardar.IsEnabled) GuardarAjustes();
+            if (prueba) return;
+            QuitarAppBar();
+            if (Win.gancho != IntPtr.Zero) Win.UnhookWinEvent(Win.gancho);
+            SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
+            if (Ajustes != null) Ajustes.Close();
+        };
+    }
+
+    void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)Aplicar); }
+
+    public static void Despues(int ms, Action a)
+    {
+        var tm = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        tm.Tick += (s, e) => { tm.Stop(); a(); };
+        tm.Start();
+    }
+
+    // Libera lo que WPF ya no usa y devuelve a Windows las páginas inactivas.
+    public static void Adelgazar()
+    {
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        try { Win.EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+    }
+
+    // ================================================================ construir
+    // Se rehace entera con cada cambio de ajustes o de apps: son pocos elementos y así nunca queda nada viejo.
+    public void Construir()
+    {
+        T.Idioma = Cfg.Idioma;
+        Pal = Estilos.Hacer(Cfg, Flujo);
+        bool izq = Cfg.Lado == "izquierda";
+        imagenes.Clear();
+        panel = new StackPanel { Background = Brushes.Transparent };
+        foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
+        if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
+        var rollo = new ScrollViewer
+        {
+            Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false, Margin = new Thickness(Hueco + 9, Hueco + 14, Hueco + 9, Hueco + 14)
+        };
+        decor = new Canvas { IsHitTestVisible = false };
+        capa = new Canvas { IsHitTestVisible = false };
+        marca = new Border { Height = 3, Background = Pal.Borde, Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(1.5) };
+        capa.Children.Add(marca);
+        Caja = new Grid { RenderTransform = mover };
+        Caja.Children.Add(decor);
+        Caja.Children.Add(rollo);
+        Caja.Children.Add(capa);
+        var cfg = Cfg; var pal = Pal; var dec = decor;
+        Caja.SizeChanged += (s, e) => Estilos.Dibujar(dec, e.NewSize.Width, e.NewSize.Height, cfg, pal, izq);
+        raiz.Children.Clear();
+        raiz.Children.Add(pegado);
+        raiz.Children.Add(Caja);
+        double maxAlto = vista ? 4000 : Math.Max(120, ElegirMonitor().Trabajo.Height - 2 * MargenFuera + 8);
+        Caja.Measure(new Size(double.PositiveInfinity, maxAlto));
+        cajaW = Math.Ceiling(Caja.DesiredSize.Width);
+        cajaH = Math.Ceiling(Math.Min(maxAlto, Caja.DesiredSize.Height));
+        Caja.Width = cajaW; Caja.Height = cajaH;
+    }
+
+    // Rehace la barra con los ajustes y apps actuales y la vuelve a colocar.
+    public void Aplicar()
+    {
+        if (vista) return;
+        Construir();
+        if (franja) SoltarIconos();
+        Colocar();
+        Ritmo();
+        tMouse.IsEnabled = Cfg.Monitor == "mouse" && !FueraDePantalla;
+        if (!Cfg.Esconder && !abierta) Mostrar(false);
+    }
+
+    int Px(int t) { return (int)Math.Ceiling(t * escala * (Cfg.Zoom ? 1.22 : 1)); }
+
+    FrameworkElement Boton(Elemento e)
+    {
+        int t = Cfg.Tamano;
+        var img = new Image { Width = t, Height = t, Stretch = Stretch.Uniform };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        string ruta = Apps.RutaIcono(e);
+        int px = Px(t);
+        var pal = Pal;
+        Func<ImageSource> fuente = () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
+        img.Source = fuente();
+        imagenes.Add(new KeyValuePair<Image, Func<ImageSource>>(img, fuente));
+        if (e.Falta) img.Opacity = 0.35;
+        var contenido = new StackPanel();
+        contenido.Children.Add(img);
+        if (Cfg.Nombres == "siempre")
+            contenido.Children.Add(new TextBlock
+            {
+                Text = e.Nombre, FontSize = 11, Foreground = Pal.Texto, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = t + 24,
+                TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0)
+            });
+        var escalaT = new ScaleTransform(1, 1);
+        var b = new Border
+        {
+            Child = contenido, Padding = new Thickness(4), Margin = new Thickness(0, 1, 0, 1), Background = Brushes.Transparent, Cursor = Cursors.Hand,
+            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = escalaT, CornerRadius = new CornerRadius(Cfg.Forma == "redondeada" ? 10 : 0), Tag = e
+        };
+        if (Cfg.Nombres == "pasar")
+        {
+            b.ToolTip = Estilos.Globo(e.Nombre + (e.Falta ? T.X(" (ya no está)", " (missing)") : ""), Pal, Cfg.Lado == "izquierda");
+            ToolTipService.SetInitialShowDelay(b, 150);
+        }
+        if (vista) return b;
+
+        Action<double> zoom = v =>
+        {
+            if (!Cfg.Zoom) return;
+            var a = new DoubleAnimation(v, TimeSpan.FromMilliseconds(140)) { EasingFunction = new CubicEase() };
+            escalaT.BeginAnimation(ScaleTransform.ScaleXProperty, a);
+            escalaT.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+        };
+        b.MouseEnter += (s, ev) => { if (arrastrando) return; b.Background = Pal.Resalte; zoom(1.22); };
+        b.MouseLeave += (s, ev) => { b.Background = Brushes.Transparent; zoom(1.0); };
+        ArrastrarYClic(b, () =>
+        {
+            if (Cfg.Zoom)
+            {
+                var rebote = new DoubleAnimation(1.22, 0.9, TimeSpan.FromMilliseconds(110)) { AutoReverse = true };
+                escalaT.BeginAnimation(ScaleTransform.ScaleXProperty, rebote);
+                escalaT.BeginAnimation(ScaleTransform.ScaleYProperty, rebote);
+            }
+            Abrir(e, false);
+        }, () => { b.Background = Brushes.Transparent; zoom(1.0); });
+        b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuApp(e); };
+        return b;
+    }
+
+    FrameworkElement Separador(Elemento e)
+    {
+        var linea = new Border { Height = 2, Margin = new Thickness(8, 0, 8, 0), Background = Pal.Separador, Opacity = Pal.Brillo ? 0.55 : 1, VerticalAlignment = VerticalAlignment.Center };
+        var b = new Border { Height = 16, Background = Brushes.Transparent, Child = linea, Tag = e };
+        if (vista) return b;
+        ArrastrarYClic(b, null, null);
+        b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuSeparador(e); };
+        return b;
+    }
+
+    // Primera vez (o sin apps): un recuadro para soltar apps y un botón para buscarlas.
+    FrameworkElement Vacio()
+    {
+        double w = Math.Max(Cfg.Tamano + 34, 92);
+        var sp = new StackPanel { Width = w };
+        var g = new Grid { Height = 124 };
+        g.Children.Add(new Rectangle { Stroke = Pal.Tenue, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, RadiusX = 8, RadiusY = 8 });
+        var txt = new TextBlock { TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = Pal.Texto, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6) };
+        txt.Inlines.Add(new System.Windows.Documents.Run("+\n") { FontSize = 26, Foreground = Pal.Tenue });
+        txt.Inlines.Add(new System.Windows.Documents.Run(T.X("Suelta aquí tus apps", "Drop your apps here")));
+        g.Children.Add(txt);
+        sp.Children.Add(g);
+        var boton = new Border
+        {
+            Margin = new Thickness(0, 10, 0, 2), Padding = new Thickness(6, 6, 6, 6), CornerRadius = new CornerRadius(6), Background = Pal.Resalte, Cursor = Cursors.Hand,
+            Child = new TextBlock { Text = T.X("Agregar app", "Add app"), Foreground = Pal.Texto, FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center }
+        };
+        if (!vista)
+        {
+            boton.MouseLeftButtonUp += (s, e) => { e.Handled = true; AgregarApp(Apps.Items.Count); };
+            boton.MouseRightButtonUp += (s, e) => e.Handled = false;
+        }
+        sp.Children.Add(boton);
+        return sp;
+    }
+
+    // ================================================================ arrastrar para reordenar, clic para abrir
+    // El elemento arrastrado nunca sale del panel (perdería el mouse): se mueven sus vecinos.
+    void ArrastrarYClic(FrameworkElement el, Action clic, Action alEmpezar)
+    {
+        bool presionado = false;
+        Point inicio = new Point();
+        el.MouseLeftButtonDown += (s, e) => { presionado = true; inicio = e.GetPosition(panel); el.CaptureMouse(); e.Handled = true; };
+        el.MouseMove += (s, e) =>
+        {
+            if (!presionado || e.LeftButton != MouseButtonState.Pressed) return;
+            var p = e.GetPosition(panel);
+            if (!arrastrando)
+            {
+                if (Math.Abs(p.Y - inicio.Y) < 6) return;
+                arrastrando = true; el.Opacity = 0.55;
+                if (alEmpezar != null) alEmpezar();
+            }
+            Reordenar(el, p.Y);
+        };
+        MouseButtonEventHandler soltar = (s, e) =>
+        {
+            if (!presionado) return;
+            presionado = false;
+            bool eraArrastre = arrastrando;
+            el.ReleaseMouseCapture();
+            if (eraArrastre) { TerminarArrastre(el); return; }
+            if (el.IsMouseOver && clic != null) clic();
+        };
+        el.MouseLeftButtonUp += soltar;
+        el.LostMouseCapture += (s, e) => { if (arrastrando) { presionado = false; TerminarArrastre(el); } };
+    }
+
+    void TerminarArrastre(FrameworkElement el)
+    {
+        if (!arrastrando) return;
+        arrastrando = false;
+        el.Opacity = 1;
+        GuardarApps();
+        if (!IsMouseOver) PedirEsconder();
+    }
+
+    void Reordenar(FrameworkElement el, double y)
+    {
+        int de = panel.Children.IndexOf(el);
+        int a = Indice(y);
+        if (a > de) a--;
+        if (de < 0 || a == de) return;
+        while (panel.Children.IndexOf(el) < a)
+        {
+            int i = panel.Children.IndexOf(el);
+            var n = panel.Children[i + 1];
+            panel.Children.RemoveAt(i + 1);
+            panel.Children.Insert(i, n);
+        }
+        while (panel.Children.IndexOf(el) > a)
+        {
+            int i = panel.Children.IndexOf(el);
+            var n = panel.Children[i - 1];
+            panel.Children.RemoveAt(i - 1);
+            panel.Children.Insert(i, n);
+        }
+        Apps.Mover(de, a);
+        panel.UpdateLayout();
+    }
+
+    // En qué lugar queda algo soltado a la altura "y" del panel (antes del primer elemento cuyo centro esté más abajo).
+    int Indice(double y)
+    {
+        if (Apps.Items.Count == 0) return 0;
+        for (int i = 0; i < panel.Children.Count; i++)
+        {
+            var c = (FrameworkElement)panel.Children[i];
+            double arriba = c.TranslatePoint(new Point(0, 0), panel).Y;
+            if (y < arriba + c.ActualHeight / 2) return i;
+        }
+        return panel.Children.Count;
+    }
+
+    void MostrarMarca(double y)
+    {
+        if (marca == null || panel == null) return;
+        int i = Indice(y);
+        double py;
+        if (Apps.Items.Count == 0) py = panel.ActualHeight / 2;
+        else if (i < panel.Children.Count) py = ((FrameworkElement)panel.Children[i]).TranslatePoint(new Point(0, 0), panel).Y;
+        else { var u = (FrameworkElement)panel.Children[panel.Children.Count - 1]; py = u.TranslatePoint(new Point(0, u.ActualHeight), panel).Y; }
+        var p = panel.TranslatePoint(new Point(0, py), capa);
+        Canvas.SetLeft(marca, p.X + 2);
+        Canvas.SetTop(marca, p.Y - 1.5);
+        marca.Width = Math.Max(10, panel.ActualWidth - 4);
+        marca.Visibility = Visibility.Visible;
+    }
+
+    // Archivos soltados desde el Explorador, el escritorio o el menú Inicio: se agregan donde cayeron.
+    void Soltar(DragEventArgs e)
+    {
+        if (marca != null) marca.Visibility = Visibility.Collapsed;
+        var archivos = e.Data.GetData(DataFormats.FileDrop) as string[];
+        if (archivos == null || archivos.Length == 0) return;
+        AgregarArchivos(archivos, franja ? Apps.Items.Count : Indice(e.GetPosition(panel).Y));
+    }
+
+    public void AgregarArchivos(string[] archivos, int pos)
+    {
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            foreach (var f in archivos)
+            {
+                try { Apps.Agregar(Apps.Crear(f), pos++); }
+                catch (Exception ex) { Log("error: no pude agregar " + f + ": " + ex.Message); }
+            }
+        }
+        finally { Mouse.OverrideCursor = null; }
+        Log("agregadas " + archivos.Length + " apps soltándolas");
+        GuardarApps();
+        Aplicar();
+    }
+
+    // ================================================================ abrir apps
+    void Abrir(Elemento e, bool admin)
+    {
+        if (e.Falta)
+        {
+            if (MessageBox.Show(string.Format(T.X("«{0}» ya no está en tu computadora:\n{1}\n\n¿La quito de la barra?", "\"{0}\" is no longer on your computer:\n{1}\n\nRemove it from the bar?"), e.Nombre, e.Ruta),
+                "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Quitar(e);
+            return;
+        }
+        string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
+        try
+        {
+            var psi = new ProcessStartInfo(ruta) { UseShellExecute = true };
+            if (File.Exists(ruta)) psi.WorkingDirectory = System.IO.Path.GetDirectoryName(ruta);
+            if (admin) psi.Verb = "runas";
+            Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            var w = ex as System.ComponentModel.Win32Exception;
+            if (w == null || w.NativeErrorCode != 1223)   // 1223 = cancelaste el aviso de administrador
+                MessageBox.Show(string.Format(T.X("No pude abrir {0}:\n{1}", "Couldn't open {0}:\n{1}"), e.Nombre, ex.Message), "Lateral");
+        }
+        PedirEsconder();
+    }
+
+    void AbrirUbicacion(Elemento e)
+    {
+        string r = Environment.ExpandEnvironmentVariables(e.Ruta);
+        try
+        {
+            if (File.Exists(r) || Directory.Exists(r)) Process.Start("explorer.exe", "/select,\"" + r + "\"");
+            else
+            {
+                string d = System.IO.Path.GetDirectoryName(r);
+                if (Directory.Exists(d)) Process.Start("explorer.exe", "\"" + d + "\"");
+            }
+        }
+        catch { }
+    }
+
+    // ================================================================ cambios en las apps
+    public void GuardarApps()
+    {
+        try { Apps.Guardar(); }
+        catch (Exception ex) { Log("error: no pude guardar lateral.txt: " + ex.Message); }
+    }
+
+    void Quitar(Elemento e)
+    {
+        Apps.Quitar(Apps.Items.IndexOf(e));
+        GuardarApps();
+        Aplicar();
+    }
+
+    void AgregarSeparador(int pos)
+    {
+        Apps.Agregar(Elemento.Sep(), pos);
+        GuardarApps();
+        Aplicar();
+    }
+
+    // "Agregar app…": se abre en la carpeta de programas del menú Inicio. Los accesos (.lnk) se quedan como accesos.
+    public void AgregarApp(int pos)
+    {
+        menuAbierto = true;
+        try
+        {
+            var d = new OpenFileDialog
+            {
+                Title = T.X("Agregar apps a Lateral", "Add apps to Lateral"), Multiselect = true, DereferenceLinks = false,
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                Filter = T.X("Apps y accesos", "Apps and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd;*.appref-ms|" + T.X("Todos los archivos", "All files") + "|*.*"
+            };
+            if (d.ShowDialog() != true) return;
+            if (pos < 0 || pos > Apps.Items.Count) pos = Apps.Items.Count;
+            foreach (var f in d.FileNames) Apps.Agregar(Apps.Crear(f), pos++);
+            GuardarApps();
+            Aplicar();
+        }
+        finally { menuAbierto = false; PedirEsconder(); }
+    }
+
+    void CambiarNombre(Elemento e)
+    {
+        menuAbierto = true;
+        try
+        {
+            string n = Pedir.Texto(T.X("Cambiar nombre", "Rename"), T.X("Nombre en la barra:", "Name on the bar:"), e.Nombre);
+            if (string.IsNullOrWhiteSpace(n) || n.Trim() == e.Nombre) return;
+            e.Nombre = n.Trim();
+            GuardarApps();
+            Aplicar();
+        }
+        finally { menuAbierto = false; PedirEsconder(); }
+    }
+
+    void CambiarIcono(Elemento e)
+    {
+        menuAbierto = true;
+        try
+        {
+            var d = new OpenFileDialog
+            {
+                Title = T.X("Elige un ícono", "Choose an icon"), DereferenceLinks = false,
+                Filter = T.X("Imágenes e íconos", "Images and icons") + "|*.png;*.ico;*.exe;*.jpg;*.jpeg;*.dll|" + T.X("Todos los archivos", "All files") + "|*.*"
+            };
+            if (d.ShowDialog() != true) return;
+            string nuevo = Iconos.Guardar(d.FileName, Apps.CarpetaIconos, e.Ruta + "|" + DateTime.Now.Ticks);
+            if (nuevo == null) { MessageBox.Show(T.X("No pude sacar un ícono de ese archivo.", "Couldn't get an icon from that file."), "Lateral"); return; }
+            string viejo = e.Icono;
+            e.Icono = nuevo;
+            bool compartido = false;
+            foreach (var o in Apps.Items) if (o != e && o.Icono == viejo) compartido = true;
+            if (!compartido && !string.IsNullOrEmpty(viejo) && !System.IO.Path.IsPathRooted(viejo))
+                try { File.Delete(System.IO.Path.Combine(Apps.CarpetaIconos, viejo)); } catch { }
+            GuardarApps();
+            Aplicar();
+        }
+        finally { menuAbierto = false; PedirEsconder(); }
+    }
+
+    // ================================================================ menús (clic derecho)
+    void MenuApp(Elemento e)
+    {
+        int i = Apps.Items.IndexOf(e);
+        var ops = new List<KeyValuePair<string, Action>>();
+        ops.Add(Op(T.X("Abrir", "Open"), () => Abrir(e, false)));
+        if (!e.Falta) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
+        ops.Add(Op(T.X("Abrir ubicación", "Open file location"), () => AbrirUbicacion(e)));
+        ops.Add(Op(null, null));
+        ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
+        ops.Add(Op(T.X("Cambiar ícono…", "Change icon…"), () => CambiarIcono(e)));
+        ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(i + 1)));
+        ops.Add(Op(null, null));
+        ops.Add(Op(T.X("Quitar de la barra", "Remove from bar"), () => Quitar(e)));
+        Menu(ops);
+    }
+
+    void MenuSeparador(Elemento e)
+    {
+        Menu(new List<KeyValuePair<string, Action>> { Op(T.X("Quitar separador", "Remove separator"), () => Quitar(e)) });
+    }
+
+    void MenuGeneral()
+    {
+        var ops = new List<KeyValuePair<string, Action>>();
+        ops.Add(Op(T.X("Agregar app…", "Add app…"), () => AgregarApp(Apps.Items.Count)));
+        ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(Apps.Items.Count)));
+        ops.Add(Op(null, null));
+        ops.Add(Op(T.X("Ajustes", "Settings"), AbrirAjustes));
+        ops.Add(Op(Cfg.Esconder ? T.X("Fijar (no esconder)", "Pin (don't hide)") : T.X("Esconder sola", "Auto-hide"), () =>
+        {
+            Cfg.Esconder = !Cfg.Esconder;
+            CambiarAjustes();
+            if (Ajustes != null) Ajustes.Rehacer();
+        }));
+        ops.Add(Op(null, null));
+        ops.Add(Op(T.X("Salir", "Exit"), Close));
+        Menu(ops);
+    }
+
+    static KeyValuePair<string, Action> Op(string t, Action a) { return new KeyValuePair<string, Action>(t, a); }
+
+    // Menú propio (un Popup) con los colores del estilo: el de Windows no combina con los estilos oscuros.
+    void Menu(List<KeyValuePair<string, Action>> ops)
+    {
+        tEsconder.Stop();
+        menuAbierto = true;
+        var sp = new StackPanel { MinWidth = 190 };
+        var pop = new Popup { Placement = PlacementMode.MousePoint, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade };
+        foreach (var op in ops)
+        {
+            if (op.Key == null) { sp.Children.Add(new Border { Height = 1, Margin = new Thickness(8, 4, 8, 4), Background = Pal.Tenue, Opacity = 0.4 }); continue; }
+            var accion = op.Value;
+            var item = new Border
+            {
+                Padding = new Thickness(12, 6, 18, 6), Background = Brushes.Transparent, CornerRadius = new CornerRadius(4), Cursor = Cursors.Hand,
+                Child = new TextBlock { Text = op.Key, Foreground = Pal.Texto, FontSize = 13 }
+            };
+            item.MouseEnter += (s, e) => item.Background = Pal.Resalte;
+            item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
+            item.MouseLeftButtonUp += (s, e) =>
+            {
+                pop.IsOpen = false;
+                Dispatcher.BeginInvoke((Action)(() => accion()));
+            };
+            sp.Children.Add(item);
+        }
+        pop.Child = new Border
+        {
+            Child = sp, Background = Pal.TipFondo, BorderBrush = Pal.Borde, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4), Margin = new Thickness(0, 0, 8, 8)
+        };
+        TextElement.SetFontFamily(pop.Child, new FontFamily("Segoe UI"));
+        ((Border)pop.Child).Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.45 };
+        pop.Closed += (s, e) => { menuAbierto = false; PedirEsconder(); };
+        pop.PlacementTarget = this;
+        pop.IsOpen = true;
+    }
+
+    // ================================================================ ajustes
+    public void AbrirAjustes()
+    {
+        if (Ajustes != null) { Ajustes.Activate(); return; }
+        Ajustes = new VentanaAjustes(this);
+        Ajustes.Closed += (s, e) => { Ajustes = null; PedirEsconder(); Despues(1500, Adelgazar); };
+        Ajustes.Show();
+        Ajustes.Activate();
+        Mostrar(true);
+    }
+
+    // Cada cambio en Ajustes se aplica al momento; se guarda un instante después (para no escribir en cada paso de un deslizador).
+    public void CambiarAjustes()
+    {
+        Aplicar();
+        tGuardar.Stop();
+        tGuardar.Start();
+        if (Cfg.Esconder && abierta && !IsMouseOver) PedirEsconder();
+    }
+
+    void GuardarAjustes()
+    {
+        try { Cfg.Guardar(); }
+        catch (Exception ex) { Log("error: no pude guardar ajustes.txt: " + ex.Message); }
+    }
+
+    // ================================================================ mostrar y esconder
+    void PedirEsconder()
+    {
+        if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
+        tEsconder.Interval = TimeSpan.FromMilliseconds(Cfg.RetrasoEsconder);
+        tEsconder.Stop();
+        tEsconder.Start();
+    }
+
+    // Posición de la caja dentro de la ventana: abierta, escondida con la ventana completa, o en la franja (ventana chica).
+    double XCerrada { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : cajaW + MargenBorde - Asoma; } }
+    double XFranja { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : -MargenFuera; } }
+
+    public void Mostrar(bool animar)
+    {
+        tMostrar.Stop(); tEsconder.Stop();
+        if (abierta && !franja) return;
+        abierta = true;
+        if (franja) { franja = false; RecargarIconos(); Colocar(); }
+        Ritmo();
+        Deslizar(0, animar, 180, null);
+    }
+
+    public void Esconder(bool animar)
+    {
+        if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
+        abierta = false;
+        Ritmo();
+        Deslizar(XCerrada, animar, 260, () =>
+        {
+            if (abierta) return;
+            franja = true;
+            Colocar();
+            SoltarIconos();
+            Despues(600, Adelgazar);
+        });
+    }
+
+    void Deslizar(double destino, bool animar, int ms, Action fin)
+    {
+        if (!animar || !SystemParameters.ClientAreaAnimation)
+        {
+            mover.BeginAnimation(TranslateTransform.XProperty, null);
+            mover.X = destino;
+            if (fin != null) fin();
+            return;
+        }
+        var a = new DoubleAnimation(destino, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        if (fin != null) a.Completed += (s, e) => fin();
+        mover.BeginAnimation(TranslateTransform.XProperty, a);
+    }
+
+    // Escondida no se ven: se sueltan y se vuelven a leer de la caché al abrirse (son PNG chicos).
+    void SoltarIconos() { foreach (var kv in imagenes) kv.Key.Source = null; }
+    void RecargarIconos() { foreach (var kv in imagenes) if (kv.Key.Source == null) kv.Key.Source = kv.Value(); }
+
+    // Pone la ventana en su lugar. Escondida, la ventana se achica a la franja: cada cuadro del arcoíris
+    // vuelve a dibujar 9 px de ancho en vez de toda la barra.
+    public void Colocar()
+    {
+        if (vista || Caja == null) return;
+        var m = ElegirMonitor();
+        monitorH = m.H;
+        bool izq = Cfg.Lado == "izquierda";
+        double fullW = cajaW + MargenFuera + MargenBorde, alto = cajaH + 2 * MargenFuera;
+        var wa = m.Trabajo;
+        double top;
+        if (Cfg.Altura == "arriba") top = wa.Top - MargenFuera + 10;
+        else if (Cfg.Altura == "abajo") top = wa.Bottom - alto + MargenFuera - 10;
+        else top = wa.Top + (wa.Height - alto) / 2;
+        double w = franja ? Asoma : fullW;
+        double left = izq ? wa.Left : wa.Right - w;
+        Canvas.SetLeft(Caja, izq ? MargenBorde : MargenFuera);
+        Canvas.SetTop(Caja, MargenFuera);
+        double orilla = MargenBorde + Hueco + 1;
+        pegado.Width = orilla; pegado.Height = alto;
+        Canvas.SetLeft(pegado, izq ? 0 : fullW - orilla);
+        raiz.Background = franja ? Casi : null;
+        raiz.Width = w; raiz.Height = alto;
+        mover.BeginAnimation(TranslateTransform.XProperty, null);
+        mover.X = franja ? XFranja : abierta ? 0 : XCerrada;
+        if (FueraDePantalla) { left = -5000; top = 0; }
+        if (hwnd == IntPtr.Zero) { Left = left; Top = top; Width = w; Height = alto; return; }
+        // Mover y cambiar de tamaño en un solo paso (en pixeles reales).
+        Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, (int)Math.Round(left * escala), (int)Math.Round(top * escala),
+            (int)Math.Round(w * escala), (int)Math.Round(alto * escala), 0x0010 /* NOACTIVATE */);
+    }
+
+    // ================================================================ animación del borde
+    // Solo el arcoíris se anima: 20 cuadros/s abierta, 4 escondida, nada con pantalla completa
+    // o si apagaste los efectos de animación de Windows.
+    void Ritmo()
+    {
+        bool animar = !vista && Pal != null && Pal.Animado && !pantallaCompleta && SystemParameters.ClientAreaAnimation
+            && (Cfg.Animar == "siempre" || (Cfg.Animar == "abierta" && abierta));
+        if (!animar) { tRgb.Stop(); return; }
+        var iv = TimeSpan.FromMilliseconds(abierta && !franja ? 50 : 250);
+        if (tRgb.Interval != iv) tRgb.Interval = iv;
+        if (!tRgb.IsEnabled) tRgb.Start();
+    }
+
+    // ================================================================ monitores
+    public class Monitor { public IntPtr H; public string Nombre; public Rect Trabajo, Pantalla; public bool Principal; }
+
+    public List<Monitor> Monitores()
+    {
+        var l = new List<Monitor>();
+        Win.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr dc, ref Win.RECT r, IntPtr d) =>
+        {
+            var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+            if (Win.GetMonitorInfo(h, ref mi))
+                l.Add(new Monitor
+                {
+                    H = h, Nombre = mi.szDevice, Principal = (mi.flags & 1) != 0,
+                    Trabajo = new Rect(mi.work.L / escala, mi.work.T / escala, (mi.work.R - mi.work.L) / escala, (mi.work.B - mi.work.T) / escala),
+                    Pantalla = new Rect(mi.mon.L / escala, mi.mon.T / escala, (mi.mon.R - mi.mon.L) / escala, (mi.mon.B - mi.mon.T) / escala)
+                });
+            return true;
+        }, IntPtr.Zero);
+        return l;
+    }
+
+    IntPtr MonitorDelMouse()
+    {
+        Win.POINT p;
+        Win.GetCursorPos(out p);
+        return Win.MonitorFromPoint(p, 2);
+    }
+
+    Monitor ElegirMonitor()
+    {
+        var l = Monitores();
+        Monitor elegido = null, principal = null;
+        IntPtr delMouse = Cfg.Monitor == "mouse" ? MonitorDelMouse() : IntPtr.Zero;
+        foreach (var m in l)
+        {
+            if (m.Principal) principal = m;
+            if (Cfg.Monitor == "mouse" ? m.H == delMouse : m.Nombre == Cfg.Monitor) elegido = m;
+        }
+        var r = elegido ?? principal ?? (l.Count > 0 ? l[0] : null);
+        if (r == null)
+        {
+            var wa = SystemParameters.WorkArea;
+            r = new Monitor { Trabajo = wa, Pantalla = wa, Principal = true, Nombre = "principal" };
+        }
+        return r;
+    }
+
+    // ================================================================ Win32: sin foco, appbar y pantalla completa
+    void SinFoco()
+    {
+        // NOACTIVATE (no roba el foco) | TOOLWINDOW (fuera de Alt+Tab)
+        Win.SetWindowLong(hwnd, -20, Win.GetWindowLong(hwnd, -20) | 0x08000000 | 0x00000080);
+    }
+
+    // Se registra como "appbar" SIN reservar espacio: así Windows le avisa cuando una app se pone en pantalla completa
+    // (ABN_FULLSCREENAPP), sin tener que revisarlo cada rato.
+    int msgAppBar;
+    void RegistrarAppBar()
+    {
+        msgAppBar = Win.RegisterWindowMessage("LateralAppBar");
+        var d = new Win.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Win.APPBARDATA)), hWnd = hwnd, uCallbackMessage = msgAppBar };
+        Win.SHAppBarMessage(0 /* ABM_NEW */, ref d);
+    }
+
+    void QuitarAppBar()
+    {
+        if (msgAppBar == 0) return;
+        var d = new Win.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Win.APPBARDATA)), hWnd = hwnd };
+        Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref d);
+    }
+
+    IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
+    {
+        if (msg == msgAppBar && msgAppBar != 0)
+        {
+            int n = w.ToInt32();
+            if (n == 2 /* ABN_FULLSCREENAPP */) { RevisarPantalla(); Despues(400, RevisarPantalla); }
+            else if (n == 1 /* ABN_POSCHANGED */) Dispatcher.BeginInvoke((Action)Aplicar);
+        }
+        return IntPtr.Zero;
+    }
+
+    // Cambió la ventana de enfrente.
+    void AlCambiarVentana()
+    {
+        RevisarPantalla();
+        Despues(700, RevisarPantalla);
+        if (Cfg.Monitor == "mouse" && !abierta && MonitorDelMouse() != monitorH) Aplicar();
+    }
+
+    void RevisarPantalla()
+    {
+        bool pc = Cfg.OcultarJuegos && HayPantallaCompleta();
+        if (pc == pantallaCompleta) return;
+        pantallaCompleta = pc;
+        Visibility = pc ? Visibility.Hidden : Visibility.Visible;
+        if (!pc) Colocar();
+        Ritmo();
+        Log(pc ? "pantalla completa: se oculta" : "pantalla completa terminó: vuelve");
+    }
+
+    bool HayPantallaCompleta()
+    {
+        var fg = Win.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == hwnd) return false;
+        uint pid;
+        Win.GetWindowThreadProcessId(fg, out pid);
+        if (pid == (uint)Process.GetCurrentProcess().Id) return false;
+        var cls = new System.Text.StringBuilder(64);
+        Win.GetClassName(fg, cls, 64);
+        var c = cls.ToString();
+        if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return false;
+        var mon = Win.MonitorFromWindow(fg, 2);
+        if (mon != monitorH) return false;   // pantalla completa en otro monitor: no estorba
+        int quns;
+        if (Win.SHQueryUserNotificationState(out quns) == 0 && quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */) return true;
+        if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
+        Win.RECT r;
+        if (!Win.GetWindowRect(fg, out r)) return false;
+        var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+        if (!Win.GetMonitorInfo(mon, ref mi)) return false;
+        return r.L <= mi.mon.L && r.T <= mi.mon.T && r.R >= mi.mon.R && r.B >= mi.mon.B;
+    }
+
+    [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+
+    // ================================================================ actualización automática
+    void RevisarActualizacion(bool ahora)
+    {
+        Actualizador.Revisar(this, ahora);
+        if (Actualizador.Pendiente != null) InstalarActualizacion();
+    }
+
+    public void TrasBuscar(string res, bool ahora)
+    {
+        if (Ajustes != null) Ajustes.MostrarActualizacion(res);
+        if (Actualizador.Pendiente != null) InstalarActualizacion();
+    }
+
+    // Se instala cuando la barra está escondida y sin ventanas abiertas, y se reinicia en la versión nueva.
+    void InstalarActualizacion()
+    {
+        if (Actualizador.Pendiente == null) return;
+        if (abierta || menuAbierto || arrastrando || Ajustes != null) { Despues(60000, InstalarActualizacion); return; }
+        string err = Actualizador.Instalar(Actualizador.Pendiente, Dir);
+        Actualizador.Pendiente = null;
+        if (err != null) { Log("error: actualización: " + err); return; }
+        Log("actualización: instalada la " + Actualizador.VersionPendiente + "; reinicio");
+        try
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lateral", true))
+                if (k != null && string.Equals(((k.GetValue("InstallLocation") as string) ?? "").TrimEnd('\\'), Dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    k.SetValue("DisplayVersion", Actualizador.VersionPendiente.TrimStart('v'));
+        }
+        catch { }
+        Actualizador.Reiniciar = true;
+        Close();
+    }
+}
+
+// ======================================================================= ESTILOS
+class Paleta
+{
+    public Brush Fondo, Borde, Separador, Texto, Tenue, Resalte, TipFondo;
+    public Color Acento;
+    public bool Brillo, Marcas, Animado;
+    public double Grosor = 2;
+}
+
+static class Estilos
+{
+    static readonly Color[] Arcoiris = {
+        Color.FromRgb(0xFF, 0x2D, 0x55), Color.FromRgb(0xFF, 0x9F, 0x0A), Color.FromRgb(0xFF, 0xE6, 0x20), Color.FromRgb(0x30, 0xE0, 0x6A),
+        Color.FromRgb(0x20, 0xD5, 0xFF), Color.FromRgb(0x5A, 0x6B, 0xFF), Color.FromRgb(0xC0, 0x3B, 0xFF), Color.FromRgb(0xFF, 0x2D, 0x55) };
+    public const double Corte = 18, CorteChico = 7;
+
+    public static Color ColorDe(string hex, Color def)
+    {
+        try { return (Color)ColorConverter.ConvertFromString(hex); } catch { return def; }
+    }
+
+    static Brush Solido(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+    static Color Alfa(Color c, double a) { return Color.FromArgb((byte)Math.Max(0, Math.Min(255, a)), c.R, c.G, c.B); }
+    static Color Mas(Color c, int n) { return Color.FromRgb((byte)Math.Min(255, c.R + n), (byte)Math.Min(255, c.G + n), (byte)Math.Min(255, c.B + n)); }
+
+    public static Paleta Hacer(Config c, TranslateTransform flujo)
+    {
+        var p = new Paleta();
+        double op = c.Opacidad / 100.0;
+        var acento = ColorDe(c.Acento, Color.FromRgb(0x6E, 0x82, 0xFF));
+        var oscuro = Color.FromRgb(0x0B, 0x0C, 0x12);
+        Func<Color, Color> tenido = a => Color.FromRgb((byte)(0x0B + a.R / 24), (byte)(0x0C + a.G / 40), (byte)(0x12 + a.B / 30));
+        p.Texto = Solido(Color.FromRgb(0xEE, 0xF1, 0xFF));
+        p.Tenue = Solido(Color.FromRgb(0x8A, 0x90, 0xA8));
+        p.TipFondo = Solido(Color.FromArgb(0xF4, 0x12, 0x14, 0x1B));
+        switch (c.Estilo)
+        {
+            case "gx":
+            case "neon":
+            case "rgb":
+            default:
+                var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.25, 0.5), SpreadMethod = GradientSpreadMethod.Repeat };
+                Color fondo;
+                if (c.Estilo == "gx" || c.Estilo == "neon")
+                {
+                    Color a = c.Estilo == "gx" ? Color.FromRgb(0xFA, 0x1E, 0x4E) : acento;
+                    Color b = c.Estilo == "gx" ? Color.FromRgb(0xFF, 0x4F, 0xA8) : Mas(a, 60);
+                    g.GradientStops.Add(new GradientStop(a, 0)); g.GradientStops.Add(new GradientStop(b, 0.5)); g.GradientStops.Add(new GradientStop(a, 1));
+                    g.Freeze();
+                    p.Acento = a;
+                    fondo = tenido(a);
+                    p.Resalte = Solido(Alfa(a, 60));
+                }
+                else
+                {
+                    for (int i = 0; i < Arcoiris.Length; i++) g.GradientStops.Add(new GradientStop(Arcoiris[i], i / (double)(Arcoiris.Length - 1)));
+                    g.RelativeTransform = flujo;   // el arcoíris corre moviendo este desplazamiento
+                    p.Acento = Colors.White;
+                    p.Animado = true;
+                    fondo = oscuro;
+                    p.Resalte = Solido(Alfa(Colors.White, 34));
+                }
+                p.Borde = g; p.Separador = g;
+                p.Fondo = Solido(Alfa(fondo, 0xF0 * op));
+                p.Brillo = true; p.Marcas = true;
+                p.TipFondo = Solido(Alfa(fondo, 0xF4));
+                break;
+            case "oscuro":
+                p.Fondo = Solido(Alfa(Color.FromRgb(0x1B, 0x1D, 0x23), 0xF4 * op));
+                p.Borde = Solido(Color.FromRgb(0x3A, 0x3E, 0x4A));
+                p.Separador = p.Borde;
+                p.Grosor = 1;
+                p.Acento = acento;
+                p.Resalte = Solido(Alfa(acento, 56));
+                p.Texto = Solido(Color.FromRgb(0xE8, 0xEA, 0xF0));
+                p.TipFondo = Solido(Color.FromArgb(0xF8, 0x1B, 0x1D, 0x23));
+                break;
+            case "claro":
+                p.Fondo = Solido(Alfa(Color.FromRgb(0xF5, 0xF6, 0xF9), 0xF4 * op));
+                p.Borde = Solido(Color.FromRgb(0xC8, 0xCC, 0xD6));
+                p.Separador = Solido(Color.FromRgb(0xD5, 0xD8, 0xE0));
+                p.Grosor = 1;
+                p.Acento = acento;
+                p.Resalte = Solido(Alfa(acento, 48));
+                p.Texto = Solido(Color.FromRgb(0x1D, 0x20, 0x27));
+                p.Tenue = Solido(Color.FromRgb(0x6B, 0x70, 0x80));
+                p.TipFondo = Solido(Color.FromArgb(0xFA, 0xF5, 0xF6, 0xF9));
+                break;
+            case "cristal":
+                var v = new LinearGradientBrush(Alfa(Color.FromRgb(0x3A, 0x42, 0x58), 0x88 * op), Alfa(Color.FromRgb(0x14, 0x17, 0x20), 0x66 * op), 90);
+                v.Freeze();
+                p.Fondo = v;
+                p.Borde = Solido(Alfa(Colors.White, 0x70));
+                p.Separador = Solido(Alfa(Colors.White, 0x50));
+                p.Grosor = 1;
+                p.Acento = acento;
+                p.Resalte = Solido(Alfa(Colors.White, 40));
+                p.TipFondo = Solido(Color.FromArgb(0xE8, 0x20, 0x24, 0x30));
+                break;
+        }
+        return p;
+    }
+
+    public static Geometry Forma(string forma, double x, double y, double w, double h)
+    {
+        Geometry g;
+        if (forma == "redondeada") g = new RectangleGeometry(new Rect(x, y, w, h), 16, 16);
+        else if (forma == "recta") g = new RectangleGeometry(new Rect(x, y, w, h));
+        else g = Chaflan(x, y, w, h, Corte, CorteChico);
+        g.Freeze();
+        return g;
+    }
+
+    public static Geometry Chaflan(double x, double y, double w, double h, double grande, double chico)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(x + grande, y), true, true);
+            c.LineTo(new Point(x + w - chico, y), true, false);
+            c.LineTo(new Point(x + w, y + chico), true, false);
+            c.LineTo(new Point(x + w, y + h - grande), true, false);
+            c.LineTo(new Point(x + w - grande, y + h), true, false);
+            c.LineTo(new Point(x + chico, y + h), true, false);
+            c.LineTo(new Point(x, y + h - chico), true, false);
+            c.LineTo(new Point(x, y + grande), true, false);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    // Fondo y borde. A la izquierda se dibuja en espejo (las esquinas en punta quedan del lado de la pantalla).
+    public static void Dibujar(Canvas decor, double w, double h, Config c, Paleta p, bool izq)
+    {
+        decor.Children.Clear();
+        if (w < 30 || h < 30) return;
+        double i = Barra.Hueco, cw = w - 2 * i, ch = h - 2 * i;
+        var forma = Forma(c.Forma, i, i, cw, ch);
+        decor.Children.Add(new Trazo { Data = forma, Fill = p.Fondo });
+        if (p.Brillo)
+        {
+            // Brillo: tres trazos del mismo borde, del más ancho y tenue al más fino y fuerte (más barato que un desenfoque).
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 8, Opacity = 0.12 });
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 4.5, Opacity = 0.3 });
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 2 });
+        }
+        else decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = p.Grosor });
+        if (c.Estilo == "cristal")
+            decor.Children.Add(new Trazo { Data = Forma(c.Forma, i + 1.5, i + 1.5, cw - 3, ch - 3), Stroke = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1 });
+        if (p.Marcas && c.Forma == "punta")
+        {
+            // Tramos gruesos junto a los cortes grandes y una marca a media altura, del lado de afuera.
+            var marcas = new StreamGeometry();
+            using (var g = marcas.Open())
+            {
+                g.BeginFigure(new Point(i + Corte + 4, i), false, false); g.LineTo(new Point(i + Corte + 34, i), true, false);
+                g.BeginFigure(new Point(i + cw - Corte - 34, i + ch), false, false); g.LineTo(new Point(i + cw - Corte - 4, i + ch), true, false);
+                g.BeginFigure(new Point(i, i + ch / 2 - 22), false, false); g.LineTo(new Point(i, i + ch / 2 + 22), true, false);
+            }
+            marcas.Freeze();
+            decor.Children.Add(new Trazo { Data = marcas, Stroke = p.Borde, StrokeThickness = 5, StrokeEndLineCap = PenLineCap.Flat });
+        }
+        decor.RenderTransform = izq ? new ScaleTransform(-1, 1, w / 2, 0) : null;
+    }
+
+    public static ToolTip Globo(string texto, Paleta p, bool izq)
+    {
+        return new ToolTip
+        {
+            Content = texto, Placement = izq ? PlacementMode.Right : PlacementMode.Left, HorizontalOffset = izq ? 8 : -8,
+            Background = p.TipFondo, Foreground = p.Texto, BorderBrush = p.Borde, BorderThickness = new Thickness(0, 0, 0, 2),
+            Padding = new Thickness(10, 5, 10, 5), FontFamily = new FontFamily("Segoe UI Semibold"), FontSize = 13
+        };
+    }
+
+    // Si una app no tiene ícono: un cuadro con su inicial.
+    public static ImageSource Letra(string nombre, Paleta p)
+    {
+        string l = string.IsNullOrEmpty(nombre) ? "?" : nombre.Substring(0, 1).ToUpperInvariant();
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+        {
+            dc.DrawRoundedRectangle(new SolidColorBrush(Alfa(p.Acento == Colors.White ? Color.FromRgb(0x5A, 0x6B, 0xFF) : p.Acento, 0xD0)), null, new Rect(0, 0, 64, 64), 14, 14);
+            var ft = new FormattedText(l, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 34, Brushes.White);
+            dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
+        }
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
+
+    // ---------------------------------------------------------------- el ícono del programa (lateral.ico)
+    public static BitmapSource DibujoIcono(int px)
+    {
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(px / 256.0, px / 256.0));
+            var forma = Chaflan(72, 12, 112, 232, 34, 14);
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+            for (int i = 0; i < Arcoiris.Length; i++) g.GradientStops.Add(new GradientStop(Arcoiris[i], i / (double)(Arcoiris.Length - 1)));
+            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0x0B, 0x0C, 0x12)), new Pen(g, px <= 32 ? 22 : 14), forma);
+            var cuadros = new[] { Color.FromRgb(0xFF, 0x2D, 0x55), Color.FromRgb(0x30, 0xE0, 0x6A), Color.FromRgb(0x20, 0xD5, 0xFF) };
+            for (int k = 0; k < 3; k++)
+                dc.DrawRoundedRectangle(new SolidColorBrush(cuadros[k]), null, new Rect(100, 46 + k * 60, 56, 46), 10, 10);
+            dc.Pop();
+        }
+        var r = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
+        r.Render(dv);
+        r.Freeze();
+        return r;
+    }
+
+    // Un .ico con imágenes PNG de 16, 24, 32, 48 y 256 px.
+    public static void HacerIcono(string ruta)
+    {
+        var tams = new[] { 16, 24, 32, 48, 256 };
+        var datos = new List<byte[]>();
+        foreach (var t in tams)
+        {
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(DibujoIcono(t)));
+            using (var ms = new MemoryStream()) { enc.Save(ms); datos.Add(ms.ToArray()); }
+        }
+        using (var f = new BinaryWriter(File.Create(ruta)))
+        {
+            f.Write((short)0); f.Write((short)1); f.Write((short)tams.Length);
+            int offset = 6 + 16 * tams.Length;
+            for (int i = 0; i < tams.Length; i++)
+            {
+                f.Write((byte)(tams[i] >= 256 ? 0 : tams[i])); f.Write((byte)(tams[i] >= 256 ? 0 : tams[i]));
+                f.Write((byte)0); f.Write((byte)0); f.Write((short)1); f.Write((short)32);
+                f.Write(datos[i].Length); f.Write(offset);
+                offset += datos[i].Length;
+            }
+            foreach (var d in datos) f.Write(d);
+        }
+    }
+}
+
+// ======================================================================= un cuadro para escribir un texto
+static class Pedir
+{
+    public static string Texto(string titulo, string pregunta, string valor)
+    {
+        var w = new Window
+        {
+            Title = titulo, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Background = new SolidColorBrush(Color.FromRgb(0x17, 0x19, 0x20)), Topmost = true, ShowInTaskbar = false
+        };
+        var sp = new StackPanel { Margin = new Thickness(18), Width = 320 };
+        sp.Children.Add(new TextBlock { Text = pregunta, Foreground = Brushes.White, FontSize = 13, Margin = new Thickness(0, 0, 0, 8) });
+        var tb = new TextBox { Text = valor, FontSize = 14, Padding = new Thickness(4) };
+        sp.Children.Add(tb);
+        var botones = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var ok = new Button { Content = T.X("Aceptar", "OK"), IsDefault = true, MinWidth = 80, Padding = new Thickness(8, 3, 8, 3) };
+        var no = new Button { Content = T.X("Cancelar", "Cancel"), IsCancel = true, MinWidth = 80, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(8, 0, 0, 0) };
+        string res = null;
+        ok.Click += (s, e) => { res = tb.Text; w.Close(); };
+        botones.Children.Add(ok); botones.Children.Add(no);
+        sp.Children.Add(botones);
+        w.Content = sp;
+        w.Loaded += (s, e) => { w.Activate(); tb.Focus(); tb.SelectAll(); };
+        w.ShowDialog();
+        return res;
+    }
+}
+
+// ======================================================================= Win32
+static class Win
+{
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct MONITORINFOEX
+    {
+        public int cb; public RECT mon, work; public uint flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public int uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
+    public delegate bool MonitorProc(IntPtr h, IntPtr dc, ref RECT r, IntPtr d);
+    public delegate void WinEventProc(IntPtr gancho, uint ev, IntPtr hwnd, int obj, int hijo, uint hilo, uint tiempo);
+    public static WinEventProc ganchoProc;   // se guarda para que el recolector no lo borre
+    public static IntPtr gancho;
+
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr despues, int x, int y, int w, int alto, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint f);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFOEX mi);
+    [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorProc proc, IntPtr d);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string s);
+    [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint hilo, uint flags);
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr h);
+    [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(int msg, ref APPBARDATA d);
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int estado);
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr proceso);
+}

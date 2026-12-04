@@ -1,0 +1,19 @@
+# Datos de quien la usa: no son código
+lateral.txt
+lateral.txt.bak
+ajustes.txt
+ajustes.txt.bak
+*.tmp
+iconos/
+log.txt
+*.log
+
+# Se generan al compilar o al probar
+*.exe
+lateral.ico
+vista/
+pruebas/
+prueba_*.txt
+
+# El zip del Release (lo arma empaquetar.ps1)
+dist/

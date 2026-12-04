@@ -1,0 +1,35 @@
+# Finales de línea fijos para todos, sin importar core.autocrlf.
+# En el repositorio el texto se guarda con LF; al sacar los archivos
+# cada tipo queda con el final de línea que se indica aquí.
+
+# Por defecto: git decide si es texto o binario.
+* text=auto
+
+# Código y scripts de Windows: CRLF (PowerShell 5.1 y csc van mejor así).
+*.ps1 text eol=crlf
+*.cs text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Textos para el Bloc de notas: CRLF.
+*.txt text eol=crlf
+
+# Configuración de git: CRLF.
+.gitignore text eol=crlf
+.gitattributes text eol=crlf
+
+# Documentos, Python y registros: LF.
+*.md text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+LICENSE text eol=lf
+
+# Binarios: nunca se tocan.
+*.png binary
+*.ico binary
+*.gif binary
+*.jpg binary
+*.exe binary
+*.dll binary
+*.zip binary

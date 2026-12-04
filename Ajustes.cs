@@ -1,0 +1,317 @@
+// Datos de Lateral: las apps (lateral.txt) y los ajustes (ajustes.txt), junto al .exe.
+// Se guardan sin riesgo de perderlos: primero en un archivo temporal, luego se cambia por el bueno y el anterior
+// queda como .bak. Cada archivo termina en "# fin": si falta, el archivo quedó cortado y se usa el .bak.
+// Una línea que no se entiende se ignora y ese ajuste se queda con su valor por defecto.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+static class Archivo
+{
+    public const string Fin = "# fin";
+
+    public static void Escribir(string ruta, IEnumerable<string> lineas)
+    {
+        var todas = new List<string>(lineas);
+        todas.Add(Fin);
+        string tmp = ruta + ".tmp", bak = ruta + ".bak";
+        File.WriteAllLines(tmp, todas.ToArray(), new UTF8Encoding(true));
+        if (!File.Exists(ruta)) { File.Move(tmp, ruta); return; }
+        try { File.Replace(tmp, ruta, bak, true); }
+        catch (Exception)
+        {
+            // Algunas unidades (USB en FAT) no saben hacer Replace: se hace en tres pasos.
+            File.Copy(ruta, bak, true);
+            File.Delete(ruta);
+            File.Move(tmp, ruta);
+        }
+    }
+
+    // El archivo bueno; si está cortado, el .bak; si los dos están cortados, lo que haya (mejor que nada).
+    public static string[] Leer(string ruta)
+    {
+        var l = Completo(ruta);
+        if (l != null) return l;
+        l = Completo(ruta + ".bak");
+        if (l != null) return l;
+        try { return File.Exists(ruta) ? File.ReadAllLines(ruta) : null; } catch { return null; }
+    }
+
+    static string[] Completo(string ruta)
+    {
+        try
+        {
+            if (!File.Exists(ruta)) return null;
+            var l = File.ReadAllLines(ruta);
+            for (int i = l.Length - 1; i >= 0; i--)
+            {
+                if (l[i].Trim().Length == 0) continue;
+                return l[i].Trim() == Fin ? l : null;
+            }
+            return null;
+        }
+        catch { return null; }
+    }
+}
+
+// ======================================================================= AJUSTES (ajustes.txt)
+class Config
+{
+    public string Estilo = "rgb";          // rgb, gx, neon, oscuro, claro, cristal
+    public string Forma = "punta";         // punta, redondeada, recta
+    public string Acento = "#6E82FF";      // color de Neón y del resaltado en Oscuro, Claro y Cristal
+    public double Velocidad = 6;           // segundos que tarda el arcoíris en dar la vuelta (2 a 20)
+    public int Opacidad = 90;              // del fondo, 30 a 100 %
+    public int Tamano = 52;                // de los íconos, 32 a 72
+    public bool Zoom = true;               // crecen al pasar el mouse
+    public string Nombres = "pasar";       // pasar, siempre, nunca
+    public string Lado = "derecha";        // derecha, izquierda
+    public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
+    public string Altura = "centro";       // centro, arriba, abajo
+    public bool Esconder = true;           // se esconde a una franja hasta que pasas el mouse
+    public int RetrasoMostrar = 150;       // ms con el mouse en la franja antes de abrirse (0 a 1000)
+    public int RetrasoEsconder = 700;      // ms sin el mouse antes de esconderse (200 a 3000)
+    public bool OcultarJuegos = true;      // se oculta con juegos y videos en pantalla completa
+    public string Animar = "siempre";      // borde: siempre, abierta, nunca
+    public string Idioma = "auto";         // auto, es, en
+    public bool Actualizar;                // actualización automática (apagada de inicio)
+    public DateTime UltimaBusqueda = DateTime.MinValue;
+
+    public static readonly string[] Estilos = { "rgb", "gx", "neon", "oscuro", "claro", "cristal" };
+    public static readonly string[] Formas = { "punta", "redondeada", "recta" };
+
+    readonly string ruta;
+    public Config(string dir) { ruta = Path.Combine(dir, "ajustes.txt"); }
+    public string Ruta { get { return ruta; } }
+
+    public Config Copia()
+    {
+        var c = (Config)MemberwiseClone();
+        return c;
+    }
+
+    public static Config Cargar(string dir)
+    {
+        var c = new Config(dir);
+        var lineas = Archivo.Leer(c.ruta);
+        if (lineas != null) foreach (var l in lineas) c.Linea(l);
+        return c;
+    }
+
+    public void Linea(string l)
+    {
+        int i = l.IndexOf('=');
+        if (l.TrimStart().StartsWith("#") || i <= 0) return;
+        string k = l.Substring(0, i).Trim(), v = l.Substring(i + 1).Trim();
+        int n; double d;
+        switch (k)
+        {
+            case "estilo": if (Array.IndexOf(Estilos, v) >= 0) Estilo = v; break;
+            case "forma": if (Array.IndexOf(Formas, v) >= 0) Forma = v; break;
+            case "acento": if (EsColor(v)) Acento = v.ToUpperInvariant(); break;
+            case "velocidad": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && d >= 2 && d <= 20) Velocidad = d; break;
+            case "opacidad": if (int.TryParse(v, out n) && n >= 30 && n <= 100) Opacidad = n; break;
+            case "tamano": if (int.TryParse(v, out n) && n >= 32 && n <= 72) Tamano = n; break;
+            case "zoom": if (v == "si" || v == "no") Zoom = v == "si"; break;
+            case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
+            case "lado": if (v == "derecha" || v == "izquierda") Lado = v; break;
+            case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
+            case "altura": if (v == "centro" || v == "arriba" || v == "abajo") Altura = v; break;
+            case "esconder": if (v == "si" || v == "no") Esconder = v == "si"; break;
+            case "retrasoMostrar": if (int.TryParse(v, out n) && n >= 0 && n <= 1000) RetrasoMostrar = n; break;
+            case "retrasoEsconder": if (int.TryParse(v, out n) && n >= 200 && n <= 3000) RetrasoEsconder = n; break;
+            case "ocultarJuegos": if (v == "si" || v == "no") OcultarJuegos = v == "si"; break;
+            case "animar": if (v == "siempre" || v == "abierta" || v == "nunca") Animar = v; break;
+            case "idioma": if (v == "auto" || v == "es" || v == "en") Idioma = v; break;
+            case "actualizar": if (v == "si" || v == "no") Actualizar = v == "si"; break;
+            case "ultimaBusqueda":
+                DateTime f;
+                if (DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out f)) UltimaBusqueda = f;
+                break;
+        }
+    }
+
+    public static bool EsColor(string v)
+    {
+        if (v == null || v.Length != 7 || v[0] != '#') return false;
+        for (int i = 1; i < 7; i++) if ("0123456789abcdefABCDEF".IndexOf(v[i]) < 0) return false;
+        return true;
+    }
+
+    static string SiNo(bool b) { return b ? "si" : "no"; }
+
+    public string[] Lineas()
+    {
+        return new[]
+        {
+            "# Ajustes de Lateral. Se cambian desde la ventana de Ajustes (clic derecho en la barra > Ajustes).",
+            "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
+            "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
+            "zoom=" + SiNo(Zoom), "nombres=" + Nombres, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
+            "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
+            "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
+        };
+    }
+
+    public void Guardar() { Archivo.Escribir(ruta, Lineas()); }
+
+    // Todo a como viene de fábrica, menos la fecha de la última búsqueda de actualizaciones.
+    public void Restablecer()
+    {
+        var f = new Config(Path.GetDirectoryName(ruta));
+        foreach (var l in f.Lineas()) if (!l.StartsWith("ultimaBusqueda")) Linea(l);
+    }
+}
+
+// ======================================================================= APPS (lateral.txt)
+// Una línea por app: "Nombre|icono|ruta". El ícono es un PNG de la carpeta iconos\ (o una ruta completa).
+// "---" es un separador.
+class Elemento
+{
+    public string Nombre = "", Icono = "", Ruta = "";
+    public bool Separador;
+
+    public static Elemento Sep() { return new Elemento { Separador = true }; }
+
+    public string Linea()
+    {
+        if (Separador) return "---";
+        return Limpio(Nombre) + "|" + Limpio(Icono) + "|" + Limpio(Ruta);
+    }
+
+    static string Limpio(string s) { return (s ?? "").Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim(); }
+
+    public static Elemento Leer(string linea)
+    {
+        var l = (linea ?? "").Trim();
+        if (l.Length == 0 || l.StartsWith("#")) return null;
+        if (l == "---") return Sep();
+        var p = l.Split('|');
+        if (p.Length != 3 || p[2].Trim().Length == 0) return null;
+        return new Elemento { Nombre = p[0].Trim(), Icono = p[1].Trim(), Ruta = p[2].Trim() };
+    }
+
+    // Rutas de internet, de Steam (steam://) o del shell (shell:) no se pueden revisar: se dan por buenas.
+    public bool Falta
+    {
+        get
+        {
+            if (Separador) return false;
+            string r = Environment.ExpandEnvironmentVariables(Ruta);
+            if (r.Contains("://") || r.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) return false;
+            try { return !File.Exists(r) && !Directory.Exists(r); } catch { return true; }
+        }
+    }
+}
+
+class Lista
+{
+    public readonly List<Elemento> Items = new List<Elemento>();
+    public readonly string Dir;
+    public bool Existia;   // había lateral.txt al arrancar (si no, es la primera vez)
+
+    public Lista(string dir) { Dir = dir; }
+    public string Ruta { get { return Path.Combine(Dir, "lateral.txt"); } }
+    public string CarpetaIconos { get { return Path.Combine(Dir, "iconos"); } }
+
+    public static Lista Cargar(string dir)
+    {
+        var a = new Lista(dir);
+        var lineas = Archivo.Leer(a.Ruta);
+        a.Existia = lineas != null;
+        if (lineas != null)
+            foreach (var l in lineas)
+            {
+                var e = Elemento.Leer(l);
+                if (e != null) a.Items.Add(e);
+            }
+        return a;
+    }
+
+    public void Guardar()
+    {
+        var l = new List<string> { "# Apps de Lateral: Nombre|icono|ruta (\"---\" = separador). Se arreglan arrastrando en la barra." };
+        foreach (var e in Items) l.Add(e.Linea());
+        Archivo.Escribir(Ruta, l);
+        Existia = true;
+    }
+
+    public string RutaIcono(Elemento e)
+    {
+        if (e == null || string.IsNullOrEmpty(e.Icono)) return null;
+        return Path.IsPathRooted(e.Icono) ? e.Icono : Path.Combine(CarpetaIconos, e.Icono);
+    }
+
+    // Una app nueva a partir de un archivo o carpeta: nombre sin extensión y su ícono en la caché.
+    public Elemento Crear(string ruta)
+    {
+        ruta = ruta.TrimEnd('\\');
+        if (ruta.Length == 2 && ruta[1] == ':') ruta += "\\";   // una unidad entera (D:\)
+        string nombre;
+        if (Directory.Exists(ruta)) nombre = Path.GetFileName(ruta.TrimEnd('\\'));
+        else nombre = Path.GetFileNameWithoutExtension(ruta);
+        if (string.IsNullOrEmpty(nombre)) nombre = ruta;
+        return new Elemento { Nombre = nombre, Ruta = ruta, Icono = Iconos.Guardar(ruta, CarpetaIconos) ?? "" };
+    }
+
+    public void Agregar(Elemento e, int pos)
+    {
+        if (pos < 0 || pos > Items.Count) pos = Items.Count;
+        Items.Insert(pos, e);
+    }
+
+    public void Mover(int de, int a)
+    {
+        if (de < 0 || de >= Items.Count || a < 0 || a >= Items.Count || de == a) return;
+        var e = Items[de];
+        Items.RemoveAt(de);
+        Items.Insert(a, e);
+    }
+
+    // Quita la app y su ícono de la caché (si nadie más lo usa).
+    public void Quitar(int i)
+    {
+        if (i < 0 || i >= Items.Count) return;
+        var e = Items[i];
+        Items.RemoveAt(i);
+        if (e.Separador || string.IsNullOrEmpty(e.Icono) || Path.IsPathRooted(e.Icono)) return;
+        foreach (var o in Items) if (o.Icono == e.Icono) return;
+        try { File.Delete(Path.Combine(CarpetaIconos, e.Icono)); } catch { }
+    }
+
+    // Trae la barra.txt de la barra anterior ("Nombre|icono.png|ruta", "---", ocultar=, borde=, velocidad=).
+    // Los íconos se copian a la caché, así la barra vieja se puede borrar después. Regresa cuántas apps trajo.
+    public int Importar(string barraTxt, Config cfg)
+    {
+        string origen = Path.GetDirectoryName(Path.GetFullPath(barraTxt));
+        int n = 0;
+        foreach (var linea in File.ReadAllLines(barraTxt))
+        {
+            var l = linea.Trim();
+            if (l.Length == 0 || l.StartsWith("#")) continue;
+            if (cfg != null && l.StartsWith("ocultar=")) { cfg.Esconder = l.EndsWith("1"); continue; }
+            if (cfg != null && l.StartsWith("velocidad=")) { cfg.Linea(l); continue; }
+            if (cfg != null && l.StartsWith("borde="))
+            {
+                string b = l.Substring(6).Trim().ToLowerInvariant();
+                if (b == "rgb" || b == "gx") cfg.Estilo = b;
+                else { string c = b.StartsWith("#") ? b : "#" + b; if (Config.EsColor(c)) { cfg.Estilo = "neon"; cfg.Acento = c.ToUpperInvariant(); } }
+                continue;
+            }
+            if (l == "---") { Items.Add(Elemento.Sep()); continue; }
+            var p = l.Split('|');
+            if (p.Length < 3 || p[2].Trim().Length == 0) continue;
+            var e = new Elemento { Nombre = p[0].Trim(), Ruta = p[2].Trim() };
+            string ico = p[1].Trim();
+            if (ico.Length > 0 && !Path.IsPathRooted(ico)) ico = Path.Combine(origen, ico);
+            e.Icono = (ico.Length > 0 && File.Exists(ico) ? Iconos.Guardar(ico, CarpetaIconos, e.Ruta) : null)
+                      ?? Iconos.Guardar(e.Ruta, CarpetaIconos) ?? "";
+            Items.Add(e);
+            n++;
+        }
+        return n;
+    }
+}
