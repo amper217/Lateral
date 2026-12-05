@@ -376,7 +376,7 @@ static partial class Pruebas
                 T.Idioma = idioma;
                 var v = new VentanaAjustes(new Barra(c, apps, true));
                 var cont = v.Captura(idioma == "es" ? "apariencia" : "posicion");
-                var marco = new Border { Background = v.Background, Width = 900, Height = 680, Child = cont };
+                var marco = new Border { Background = v.Background, Width = 1080, Height = 700, Child = cont };
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
             }

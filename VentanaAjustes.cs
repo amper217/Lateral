@@ -1,6 +1,6 @@
-// La ventana de Ajustes: un menú de secciones a la izquierda y, a la derecha, las opciones agrupadas en tarjetas.
-// Lo que se elige viéndolo (el lado, la forma, el estilo) va en fichas con un dibujito; lo demás en filas con un
-// interruptor, un deslizador o botones. Cada cambio se aplica al momento a la barra elegida.
+// La ventana de Ajustes, con la cara de Lateral: un riel a la izquierda con la forma de la barra (sus esquinas en
+// punta), las opciones al centro en tarjetas cortadas igual, y a la derecha la barra tal como va quedando.
+// El color de los detalles es el acento de la barra que se ajusta. Cada cambio se aplica al momento.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 class VentanaAjustes : Window
 {
-    Barra b;          // la barra que se está ajustando (la elegida en «Barras» o arriba)
+    Barra b;          // la barra que se está ajustando
     Config cfg;
     ScrollViewer rollo;
     TextBlock estadoActualizar;
@@ -24,70 +24,36 @@ class VentanaAjustes : Window
     static string seccion = "apariencia";
     static readonly Dictionary<string, double> desplazado = new Dictionary<string, double>();
 
-    static readonly Color CFondo = Color.FromRgb(0x23, 0x23, 0x26), CLado = Color.FromRgb(0x2B, 0x2B, 0x2F), CTarjeta = Color.FromRgb(0x2E, 0x2E, 0x32),
-        CLinea = Color.FromRgb(0x3D, 0x3D, 0x43), CTexto = Color.FromRgb(0xF2, 0xF2, 0xF5), CTenue = Color.FromRgb(0x9A, 0x9A, 0xA3),
-        CBoton = Color.FromRgb(0x3A, 0x3A, 0x40), CFicha = Color.FromRgb(0x36, 0x36, 0x3B), CAzul = Color.FromRgb(0x0A, 0x84, 0xFF),
-        CVerde = Color.FromRgb(0x30, 0xD1, 0x58), CHundido = Color.FromRgb(0x1F, 0x1F, 0x22);
+    static readonly Color CFondo = Color.FromRgb(0x0F, 0x11, 0x16), CRiel = Color.FromRgb(0x14, 0x17, 0x1F), CTarjeta = Color.FromRgb(0x17, 0x1A, 0x23),
+        CTrazo = Color.FromRgb(0x27, 0x2B, 0x38), CTexto = Color.FromRgb(0xE8, 0xEB, 0xF2), CTenue = Color.FromRgb(0x80, 0x88, 0x9D),
+        CFicha = Color.FromRgb(0x1C, 0x20, 0x2A), CBoton = Color.FromRgb(0x1F, 0x23, 0x2F), CApagado = Color.FromRgb(0x2A, 0x2F, 0x3C);
+    static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Consolas");
     static readonly string[] Colores = {
         "#6E82FF", "#3D7BFF", "#0072FF", "#20D5FF", "#00E5FF", "#28D7C4", "#00F5A0", "#30E06A", "#9BE22D", "#D4F03C", "#FFE620",
         "#FFC23D", "#FF9F0A", "#FF6A3D", "#FF3B30", "#FA1E4E", "#FF4F7B", "#FF4FA8", "#E040FB", "#C03BFF", "#8E5CFF", "#B9A6FF",
         "#FFB3C7", "#FFD6A5", "#A8E6CF", "#A0C4FF", "#C9CED8", "#FFFFFF" };
 
-    // Secciones: clave, glifo de Segoe (Fluent/MDL2) y color del cuadrito.
     static readonly string[] Secciones = { "barras", "apariencia", "posicion", "apps", "general" };
     static readonly string[] Glifos = { "", "", "", "", "" };
-    static readonly Color[] ColoresSeccion = { Color.FromRgb(0x0A, 0x84, 0xFF), Color.FromRgb(0xBF, 0x5A, 0xF2), Color.FromRgb(0xFF, 0x9F, 0x0A), Color.FromRgb(0x30, 0xD1, 0x58), Color.FromRgb(0x8E, 0x8E, 0x93) };
 
     public VentanaAjustes(Barra barra)
     {
         b = barra; cfg = barra.Cfg;
-        Width = 900; Height = 680; MinWidth = 760; MinHeight = 480;
+        Width = 1080; Height = 700; MinWidth = 900; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(CFondo);
         Foreground = new SolidColorBrush(CTexto);
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 13;
         try { Icon = Estilos.DibujoIcono(64); } catch { }
-        Estilos_();
-        // Barra de título oscura, a juego (Windows 10 20H1+ y 11).
         SourceInitialized += (s, e) =>
         {
-            int si = 1;
-            try { Win.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref si, 4); } catch { }
+            int si = 1;   // barra de título oscura (Windows 10 20H1+ y 11)
+            try { Win.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref si, 4); } catch { }
         };
         Rehacer();
     }
 
-    // Deslizadores y barras de desplazamiento finas, como las de Muelle.
-    static ResourceDictionary piezas;
-
-    static void Estilos_()
-    {
-        if (piezas != null) return;
-        piezas = new ResourceDictionary();
-        const string ns = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
-        try
-        {
-            piezas.Add(typeof(Slider), System.Windows.Markup.XamlReader.Parse(
-                "<Style " + ns + " TargetType='Slider'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>" +
-                "<Grid Height='22' Background='Transparent'><Border Height='4' CornerRadius='2' Background='#4A4A52' VerticalAlignment='Center'/>" +
-                "<Track x:Name='PART_Track'><Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' Focusable='False'><RepeatButton.Template>" +
-                "<ControlTemplate TargetType='RepeatButton'><Border Height='4' CornerRadius='2' Background='#0A84FF'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>" +
-                "<Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Focusable='False'><RepeatButton.Template>" +
-                "<ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>" +
-                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Ellipse Width='18' Height='18' Fill='White' Stroke='#40000000'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
-                "</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>"));
-            piezas.Add(typeof(ScrollBar), System.Windows.Markup.XamlReader.Parse(
-                "<Style " + ns + " TargetType='ScrollBar'><Setter Property='Width' Value='10'/><Setter Property='MinWidth' Value='10'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>" +
-                "<Track x:Name='PART_Track' IsDirectionReversed='True'><Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>" +
-                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>" +
-                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='4' Background='#50FFFFFF' Margin='2'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
-                "</Track></ControlTemplate></Setter.Value></Setter></Style>"));
-        }
-        catch { }   // sin estilos se ven los de Windows, nada más
-    }
-
-    // Cambia a otra barra.
     public void Elegir(Barra x)
     {
         if (x == null || x == b) return;
@@ -101,12 +67,12 @@ class VentanaAjustes : Window
         if (Array.IndexOf(Secciones, s) < 0 || s == seccion) return;
         if (rollo != null) desplazado[seccion] = rollo.VerticalOffset;
         seccion = s;
+        rollo = null;
         Rehacer();
     }
 
     public string Seccion { get { return seccion; } }
 
-    // Idioma, iniciar con Windows y actualizaciones son de todo Lateral: viven en la barra 1.
     Barra Primera { get { return Barra.Principal ?? b; } }
 
     static string NombreLado(string l)
@@ -125,41 +91,69 @@ class VentanaAjustes : Window
         switch (s)
         {
             case "barras": return T.X("Barras", "Bars");
-            case "apariencia": return T.X("Apariencia", "Appearance");
+            case "apariencia": return T.X("Apariencia", "Look");
             case "posicion": return T.X("Posición", "Position");
             case "apps": return "Apps";
             default: return "General";
         }
     }
 
-    Color Acento { get { return Estilos.ColorDe(cfg.Acento, Color.FromRgb(0x6E, 0x82, 0xFF)); } }
+    // Cada sección con un título que dice para qué es.
+    static string TituloSeccion(string s, out string sub)
+    {
+        switch (s)
+        {
+            case "barras": sub = T.X("Hasta cuatro, una por orilla. Cada una con sus apps.", "Up to four, one per edge. Each with its own apps."); return T.X("Tus barras", "Your bars");
+            case "posicion": sub = T.X("En qué orilla vive, en qué monitor y cuándo se esconde.", "Which edge it lives on, which display and when it hides."); return T.X("Dónde vive", "Where it lives");
+            case "apps": sub = T.X("Lo que lleva y cómo se abren las carpetas.", "What it carries and how folders open."); return T.X("Qué lleva", "What it carries");
+            case "general": sub = T.X("Idioma, arranque y actualizaciones de todo Lateral.", "Language, startup and updates for all of Lateral."); return T.X("Todo Lateral", "All of Lateral");
+            default: sub = T.X("Estilo, forma, color e íconos. Mira la barra a la derecha.", "Style, shape, color and icons. Watch the bar on the right."); return T.X("Cómo se ve", "How it looks");
+        }
+    }
 
-    // Se rehace entera al cambiar una opción (así todo refleja el estado y el idioma actual).
+    // El acento de la barra; si es muy oscuro para leerse sobre el fondo, uno violeta.
+    Color A
+    {
+        get
+        {
+            var c = Estilos.ColorDe(cfg.Acento, Color.FromRgb(0x8E, 0x5C, 0xFF));
+            double l = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+            return l < 0.3 ? Color.FromRgb(0x8E, 0x5C, 0xFF) : c;
+        }
+    }
+
+    SolidColorBrush Pincel(Color c, byte alfa = 255) { return new SolidColorBrush(Color.FromArgb(alfa, c.R, c.G, c.B)); }
+    Brush Tenue { get { return new SolidColorBrush(CTenue); } }
+
     public void Rehacer()
     {
         Title = "Lateral — " + T.X("Ajustes", "Settings");
         double off = rollo != null ? rollo.VerticalOffset : (desplazado.ContainsKey(seccion) ? desplazado[seccion] : 0);
-        var raiz = new Grid { Resources = piezas };
-        raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        var raiz = new Grid { Resources = Piezas() };
+        raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        raiz.Children.Add(Menu());
+        raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+        raiz.Children.Add(Riel());
 
-        // Derecha: el título de la sección (y las barras, si hay varias) y las tarjetas.
-        var der = new DockPanel();
-        Grid.SetColumn(der, 1);
-        var cabeza = new DockPanel { Margin = new Thickness(28, 22, 28, 10) };
-        DockPanel.SetDock(cabeza, Dock.Top);
-        bool deBarra = seccion == "apariencia" || seccion == "posicion" || seccion == "apps";
-        if (deBarra && Barra.Todas.Count > 1)
+        // Centro: un resplandor del acento arriba a la izquierda, el título y las tarjetas.
+        var centro = new Grid();
+        Grid.SetColumn(centro, 1);
+        centro.Children.Add(new Border
         {
-            var px = PildorasBarras();
-            DockPanel.SetDock(px, Dock.Right);
-            cabeza.Children.Add(px);
-        }
-        cabeza.Children.Add(new TextBlock { Text = NombreSeccion(seccion), FontSize = 22, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            Background = new RadialGradientBrush(Color.FromArgb(0x26, A.R, A.G, A.B), Color.FromArgb(0, A.R, A.G, A.B))
+            { Center = new Point(0.05, 0), GradientOrigin = new Point(0.05, 0), RadiusX = 0.8, RadiusY = 0.55 },
+            IsHitTestVisible = false
+        });
+        var der = new DockPanel();
+        var cabeza = new StackPanel { Margin = new Thickness(36, 28, 36, 14) };
+        DockPanel.SetDock(cabeza, Dock.Top);
+        int n = Array.IndexOf(Secciones, seccion) + 1;
+        cabeza.Children.Add(new TextBlock { Text = n.ToString("00") + "  /  " + NombreSeccion(seccion).ToUpperInvariant(), FontFamily = Mono, FontSize = 11.5, Foreground = Pincel(A) });
+        string sub;
+        cabeza.Children.Add(new TextBlock { Text = TituloSeccion(seccion, out sub), FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 2) });
+        cabeza.Children.Add(new TextBlock { Text = sub, Foreground = Tenue, FontSize = 13 });
         der.Children.Add(cabeza);
-
-        var pagina = new StackPanel { Margin = new Thickness(28, 0, 28, 28) };
+        var pagina = new StackPanel { Margin = new Thickness(36, 4, 36, 32) };
         switch (seccion)
         {
             case "barras": PaginaBarras(pagina); break;
@@ -170,13 +164,18 @@ class VentanaAjustes : Window
         }
         rollo = new ScrollViewer { Content = pagina, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         der.Children.Add(rollo);
-        raiz.Children.Add(der);
+        centro.Children.Add(der);
+        raiz.Children.Add(centro);
+
+        var vista = PanelVista();
+        Grid.SetColumn(vista, 2);
+        raiz.Children.Add(vista);
         Contenido = raiz;
         Content = raiz;
         rollo.ScrollToVerticalOffset(off);
     }
 
-    // Para las vistas previas: la ventana entera en una sección, lista para dibujarse sin mostrarse.
+    // Para las vistas previas del README: la ventana entera en una sección, sin mostrarse.
     public FrameworkElement Captura(string s)
     {
         IrA(s);
@@ -185,99 +184,214 @@ class VentanaAjustes : Window
         return r;
     }
 
-    // ---------------------------------------------------------------- el menú de la izquierda
-    FrameworkElement Menu()
+    // Deslizador con un rombo del acento y barras de desplazamiento finas.
+    ResourceDictionary Piezas()
     {
-        var lado = new DockPanel { Background = new SolidColorBrush(CLado) };
-        var cab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 20, 12, 16) };
-        cab.Children.Add(new Image { Source = Estilos.DibujoIcono(64), Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0) });
-        cab.Children.Add(new TextBlock { Text = "Lateral", FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        DockPanel.SetDock(cab, Dock.Top);
-        lado.Children.Add(cab);
-
-        // Abajo: el proyecto y la versión.
-        var pie = new StackPanel { Margin = new Thickness(12, 0, 12, 14) };
-        DockPanel.SetDock(pie, Dock.Bottom);
-        var gh = new Border
+        var d = new ResourceDictionary();
+        string ac = string.Format("#{0:X2}{1:X2}{2:X2}", A.R, A.G, A.B);
+        const string ns = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
+        try
         {
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 12), Cursor = Cursors.Hand,
-            Background = new SolidColorBrush(CTarjeta), BorderBrush = new SolidColorBrush(CLinea), BorderThickness = new Thickness(1)
-        };
-        var ghg = new DockPanel();
-        var estrella = new TextBlock { Text = "★", FontSize = 18, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xC2, 0x3D)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        DockPanel.SetDock(estrella, Dock.Left);
-        ghg.Children.Add(estrella);
-        var ght = new StackPanel();
-        ght.Children.Add(new TextBlock { Text = T.X("Lateral en GitHub", "Lateral on GitHub"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
-        ght.Children.Add(new TextBlock { Text = T.X("Apóyala con una estrella", "Support it with a star"), Foreground = Tenue, FontSize = 11.5 });
-        ghg.Children.Add(ght);
-        gh.Child = ghg;
-        gh.MouseLeftButtonUp += (s, e) => { try { Process.Start("https://github.com/amper217/Lateral"); } catch { } };
-        pie.Children.Add(gh);
-        var ver = new DockPanel { Margin = new Thickness(6, 0, 6, 0) };
-        var vt = new TextBlock { Text = "v" + Actualizador.Actual.ToString(3), Foreground = Tenue, FontSize = 11.5 };
-        DockPanel.SetDock(vt, Dock.Right);
-        ver.Children.Add(vt);
-        ver.Children.Add(new TextBlock { Text = "Lateral", Foreground = Tenue, FontSize = 11.5 });
-        pie.Children.Add(ver);
-        lado.Children.Add(pie);
+            d.Add(typeof(Slider), System.Windows.Markup.XamlReader.Parse(
+                "<Style " + ns + " TargetType='Slider'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>" +
+                "<Grid Height='22' Background='Transparent'><Border Height='2' Background='#2E3342' VerticalAlignment='Center'/>" +
+                "<Track x:Name='PART_Track'><Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' Focusable='False'><RepeatButton.Template>" +
+                "<ControlTemplate TargetType='RepeatButton'><Border Height='2' Background='" + ac + "'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Focusable='False'><RepeatButton.Template>" +
+                "<ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>" +
+                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Grid Width='18' Height='18' Background='Transparent'>" +
+                "<Rectangle Width='11' Height='11' Fill='" + ac + "' Stroke='White' StrokeThickness='1.5' RenderTransformOrigin='0.5,0.5'><Rectangle.RenderTransform><RotateTransform Angle='45'/></Rectangle.RenderTransform></Rectangle>" +
+                "</Grid></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>"));
+            d.Add(typeof(ScrollBar), System.Windows.Markup.XamlReader.Parse(
+                "<Style " + ns + " TargetType='ScrollBar'><Setter Property='Width' Value='8'/><Setter Property='MinWidth' Value='8'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>" +
+                "<Track x:Name='PART_Track' IsDirectionReversed='True'><Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>" +
+                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='#3A4050' Margin='2,0'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
+                "</Track></ControlTemplate></Setter.Value></Setter></Style>"));
+        }
+        catch { }
+        return d;
+    }
 
-        var lista = new StackPanel { Margin = new Thickness(10, 0, 10, 0) };
+    // ---------------------------------------------------------------- formas cortadas
+    // Un fondo con las esquinas en punta de Lateral (grande arriba a la izquierda y abajo a la derecha) que se
+    // redibuja con el tamaño. El Path va en un Canvas para no estorbar al acomodo.
+    static Grid Cortada(UIElement contenido, Brush relleno, Brush trazo, double grande, double chico, double grosor = 1)
+    {
+        var g = new Grid();
+        var p = new Path { Fill = relleno, Stroke = trazo, StrokeThickness = grosor };
+        var lienzo = new Canvas();
+        lienzo.Children.Add(p);
+        g.Children.Add(lienzo);
+        g.Children.Add(contenido);
+        g.Tag = p;
+        g.SizeChanged += (s, e) =>
+        {
+            double h = grosor / 2, w = e.NewSize.Width - grosor, al = e.NewSize.Height - grosor;
+            if (w > 1 && al > 1) p.Data = Estilos.Chaflan(h, h, w, al, Math.Min(grande, Math.Min(w, al) / 2), Math.Min(chico, Math.Min(w, al) / 2));
+        };
+        return g;
+    }
+
+    // ---------------------------------------------------------------- el riel de la izquierda
+    FrameworkElement Riel()
+    {
+        var lista = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         for (int i = 0; i < Secciones.Length; i++)
         {
             string s = Secciones[i];
             bool sel = s == seccion;
-            var cuadro = new Border
+            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock
             {
-                Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 12, 0),
-                Background = new LinearGradientBrush(Mas(ColoresSeccion[i], 40), ColoresSeccion[i], 90),
-                Child = new TextBlock
-                {
-                    Text = Glifos[i], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, Foreground = Brushes.White,
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-                }
-            };
-            var fila = new StackPanel { Orientation = Orientation.Horizontal };
-            fila.Children.Add(cuadro);
-            fila.Children.Add(new TextBlock { Text = NombreSeccion(s), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Foreground = sel ? Brushes.White : new SolidColorBrush(CTexto) });
-            var it = new Border
+                Text = Glifos[i], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 19,
+                Foreground = sel ? Pincel(A) : new SolidColorBrush(CTexto), HorizontalAlignment = HorizontalAlignment.Center
+            });
+            sp.Children.Add(new TextBlock
             {
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 1, 0, 1), Cursor = Cursors.Hand,
-                Background = sel ? new SolidColorBrush(CAzul) : Brushes.Transparent, Child = fila
-            };
+                Text = NombreSeccion(s), FontSize = 10.5, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = sel ? new SolidColorBrush(CTexto) : Tenue, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal
+            });
+            var capa = new Grid();
+            var fondo = Cortada(sp, sel ? Pincel(A, 0x22) : Brushes.Transparent, sel ? Pincel(A, 0x90) : Brushes.Transparent, 9, 4);
+            capa.Children.Add(fondo);
+            if (sel) capa.Children.Add(new Rectangle { Width = 3, Height = 24, Fill = Pincel(A), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-9, 0, 0, 0) });
+            var it = new Border { Width = 72, Height = 64, Margin = new Thickness(0, 3, 0, 3), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = capa };
             if (!sel)
             {
-                it.MouseEnter += (o, e) => it.Background = new SolidColorBrush(Color.FromRgb(0x36, 0x36, 0x3B));
-                it.MouseLeave += (o, e) => it.Background = Brushes.Transparent;
+                var pth = (Path)fondo.Tag;
+                it.MouseEnter += (o, e) => pth.Fill = new SolidColorBrush(CFicha);
+                it.MouseLeave += (o, e) => pth.Fill = Brushes.Transparent;
             }
             it.MouseLeftButtonUp += (o, e) => IrA(s);
             lista.Children.Add(it);
         }
-        lado.Children.Add(lista);
-        return lado;
+        var riel = new DockPanel { Background = new SolidColorBrush(CRiel) };
+        var logo = new Image { Source = Estilos.DibujoIcono(64), Width = 30, Height = 30, Margin = new Thickness(0, 22, 0, 18) };
+        DockPanel.SetDock(logo, Dock.Top);
+        riel.Children.Add(logo);
+        var ver = new TextBlock { Text = "v" + Actualizador.Actual.ToString(3), FontFamily = Mono, FontSize = 10.5, Foreground = Tenue, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 16) };
+        DockPanel.SetDock(ver, Dock.Bottom);
+        riel.Children.Add(ver);
+        riel.Children.Add(lista);
+        // Una línea fina del lado del contenido.
+        var g = new Grid();
+        g.Children.Add(riel);
+        g.Children.Add(new Border { Width = 1, Background = new SolidColorBrush(CTrazo), HorizontalAlignment = HorizontalAlignment.Right });
+        return g;
     }
 
-    static Color Mas(Color c, int n) { return Color.FromRgb((byte)Math.Min(255, c.R + n), (byte)Math.Min(255, c.G + n), (byte)Math.Min(255, c.B + n)); }
-
-    // Con varias barras, arriba a la derecha se elige cuál se está ajustando.
-    FrameworkElement PildorasBarras()
+    // ---------------------------------------------------------------- la vista previa de la derecha
+    FrameworkElement PanelVista()
     {
-        var w = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var caja = new Border { Background = new SolidColorBrush(CHundido), CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = w, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var x in Ordenadas())
+        var sp = new StackPanel { Margin = new Thickness(22, 30, 24, 20) };
+        sp.Children.Add(Rotulo(T.X("Vista previa", "Preview")));
+
+        // Un "escritorio" con una ventana al centro y la barra en su orilla.
+        var escena = new Grid { Height = 430, ClipToBounds = true };
+        escena.Children.Add(new Border
         {
-            var bx = x;
-            bool sel = bx == b;
-            var p = new Border
-            {
-                CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 5, 12, 5), Cursor = Cursors.Hand,
-                Background = sel ? new SolidColorBrush(CAzul) : Brushes.Transparent,
-                Child = new TextBlock { Text = TextoBarra(bx), FontSize = 12, Foreground = sel ? Brushes.White : new SolidColorBrush(CTexto) }
-            };
-            p.MouseLeftButtonUp += (s, e) => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); };
-            w.Children.Add(p);
+            Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x24, 0x3A), Color.FromRgb(0x3B, 0x24, 0x48), 50)
+        });
+        escena.Children.Add(new Border
+        {
+            Background = new RadialGradientBrush(Color.FromArgb(0x55, A.R, A.G, A.B), Color.FromArgb(0, A.R, A.G, A.B)) { Center = new Point(0.7, 0.75), GradientOrigin = new Point(0.7, 0.75), RadiusX = 0.7, RadiusY = 0.5 }
+        });
+        escena.Children.Add(new Border
+        {
+            Width = 120, Height = 84, Background = new SolidColorBrush(Color.FromArgb(0x55, 0x10, 0x12, 0x1A)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4)
+        });
+        var barra = BarraDeMuestra();
+        var caja = new Viewbox { Child = barra, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(6) };
+        switch (cfg.Lado)
+        {
+            case "izquierda": caja.HorizontalAlignment = HorizontalAlignment.Left; break;
+            case "abajo": caja.VerticalAlignment = VerticalAlignment.Bottom; break;
+            case "arriba": caja.VerticalAlignment = VerticalAlignment.Top; break;
+            default: caja.HorizontalAlignment = HorizontalAlignment.Right; break;
         }
-        return caja;
+        if (cfg.Altura == "arriba") { if (cfg.Lado == "arriba" || cfg.Lado == "abajo") caja.HorizontalAlignment = HorizontalAlignment.Left; else caja.VerticalAlignment = VerticalAlignment.Top; }
+        if (cfg.Altura == "abajo") { if (cfg.Lado == "arriba" || cfg.Lado == "abajo") caja.HorizontalAlignment = HorizontalAlignment.Right; else caja.VerticalAlignment = VerticalAlignment.Bottom; }
+        escena.Children.Add(caja);
+        var marco = Cortada(escena, Brushes.Transparent, Pincel(A, 0x70), 16, 6, 1.5);
+        escena.Clip = null;
+        marco.Margin = new Thickness(0, 10, 0, 14);
+        // La escena se recorta con la misma forma que su marco.
+        marco.SizeChanged += (s, e) => { escena.Clip = Estilos.Chaflan(0.75, 0.75, Math.Max(0, e.NewSize.Width - 1.5), Math.Max(0, e.NewSize.Height - 1.5), 16, 6); };
+        sp.Children.Add(marco);
+
+        int n = 0;
+        foreach (var e in b.Apps.Items) if (!e.Separador) n++;
+        sp.Children.Add(new TextBlock { Text = TextoBarra(b), FontSize = 15, FontWeight = FontWeights.SemiBold });
+        sp.Children.Add(new TextBlock
+        {
+            Text = string.Format(T.X("{0} apps · {1} · {2}", "{0} apps · {1} · {2}"), n, NombreEstilo(cfg.Estilo), NombreForma(cfg.Forma)),
+            Foreground = Tenue, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap
+        });
+
+        // Con varias barras, aquí se elige cuál se ajusta.
+        var todas = Ordenadas();
+        if (todas.Count > 1)
+        {
+            var r = Rotulo(T.X("Ajustando", "Adjusting"));
+            r.Margin = new Thickness(0, 22, 0, 8);
+            sp.Children.Add(r);
+            var w = new WrapPanel();
+            foreach (var x in todas)
+            {
+                var bx = x;
+                bool sel = bx == b;
+                var chip = new Border
+                {
+                    Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
+                    Background = sel ? Pincel(A, 0x30) : new SolidColorBrush(CBoton), BorderBrush = sel ? Pincel(A) : new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = TextoBarra(bx), FontSize = 12 }
+                };
+                chip.MouseLeftButtonUp += (o, e) => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); };
+                w.Children.Add(chip);
+            }
+            sp.Children.Add(w);
+        }
+
+        var g = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x12, 0x14, 0x1B)) };
+        g.Children.Add(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        g.Children.Add(new Border { Width = 1, Background = new SolidColorBrush(CTrazo), HorizontalAlignment = HorizontalAlignment.Left });
+        return g;
+    }
+
+    // La barra de verdad, dibujada con los ajustes de ahora (sin ventana).
+    FrameworkElement BarraDeMuestra()
+    {
+        try
+        {
+            var x = new Barra(cfg.Copia(), b.Apps, true);
+            x.Flujo.Y = 0.12;
+            var caja = x.Caja;
+            ((Panel)caja.Parent).Children.Remove(caja);
+            x.Close();
+            var borde = new Border { Child = caja };
+            if (x.Horizontal) borde.LayoutTransform = new RotateTransform(-90);   // como la gira la barra
+            return borde;
+        }
+        catch (Exception ex)
+        {
+            Barra.Log("vista previa en Ajustes: " + ex.Message);
+            return new TextBlock { Text = T.X("Sin vista previa", "No preview"), Foreground = Tenue, Margin = new Thickness(20) };
+        }
+    }
+
+    static string NombreEstilo(string e)
+    {
+        string[] nombres = { "Gamer RGB", "Aurora", T.X("Atardecer", "Sunset"), T.X("Océano", "Ocean"), "Gamer GX", T.X("Neón", "Neon"), T.X("Oscuro", "Dark"), T.X("Claro", "Light"),
+            T.X("Cristal", "Glass"), T.X("Cristal oscuro", "Smoked glass"), T.X("Cristal blanco", "Frosted glass") };
+        int i = Array.IndexOf(Config.Estilos, e);
+        return i >= 0 ? nombres[i] : e;
+    }
+
+    static string NombreForma(string f)
+    {
+        return f == "redondeada" ? T.X("Redondeada", "Rounded") : f == "recta" ? T.X("Recta", "Square") : T.X("En punta", "Angled");
     }
 
     static string TextoBarra(Barra x) { return string.Format(T.X("Barra {0} · {1}", "Bar {0} · {1}"), x.Cfg.Numero, NombreLado(x.Cfg.Lado)); }
@@ -290,36 +404,35 @@ class VentanaAjustes : Window
         return todas;
     }
 
-    // ---------------------------------------------------------------- Barras
+    // ---------------------------------------------------------------- 01 Barras
     void PaginaBarras(StackPanel pg)
     {
         var todas = Ordenadas();
         var g = Grupo(pg, T.X("Tus barras", "Your bars"));
-        var fichas = new WrapPanel { Margin = new Thickness(14, 14, 4, 4) };
+        var fichas = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
         foreach (var x in todas)
         {
             var bx = x;
             var otras = new List<string>();
             foreach (var y in todas) if (y != bx) otras.Add(y.Cfg.Lado);
-            fichas.Children.Add(Ficha(Pantalla(bx.Cfg.Lado, otras), TextoBarra(bx), bx == b, false, () => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); }, 136));
+            fichas.Children.Add(Ficha(Pantalla(bx.Cfg.Lado, otras), TextoBarra(bx), bx == b, false, () => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); }, 140));
         }
         if (todas.Count < Barra.MaxBarras)
         {
             var mas = new Grid { Width = 112, Height = 64 };
-            mas.Children.Add(new Rectangle { RadiusX = 6, RadiusY = 6, Stroke = new SolidColorBrush(CTenue), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } });
-            mas.Children.Add(new TextBlock { Text = "+", FontSize = 30, Foreground = Tenue, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -4, 0, 0) });
+            mas.Children.Add(new Rectangle { Stroke = Pincel(A, 0xA0), StrokeThickness = 1.2, StrokeDashArray = new DoubleCollection { 4, 3 } });
+            mas.Children.Add(new TextBlock { Text = "+", FontSize = 28, Foreground = Pincel(A), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -4, 0, 0) });
             fichas.Children.Add(Ficha(mas, T.X("+ Añadir barra", "+ Add bar"), false, false, () =>
             {
                 var nb = Barra.Nueva(b);
                 if (nb == null) return;
                 Elegir(nb);
                 nb.Mostrar(true);
-            }, 136));
+            }, 140));
         }
         g.Children.Add(fichas);
         Nota(pg, todas.Count < Barra.MaxBarras
-            ? T.X("Cada barra tiene sus propias apps y ajustes. Una nueva se pone en la orilla libre (máximo 4, una por orilla).",
-                  "Each bar has its own apps and settings. A new one goes on a free edge (up to 4, one per edge).")
+            ? T.X("Cada barra tiene sus propias apps y ajustes. Una nueva se pone en la orilla libre.", "Each bar has its own apps and settings. A new one goes on a free edge.")
             : T.X("Ya tienes las 4 barras, una por orilla.", "You have all 4 bars, one per edge."));
 
         var e = Grupo(pg, TextoBarra(b));
@@ -335,17 +448,20 @@ class VentanaAjustes : Window
                 }), T.X("Se borran esta barra y sus apps.", "This bar and its apps are deleted.")));
     }
 
-    // ---------------------------------------------------------------- Apariencia
+    // ---------------------------------------------------------------- 02 Apariencia
     void PaginaApariencia(StackPanel pg)
     {
         var g = Grupo(pg, T.X("Estilo", "Style"));
-        var estilos = new WrapPanel { Margin = new Thickness(14, 14, 4, 4) };
+        var estilos = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
         foreach (var es in Config.Estilos) estilos.Children.Add(FichaEstilo(es));
         g.Children.Add(estilos);
         if (Config.Corre(cfg.Estilo))
         {
             Poner(g, Fila(T.X("Velocidad del degradado", "Gradient speed"), Deslizador(2, 20, 22 - cfg.Velocidad, 1,
                 v => string.Format(T.X("{0:0} s por vuelta", "{0:0} s per lap"), 22 - v), v => cfg.Velocidad = 22 - v)));
+            Poner(g, Fila(T.X("Animar el borde", "Animate the border"), Opciones(new[] { "siempre", "abierta", "nunca" },
+                new[] { T.X("Siempre", "Always"), T.X("Solo abierta", "Only when open"), T.X("Nunca", "Never") }, cfg.Animar, v => cfg.Animar = v),
+                SystemParameters.ClientAreaAnimation ? null : T.X("Las animaciones de Windows están apagadas: el borde no se mueve.", "Windows animations are off: the border stays still.")));
         }
         if (cfg.Estilo.StartsWith("cristal"))
             Poner(g, Fila(T.X("Difuminar lo de atrás", "Blur what's behind"), Interruptor(cfg.Difuminar, v => cfg.Difuminar = v),
@@ -355,40 +471,35 @@ class VentanaAjustes : Window
         Poner(g, Fila(T.X("Opacidad del fondo", "Background opacity"), Deslizador(30, 100, cfg.Opacidad, 5, v => v + " %", v => cfg.Opacidad = (int)v)));
 
         var f = Grupo(pg, T.X("Forma y color", "Shape and color"));
-        var formas = new WrapPanel { Margin = new Thickness(14, 14, 4, 4) };
-        string[] nf = { T.X("En punta", "Angled"), T.X("Redondeada", "Rounded"), T.X("Recta", "Square") };
-        for (int i = 0; i < Config.Formas.Length; i++)
+        var formas = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
+        foreach (var fo in Config.Formas)
         {
-            string fo = Config.Formas[i];
-            formas.Children.Add(Ficha(DibujoForma(fo), nf[i], fo == cfg.Forma, false, () => { cfg.Forma = fo; Cambio(); Rehacer(); }, 120));
+            string fv = fo;
+            formas.Children.Add(Ficha(DibujoForma(fv), NombreForma(fv), fv == cfg.Forma, false, () => { cfg.Forma = fv; Cambio(); Rehacer(); }, 112));
         }
         f.Children.Add(formas);
         if (!Config.Corre(cfg.Estilo) && cfg.Estilo != "gx") Poner(f, Bloque(T.X("Color de acento", "Accent color"), SelectorColor()));
 
         var ic = Grupo(pg, T.X("Íconos", "Icons"));
         Poner(ic, Fila(T.X("Tamaño", "Size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));
-        Poner(ic, Fila(T.X("Ampliación", "Magnification"), Interruptor(cfg.Zoom, v => cfg.Zoom = v), T.X("Los íconos crecen al pasar el mouse.", "Icons grow under the mouse.")));
+        Poner(ic, Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v), T.X("El ícono crece y sus vecinos lo acompañan.", "The icon grows and its neighbors follow.")));
         Poner(ic, Fila(T.X("Nombres de las apps", "App names"), Opciones(new[] { "pasar", "siempre", "nunca" },
             new[] { T.X("Al pasar", "On hover"), T.X("Siempre", "Always"), T.X("Nunca", "Never") }, cfg.Nombres, v => cfg.Nombres = v)));
-        if (Config.Corre(cfg.Estilo))
-            Poner(ic, Fila(T.X("Animar el borde", "Animate the border"), Opciones(new[] { "siempre", "abierta", "nunca" },
-                new[] { T.X("Siempre", "Always"), T.X("Solo abierta", "Only when open"), T.X("Nunca", "Never") }, cfg.Animar, v => cfg.Animar = v),
-                SystemParameters.ClientAreaAnimation ? null : T.X("Las animaciones de Windows están apagadas: el borde no se mueve.", "Windows animations are off: the border stays still.")));
     }
 
-    // ---------------------------------------------------------------- Posición
+    // ---------------------------------------------------------------- 03 Posición
     void PaginaPosicion(StackPanel pg)
     {
-        var g = Grupo(pg, T.X("Posición en la pantalla", "Position on screen"));
-        var lados = new WrapPanel { Margin = new Thickness(14, 14, 4, 4) };
+        var g = Grupo(pg, T.X("Orilla", "Edge"));
+        var lados = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
         foreach (var l in new[] { "izquierda", "abajo", "derecha", "arriba" })
         {
             string lv = l;
             bool ocupado = !Barra.LadoLibre(lv, b);
-            lados.Children.Add(Ficha(Pantalla(lv, null), NombreLado(lv), lv == cfg.Lado, ocupado && lv != cfg.Lado, () => { cfg.Lado = lv; Cambio(); Rehacer(); }, 136));
+            lados.Children.Add(Ficha(Pantalla(lv, null), NombreLado(lv), lv == cfg.Lado, ocupado && lv != cfg.Lado, () => { cfg.Lado = lv; Cambio(); Rehacer(); }, 140));
         }
         g.Children.Add(lados);
-        if (Barra.Todas.Count > 1) g.Children.Add(new TextBlock { Text = T.X("Las apagadas ya las usa otra barra.", "Dimmed ones are used by another bar."), Foreground = Tenue, FontSize = 11.5, Margin = new Thickness(16, 0, 16, 10) });
+        if (Barra.Todas.Count > 1) g.Children.Add(new TextBlock { Text = T.X("Las apagadas ya las usa otra barra.", "Dimmed ones are used by another bar."), Foreground = Tenue, FontSize = 11.5, Margin = new Thickness(18, 0, 18, 12) });
         bool hor = cfg.Lado == "arriba" || cfg.Lado == "abajo";
         Poner(g, Fila(T.X("Lugar en la orilla", "Place on the edge"), Opciones(new[] { "arriba", "centro", "abajo" },
             hor ? new[] { T.X("Izquierda", "Left"), T.X("Centrada", "Centered"), T.X("Derecha", "Right") } : new[] { T.X("Arriba", "Top"), T.X("Centrada", "Centered"), T.X("Abajo", "Bottom") },
@@ -399,7 +510,7 @@ class VentanaAjustes : Window
         foreach (var m in b.Monitores())
         {
             monVal.Add(m.Nombre);
-            monTxt.Add(string.Format("{0} {1} ({2}×{3})", T.X("Monitor", "Display"), k++, m.Ancho, m.Alto));
+            monTxt.Add(string.Format("{0} {1} · {2}×{3}", T.X("Monitor", "Display"), k++, m.Ancho, m.Alto));
         }
         Poner(g, Bloque(T.X("Monitor", "Display"), Opciones(monVal.ToArray(), monTxt.ToArray(), cfg.Monitor, v => cfg.Monitor = v)));
 
@@ -416,20 +527,19 @@ class VentanaAjustes : Window
             T.X("Con juegos y videos en pantalla completa en su monitor.", "With games and videos in full screen on its display.")));
     }
 
-    // ---------------------------------------------------------------- Apps
+    // ---------------------------------------------------------------- 04 Apps
     void PaginaApps(StackPanel pg)
     {
         int n = 0;
         foreach (var e in b.Apps.Items) if (!e.Separador) n++;
         var g = Grupo(pg, string.Format(T.X("{0} apps en esta barra", "{0} apps on this bar"), n));
-        var texto = new TextBlock
+        g.Children.Add(new TextBlock
         {
             Text = T.X("Suelta archivos, carpetas o accesos sobre la barra para agregarlos y arrástralos para ordenarlos. Clic derecho en un ícono para cambiar su nombre o su ícono.",
                 "Drop files, folders or shortcuts on the bar to add them and drag them to reorder. Right-click an icon to rename it or change its icon."),
-            TextWrapping = TextWrapping.Wrap, Foreground = Tenue, Margin = new Thickness(16, 14, 16, 10)
-        };
-        g.Children.Add(texto);
-        var botones = new WrapPanel { Margin = new Thickness(16, 0, 8, 8) };
+            TextWrapping = TextWrapping.Wrap, Foreground = Tenue, Margin = new Thickness(18, 16, 18, 12)
+        });
+        var botones = new WrapPanel { Margin = new Thickness(18, 0, 8, 10) };
         botones.Children.Add(Boton(T.X("Agregar app…", "Add app…"), () => { b.AgregarApp(b.Apps.Items.Count); Rehacer(); }));
         botones.Children.Add(Boton(T.X("Importar barra.txt…", "Import barra.txt…"), Importar));
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
@@ -440,7 +550,7 @@ class VentanaAjustes : Window
             new[] { T.X("Sus archivos junto a la barra", "Its files next to the bar"), T.X("El Explorador", "File Explorer") }, cfg.Carpetas, v => cfg.Carpetas = v)));
     }
 
-    // ---------------------------------------------------------------- General
+    // ---------------------------------------------------------------- 05 General
     void PaginaGeneral(StackPanel pg)
     {
         var pc = Primera.Cfg;
@@ -456,13 +566,11 @@ class VentanaAjustes : Window
         {
             pc.Actualizar = v;
             if (v) Dispatcher.BeginInvoke((Action)(() => { MostrarActualizacion("buscando"); Primera.RevisarActualizacion(true); }));
-        }), T.X("Una vez al día busca en GitHub. Solo instala versiones firmadas por el autor.", "Once a day it checks GitHub. It only installs versions signed by the author.")));
-        estadoActualizar = new TextBlock { Foreground = new SolidColorBrush(CAzul), Margin = new Thickness(16, 0, 16, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        }), T.X("Una vez al día busca una versión nueva. Solo instala versiones firmadas por el autor.", "Once a day it looks for a new version. It only installs versions signed by the author.")));
+        estadoActualizar = new TextBlock { Foreground = Pincel(A), Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         a.Children.Add(estadoActualizar);
-        Nota(pg, "github.com/amper217/Lateral · MIT");
     }
 
-    // Aplica el cambio a la barra elegida; lo general (idioma, actualizar) se guarda en la barra 1 y el idioma rehace todas.
     void Cambio()
     {
         string antes = T.Idioma;
@@ -473,37 +581,45 @@ class VentanaAjustes : Window
     }
 
     // ---------------------------------------------------------------- piezas
-    Brush Tenue { get { return new SolidColorBrush(CTenue); } }
+    // Rótulo en letra de máquina con una rayita del acento.
+    FrameworkElement Rotulo(string t)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new Rectangle { Width = 14, Height = 2, Fill = Pincel(A), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        sp.Children.Add(new TextBlock { Text = t.ToUpperInvariant(), FontFamily = Mono, FontSize = 11, Foreground = Tenue });
+        return sp;
+    }
 
-    // Un título chico y una tarjeta; las filas se ponen con Poner (llevan una línea entre ellas).
+    // Un rótulo y una tarjeta en punta; las filas se ponen con Poner (llevan una línea entre ellas).
     StackPanel Grupo(StackPanel pg, string titulo)
     {
-        pg.Children.Add(new TextBlock { Text = titulo, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Tenue, Margin = new Thickness(4, pg.Children.Count == 0 ? 0 : 20, 0, 8) });
-        var dentro = new StackPanel();
-        pg.Children.Add(new Border { Background = new SolidColorBrush(CTarjeta), CornerRadius = new CornerRadius(12), Child = dentro, BorderBrush = new SolidColorBrush(CLinea), BorderThickness = new Thickness(1) });
+        var r = Rotulo(titulo);
+        r.Margin = new Thickness(2, pg.Children.Count == 0 ? 6 : 26, 0, 10);
+        pg.Children.Add(r);
+        var dentro = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+        pg.Children.Add(Cortada(dentro, new SolidColorBrush(CTarjeta), new SolidColorBrush(CTrazo), 14, 6));
         return dentro;
     }
 
     void Poner(StackPanel g, FrameworkElement fila)
     {
-        if (g.Children.Count > 0) g.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(CLinea), Margin = new Thickness(16, 0, 0, 0) });
+        if (g.Children.Count > 0) g.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(CTrazo), Margin = new Thickness(18, 0, 18, 0) });
         g.Children.Add(fila);
     }
 
     void Nota(StackPanel pg, string t)
     {
-        pg.Children.Add(new TextBlock { Text = t, Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 8, 6, 0) });
+        pg.Children.Add(new TextBlock { Text = t, Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 10, 4, 0) });
     }
 
-    // Etiqueta (y nota) a la izquierda, el control a la derecha.
     FrameworkElement Fila(string etiqueta, FrameworkElement control, string nota = null)
     {
-        var g = new Grid { Margin = new Thickness(16, 10, 16, 10), MinHeight = 28 };
+        var g = new Grid { Margin = new Thickness(18, 12, 18, 12), MinHeight = 28 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var izq = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var izq = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
         izq.Children.Add(new TextBlock { Text = etiqueta, FontSize = 13.5, TextWrapping = TextWrapping.Wrap });
-        if (nota != null) izq.Children.Add(new TextBlock { Text = nota, Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+        if (nota != null) izq.Children.Add(new TextBlock { Text = nota, Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
         g.Children.Add(izq);
         control.VerticalAlignment = VerticalAlignment.Center;
         control.HorizontalAlignment = HorizontalAlignment.Right;
@@ -512,103 +628,88 @@ class VentanaAjustes : Window
         return g;
     }
 
-    // Para controles anchos: la etiqueta arriba y el control debajo, a todo lo ancho.
     FrameworkElement Bloque(string etiqueta, FrameworkElement control)
     {
-        var sp = new StackPanel { Margin = new Thickness(16, 10, 16, 10) };
-        sp.Children.Add(new TextBlock { Text = etiqueta, FontSize = 13.5, Margin = new Thickness(0, 0, 0, 8) });
+        var sp = new StackPanel { Margin = new Thickness(18, 12, 18, 12) };
+        sp.Children.Add(new TextBlock { Text = etiqueta, FontSize = 13.5, Margin = new Thickness(0, 0, 0, 10) });
         sp.Children.Add(control);
         return sp;
     }
 
-    // Una ficha con dibujito y su nombre; la elegida va con borde azul y una palomita.
+    // Una ficha en punta con dibujito; la elegida se enciende con el acento y lleva una rayita bajo el nombre.
     Border Ficha(FrameworkElement dibujo, string texto, bool sel, bool apagado, Action alClic, double ancho)
     {
-        var sp = new StackPanel();
+        var sp = new StackPanel { Margin = new Thickness(8, 12, 8, 10) };
         dibujo.HorizontalAlignment = HorizontalAlignment.Center;
         sp.Children.Add(dibujo);
         sp.Children.Add(new TextBlock
         {
             Text = texto, FontSize = 12.5, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal, TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0)
+            TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0),
+            Foreground = sel ? new SolidColorBrush(CTexto) : new SolidColorBrush(Color.FromRgb(0xC4, 0xC9, 0xD6))
         });
-        var capas = new Grid();
-        capas.Children.Add(sp);
-        if (sel)
-            capas.Children.Add(new Border
-            {
-                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(CAzul), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, -6, -2, 0),
-                Child = new TextBlock { Text = "✓", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-            });
-        var f = new Border
-        {
-            Width = ancho, Padding = new Thickness(8, 12, 8, 10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(10), Child = capas,
-            Background = new SolidColorBrush(sel ? Color.FromRgb(0x24, 0x34, 0x4C) : CFicha),
-            BorderBrush = new SolidColorBrush(sel ? CAzul : Color.FromRgb(0x46, 0x46, 0x4D)), BorderThickness = new Thickness(sel ? 2 : 1)
-        };
-        if (apagado) { f.Opacity = 0.35; return f; }
+        sp.Children.Add(new Rectangle { Width = 18, Height = 2, Fill = sel ? Pincel(A) : Brushes.Transparent, Margin = new Thickness(0, 5, 0, 0) });
+        var fondo = Cortada(sp, sel ? Pincel(A, 0x1E) : new SolidColorBrush(CFicha), sel ? Pincel(A) : new SolidColorBrush(CTrazo), 12, 5, sel ? 1.5 : 1);
+        var f = new Border { Width = ancho, Margin = new Thickness(0, 0, 10, 10), Background = Brushes.Transparent, Child = fondo };
+        if (apagado) { f.Opacity = 0.3; return f; }
         f.Cursor = Cursors.Hand;
         if (!sel)
         {
-            f.MouseEnter += (s, e) => f.BorderBrush = new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x73));
-            f.MouseLeave += (s, e) => f.BorderBrush = new SolidColorBrush(Color.FromRgb(0x46, 0x46, 0x4D));
+            var pth = (Path)fondo.Tag;
+            f.MouseEnter += (s, e) => pth.Stroke = Pincel(A, 0x90);
+            f.MouseLeave += (s, e) => pth.Stroke = new SolidColorBrush(CTrazo);
         }
         f.MouseLeftButtonUp += (s, e) => alClic();
         return f;
     }
 
     // Una pantallita con la barra en su orilla (y las otras barras, tenues).
-    static FrameworkElement Pantalla(string lado, List<string> otras)
+    FrameworkElement Pantalla(string lado, List<string> otras)
     {
         var g = new Grid { Width = 112, Height = 64 };
-        g.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new LinearGradientBrush(Color.FromRgb(0x1A, 0x22, 0x36), Color.FromRgb(0x3E, 0x26, 0x4C), 35) });
-        var menu = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6, 4, 0, 0) };
-        for (int i = 0; i < 3; i++) menu.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF)), Margin = new Thickness(0, 0, 2, 0) });
-        g.Children.Add(menu);
+        g.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromRgb(0x1A, 0x22, 0x36), Color.FromRgb(0x3E, 0x26, 0x4C), 35) });
         g.Children.Add(new Border
         {
-            Width = 46, Height = 24, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2F, 0x3B)),
+            Width = 46, Height = 24, Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x3B)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0.6)
         });
         if (otras != null) foreach (var o in otras) g.Children.Add(MiniBarra(o, true));
         g.Children.Add(MiniBarra(lado, false));
-        return new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = g };
+        g.Clip = Estilos.Chaflan(0, 0, 112, 64, 8, 3);
+        return g;
     }
 
-    static FrameworkElement MiniBarra(string lado, bool tenue)
+    FrameworkElement MiniBarra(string lado, bool tenue)
     {
         bool vertical = lado == "izquierda" || lado == "derecha";
         var sp = new StackPanel { Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal };
-        foreach (var c in new[] { "#0A84FF", "#FF9F0A", "#BF5AF2", "#30D158", "#FF375F" })
-            sp.Children.Add(new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(1), Background = new SolidColorBrush(Estilos.ColorDe(c, Colors.Gray)) });
+        foreach (var c in new[] { "#FF4F7B", "#FFC23D", "#30E06A", "#20D5FF", "#8E5CFF" })
+            sp.Children.Add(new Border { Width = 6, Height = 6, Margin = new Thickness(1), Background = new SolidColorBrush(Estilos.ColorDe(c, Colors.Gray)) });
         var d = new Border
         {
-            Child = sp, Padding = new Thickness(2), CornerRadius = new CornerRadius(3), Opacity = tenue ? 0.3 : 1,
-            Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x1C, 0x1C, 0x1E)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0.6)
+            Child = sp, Padding = new Thickness(2), Opacity = tenue ? 0.3 : 1,
+            Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x12, 0x14, 0x1B)), BorderBrush = tenue ? new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)) : Pincel(A), BorderThickness = new Thickness(1)
         };
         switch (lado)
         {
-            case "izquierda": d.HorizontalAlignment = HorizontalAlignment.Left; d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(3, 6, 0, 0); break;
-            case "derecha": d.HorizontalAlignment = HorizontalAlignment.Right; d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(0, 6, 3, 0); break;
-            case "arriba": d.HorizontalAlignment = HorizontalAlignment.Center; d.VerticalAlignment = VerticalAlignment.Top; d.Margin = new Thickness(0, 10, 0, 0); break;
+            case "izquierda": d.HorizontalAlignment = HorizontalAlignment.Left; d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(3, 0, 0, 0); break;
+            case "derecha": d.HorizontalAlignment = HorizontalAlignment.Right; d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(0, 0, 3, 0); break;
+            case "arriba": d.HorizontalAlignment = HorizontalAlignment.Center; d.VerticalAlignment = VerticalAlignment.Top; d.Margin = new Thickness(0, 3, 0, 0); break;
             default: d.HorizontalAlignment = HorizontalAlignment.Center; d.VerticalAlignment = VerticalAlignment.Bottom; d.Margin = new Thickness(0, 0, 0, 3); break;
         }
         return d;
     }
 
-    // El contorno de la forma, de pie como una barra.
-    static FrameworkElement DibujoForma(string forma)
+    FrameworkElement DibujoForma(string forma)
     {
         var p = new Path
         {
-            Data = Estilos.Forma(forma, 1, 1, 34, 70), Stroke = new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1.5,
-            Fill = new LinearGradientBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF), 90)
+            Data = Estilos.Forma(forma, 1, 1, 34, 70), Stroke = Pincel(A), StrokeThickness = 1.5,
+            Fill = new LinearGradientBrush(Color.FromArgb(0x50, A.R, A.G, A.B), Color.FromArgb(0x10, A.R, A.G, A.B), 90)
         };
         return new Canvas { Width = 36, Height = 72, Children = { p } };
     }
 
-    // Una barrita de muestra con el estilo, sobre un "escritorio" para que se note la transparencia.
     Border FichaEstilo(string estilo)
     {
         var c = cfg.Copia();
@@ -622,18 +723,14 @@ class VentanaAjustes : Window
         foreach (var col in new[] { "#FF2D55", "#30E06A", "#20D5FF" })
             iconos.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 5, 0, 5), Background = new SolidColorBrush(Estilos.ColorDe(col, Colors.Gray)) });
         mini.Children.Add(iconos);
-        string[] nombres = { "Gamer RGB", "Aurora", T.X("Atardecer", "Sunset"), T.X("Océano", "Ocean"), "Gamer GX", T.X("Neón", "Neon"), T.X("Oscuro", "Dark"), T.X("Claro", "Light"),
-            T.X("Cristal", "Glass"), T.X("Cristal oscuro", "Smoked glass"), T.X("Cristal blanco", "Frosted glass") };
-        var fondo = new Border
-        {
-            Width = 72, Height = 96, CornerRadius = new CornerRadius(6),
-            Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x4A, 0x75), Color.FromRgb(0x7B, 0x4A, 0x7E), 30),
-            Child = new Viewbox { Width = 34, Height = 82, Child = mini }
-        };
-        return Ficha(fondo, nombres[Array.IndexOf(Config.Estilos, estilo)], estilo == cfg.Estilo, false, () => { cfg.Estilo = estilo; Cambio(); Rehacer(); }, 104);
+        var fondo = new Grid { Width = 72, Height = 92 };
+        fondo.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x4A, 0x75), Color.FromRgb(0x7B, 0x4A, 0x7E), 30) });
+        fondo.Children.Add(new Viewbox { Width = 34, Height = 80, Child = mini });
+        fondo.Clip = Estilos.Chaflan(0, 0, 72, 92, 8, 3);
+        return Ficha(fondo, NombreEstilo(estilo), estilo == cfg.Estilo, false, () => { cfg.Estilo = estilo; Cambio(); Rehacer(); }, 100);
     }
 
-    // Botones juntos (control segmentado): el elegido va en azul.
+    // Opciones como pestañas: la elegida en blanco con una raya del acento debajo.
     FrameworkElement Opciones(string[] valores, string[] textos, string actual, Action<string> alElegir, Func<string, bool> apagado = null)
     {
         var w = new WrapPanel();
@@ -641,23 +738,23 @@ class VentanaAjustes : Window
         {
             string v = valores[i];
             bool sel = v == actual;
+            var t = new TextBlock { Text = textos[i], FontSize = 12.5, Foreground = sel ? new SolidColorBrush(CTexto) : Tenue, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal };
             var p = new Border
             {
-                CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 5, 12, 5),
-                Background = sel ? new SolidColorBrush(CAzul) : Brushes.Transparent,
-                Child = new TextBlock { Text = textos[i], FontSize = 12.5, Foreground = sel ? Brushes.White : new SolidColorBrush(CTexto) }
+                Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(2, 0, 2, 0), Background = Brushes.Transparent, Child = t,
+                BorderBrush = sel ? Pincel(A) : Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2)
             };
             if (!sel && apagado != null && apagado(v)) { p.Opacity = 0.35; w.Children.Add(p); continue; }
             p.Cursor = Cursors.Hand;
             if (!sel)
             {
-                p.MouseEnter += (s, e) => p.Background = new SolidColorBrush(CBoton);
-                p.MouseLeave += (s, e) => p.Background = Brushes.Transparent;
+                p.MouseEnter += (s, e) => { t.Foreground = new SolidColorBrush(CTexto); p.BorderBrush = Pincel(A, 0x50); };
+                p.MouseLeave += (s, e) => { t.Foreground = Tenue; p.BorderBrush = Brushes.Transparent; };
             }
             p.MouseLeftButtonUp += (s, e) => { if (v == actual) return; alElegir(v); Cambio(); Rehacer(); };
             w.Children.Add(p);
         }
-        return new Border { Background = new SolidColorBrush(CHundido), CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = w };
+        return w;
     }
 
     FrameworkElement Deslizador(double min, double max, double valor, double paso, Func<int, string> texto, Action<double> alCambiar)
@@ -668,23 +765,24 @@ class VentanaAjustes : Window
             Minimum = min, Maximum = max, Value = Math.Max(min, Math.Min(max, valor)), Width = 200, TickFrequency = paso, IsSnapToTickEnabled = true,
             IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center, Focusable = false
         };
-        var t = new TextBlock { Text = texto((int)Math.Round(s.Value)), Foreground = Tenue, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MinWidth = 78, TextAlignment = TextAlignment.Right };
+        var t = new TextBlock { Text = texto((int)Math.Round(s.Value)), FontFamily = Mono, FontSize = 12, Foreground = Tenue, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MinWidth = 86, TextAlignment = TextAlignment.Right };
         s.ValueChanged += (o, e) => { t.Text = texto((int)Math.Round(e.NewValue)); alCambiar(Math.Round(e.NewValue)); Cambio(); };
         g.Children.Add(s); g.Children.Add(t);
         return g;
     }
 
+    // Interruptor rectangular: encendido es del acento.
     FrameworkElement Interruptor(bool valor, Action<bool> alCambiar)
     {
         var bola = new Border
         {
-            Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Brushes.White, HorizontalAlignment = valor ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(2),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Opacity = 0.3 }
+            Width = 16, Height = 16, CornerRadius = new CornerRadius(2), Background = valor ? Brushes.White : new SolidColorBrush(CTenue),
+            HorizontalAlignment = valor ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(3)
         };
         var p = new Border
         {
-            Width = 44, Height = 24, CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand,
-            Background = new SolidColorBrush(valor ? CVerde : Color.FromRgb(0x4A, 0x4A, 0x52)), Child = bola
+            Width = 44, Height = 22, CornerRadius = new CornerRadius(3), Cursor = Cursors.Hand,
+            Background = valor ? Pincel(A) : new SolidColorBrush(CApagado), Child = bola
         };
         p.MouseLeftButtonUp += (s, e) => { alCambiar(!valor); Cambio(); Rehacer(); };
         return p;
@@ -694,11 +792,11 @@ class VentanaAjustes : Window
     {
         var bt = new Border
         {
-            CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand,
-            Background = new SolidColorBrush(CBoton), Child = new TextBlock { Text = texto }
+            Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand,
+            Background = new SolidColorBrush(CBoton), BorderBrush = new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1), Child = new TextBlock { Text = texto }
         };
-        bt.MouseEnter += (s, e) => bt.Background = new SolidColorBrush(Color.FromRgb(0x48, 0x48, 0x50));
-        bt.MouseLeave += (s, e) => bt.Background = new SolidColorBrush(CBoton);
+        bt.MouseEnter += (s, e) => bt.BorderBrush = Pincel(A);
+        bt.MouseLeave += (s, e) => bt.BorderBrush = new SolidColorBrush(CTrazo);
         if (alClic != null) bt.MouseLeftButtonUp += (s, e) => alClic();
         return bt;
     }
@@ -710,18 +808,17 @@ class VentanaAjustes : Window
         {
             string h = hex;
             bool sel = string.Equals(h, cfg.Acento, StringComparison.OrdinalIgnoreCase);
-            var m = new Border
-            {
-                Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 3, 7, 3), Cursor = Cursors.Hand,
-                Background = new SolidColorBrush(Estilos.ColorDe(h, Colors.Gray)), BorderBrush = Brushes.White, BorderThickness = new Thickness(sel ? 2.5 : 0)
-            };
+            var col = Estilos.ColorDe(h, Colors.Gray);
+            // Rombos de color: el elegido con un marco blanco.
+            var rombo = new Rectangle { Width = 15, Height = 15, Fill = new SolidColorBrush(col), Stroke = sel ? Brushes.White : null, StrokeThickness = 2, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(45) };
+            var m = new Border { Width = 26, Height = 26, Margin = new Thickness(0, 2, 4, 2), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = rombo, ToolTip = h };
             m.MouseLeftButtonUp += (s, e) => { cfg.Acento = h; Cambio(); Rehacer(); };
             w.Children.Add(m);
         }
         var tb = new TextBox
         {
-            Text = cfg.Acento, Width = 84, Margin = new Thickness(4, 3, 0, 3), Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(CHundido), Foreground = new SolidColorBrush(CTexto), BorderBrush = new SolidColorBrush(CLinea), CaretBrush = Brushes.White,
+            Text = cfg.Acento, Width = 84, Margin = new Thickness(6, 2, 0, 2), Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Mono,
+            Background = new SolidColorBrush(CFondo), Foreground = new SolidColorBrush(CTexto), BorderBrush = new SolidColorBrush(CTrazo), CaretBrush = Brushes.White,
             ToolTip = T.X("Cualquier color: #RRGGBB", "Any color: #RRGGBB")
         };
         Action aplicar = () =>
@@ -736,7 +833,6 @@ class VentanaAjustes : Window
         return w;
     }
 
-    // Restablecer pide dos clics: el primero solo pregunta. Si la barra tenía una orilla que otra no usa, la conserva.
     FrameworkElement Restablecer()
     {
         return DosClics(T.X("Restablecer ajustes", "Reset settings"), T.X("¿Seguro? Clic otra vez", "Sure? Click again"), () =>
