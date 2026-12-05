@@ -376,7 +376,7 @@ static partial class Pruebas
                 T.Idioma = idioma;
                 var v = new VentanaAjustes(new Barra(c, apps, true));
                 var cont = v.Captura(idioma == "es" ? "apariencia" : "posicion");
-                var marco = new Border { Background = v.Background, Width = 1080, Height = 700, Child = cont };
+                var marco = new Border { Background = v.Background, Width = 860, Height = 700, Child = cont };
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
             }
@@ -746,6 +746,18 @@ partial class Barra
         ok(!AjustesALaVista, "con Ajustes minimizada la barra sí puede esconderse");
         v.WindowState = WindowState.Normal;
         ok(Math.Abs(Estilos.Radio(70, 600) - 21) < 0.01 && Estilos.Radio(200, 600) == 22 && Estilos.Radio(10, 600) == 8, "las esquinas redondeadas crecen con el grueso de la barra");
+
+        // Agregar una carpeta desde Ajustes escribiendo su ruta.
+        v.IrA("apps");
+        ok(Pruebas.Buscar(v.Contenido, "Suelta aquí carpetas o archivos") != null, "Ajustes › Apps tiene dónde soltar carpetas");
+        int nAntes = Apps.Items.Count;
+        ok(v.AgregarRuta("  ") != null && v.AgregarRuta(@"C:\no\existe\esta\carpeta") != null && Apps.Items.Count == nAntes, "una ruta vacía o que no existe no agrega nada");
+        string carpetaRuta = Path.Combine(Apps.Dir, "carpeta por ruta");
+        Directory.CreateDirectory(carpetaRuta);
+        ok(v.AgregarRuta("\"" + carpetaRuta + "\\\"") == null && Apps.Items.Count == nAntes + 1 && EsCarpeta(Apps.Items[nAntes]), "escribir la ruta de una carpeta (con comillas) la agrega al final");
+        Apps.Quitar(nAntes);
+        GuardarApps();
+        Aplicar();
 
         // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
         string dir = Apps.Dir;

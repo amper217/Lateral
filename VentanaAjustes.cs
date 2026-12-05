@@ -1,5 +1,5 @@
 // La ventana de Ajustes, con la cara de Lateral: un riel a la izquierda con la forma de la barra (sus esquinas en
-// punta), las opciones al centro en tarjetas cortadas igual, y a la derecha la barra tal como va quedando.
+// punta), las opciones a la derecha en tarjetas cortadas igual.
 // El color de los detalles es el acento de la barra que se ajusta. Cada cambio se aplica al momento.
 using System;
 using System.Collections.Generic;
@@ -39,7 +39,7 @@ class VentanaAjustes : Window
     public VentanaAjustes(Barra barra)
     {
         b = barra; cfg = barra.Cfg;
-        Width = 1080; Height = 700; MinWidth = 900; MinHeight = 500;
+        Width = 860; Height = 700; MinWidth = 720; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(CFondo);
         Foreground = new SolidColorBrush(CTexto);
@@ -107,7 +107,7 @@ class VentanaAjustes : Window
             case "posicion": sub = T.X("En qué orilla vive, en qué monitor y cuándo se esconde.", "Which edge it lives on, which display and when it hides."); return T.X("Dónde vive", "Where it lives");
             case "apps": sub = T.X("Lo que lleva y cómo se abren las carpetas.", "What it carries and how folders open."); return T.X("Qué lleva", "What it carries");
             case "general": sub = T.X("Idioma, arranque y actualizaciones de todo Lateral.", "Language, startup and updates for all of Lateral."); return T.X("Todo Lateral", "All of Lateral");
-            default: sub = T.X("Estilo, forma, color e íconos. Mira la barra a la derecha.", "Style, shape, color and icons. Watch the bar on the right."); return T.X("Cómo se ve", "How it looks");
+            default: sub = T.X("Estilo, forma, color e íconos.", "Style, shape, color and icons."); return T.X("Cómo se ve", "How it looks");
         }
     }
 
@@ -132,7 +132,6 @@ class VentanaAjustes : Window
         var raiz = new Grid { Resources = Piezas() };
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
         raiz.Children.Add(Riel());
 
         // Centro: un resplandor del acento arriba a la izquierda, el título y las tarjetas.
@@ -152,6 +151,26 @@ class VentanaAjustes : Window
         string sub;
         cabeza.Children.Add(new TextBlock { Text = TituloSeccion(seccion, out sub), FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 2) });
         cabeza.Children.Add(new TextBlock { Text = sub, Foreground = Tenue, FontSize = 13 });
+        // Con varias barras, aquí se elige cuál se ajusta.
+        var todas = Ordenadas();
+        if (todas.Count > 1 && seccion != "general")
+        {
+            var w = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+            foreach (var x in todas)
+            {
+                var bx = x;
+                bool sel = bx == b;
+                var chip = new Border
+                {
+                    Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 0), Cursor = Cursors.Hand,
+                    Background = sel ? Pincel(A, 0x30) : new SolidColorBrush(CBoton), BorderBrush = sel ? Pincel(A) : new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = TextoBarra(bx), FontSize = 12 }
+                };
+                chip.MouseLeftButtonUp += (o, e) => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); };
+                w.Children.Add(chip);
+            }
+            cabeza.Children.Add(w);
+        }
         der.Children.Add(cabeza);
         var pagina = new StackPanel { Margin = new Thickness(36, 4, 36, 32) };
         switch (seccion)
@@ -167,9 +186,6 @@ class VentanaAjustes : Window
         centro.Children.Add(der);
         raiz.Children.Add(centro);
 
-        var vista = PanelVista();
-        Grid.SetColumn(vista, 2);
-        raiz.Children.Add(vista);
         Contenido = raiz;
         Content = raiz;
         rollo.ScrollToVerticalOffset(off);
@@ -279,106 +295,6 @@ class VentanaAjustes : Window
         g.Children.Add(riel);
         g.Children.Add(new Border { Width = 1, Background = new SolidColorBrush(CTrazo), HorizontalAlignment = HorizontalAlignment.Right });
         return g;
-    }
-
-    // ---------------------------------------------------------------- la vista previa de la derecha
-    FrameworkElement PanelVista()
-    {
-        var sp = new StackPanel { Margin = new Thickness(22, 30, 24, 20) };
-        sp.Children.Add(Rotulo(T.X("Vista previa", "Preview")));
-
-        // Un "escritorio" con una ventana al centro y la barra en su orilla.
-        var escena = new Grid { Height = 430, ClipToBounds = true };
-        escena.Children.Add(new Border
-        {
-            Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x24, 0x3A), Color.FromRgb(0x3B, 0x24, 0x48), 50)
-        });
-        escena.Children.Add(new Border
-        {
-            Background = new RadialGradientBrush(Color.FromArgb(0x55, A.R, A.G, A.B), Color.FromArgb(0, A.R, A.G, A.B)) { Center = new Point(0.7, 0.75), GradientOrigin = new Point(0.7, 0.75), RadiusX = 0.7, RadiusY = 0.5 }
-        });
-        escena.Children.Add(new Border
-        {
-            Width = 120, Height = 84, Background = new SolidColorBrush(Color.FromArgb(0x55, 0x10, 0x12, 0x1A)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4)
-        });
-        var barra = BarraDeMuestra();
-        var caja = new Viewbox { Child = barra, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(6) };
-        switch (cfg.Lado)
-        {
-            case "izquierda": caja.HorizontalAlignment = HorizontalAlignment.Left; break;
-            case "abajo": caja.VerticalAlignment = VerticalAlignment.Bottom; break;
-            case "arriba": caja.VerticalAlignment = VerticalAlignment.Top; break;
-            default: caja.HorizontalAlignment = HorizontalAlignment.Right; break;
-        }
-        if (cfg.Altura == "arriba") { if (cfg.Lado == "arriba" || cfg.Lado == "abajo") caja.HorizontalAlignment = HorizontalAlignment.Left; else caja.VerticalAlignment = VerticalAlignment.Top; }
-        if (cfg.Altura == "abajo") { if (cfg.Lado == "arriba" || cfg.Lado == "abajo") caja.HorizontalAlignment = HorizontalAlignment.Right; else caja.VerticalAlignment = VerticalAlignment.Bottom; }
-        escena.Children.Add(caja);
-        var marco = Cortada(escena, Brushes.Transparent, Pincel(A, 0x70), 16, 6, 1.5);
-        escena.Clip = null;
-        marco.Margin = new Thickness(0, 10, 0, 14);
-        // La escena se recorta con la misma forma que su marco.
-        marco.SizeChanged += (s, e) => { escena.Clip = Estilos.Chaflan(0.75, 0.75, Math.Max(0, e.NewSize.Width - 1.5), Math.Max(0, e.NewSize.Height - 1.5), 16, 6); };
-        sp.Children.Add(marco);
-
-        int n = 0;
-        foreach (var e in b.Apps.Items) if (!e.Separador) n++;
-        sp.Children.Add(new TextBlock { Text = TextoBarra(b), FontSize = 15, FontWeight = FontWeights.SemiBold });
-        sp.Children.Add(new TextBlock
-        {
-            Text = string.Format(T.X("{0} apps · {1} · {2}", "{0} apps · {1} · {2}"), n, NombreEstilo(cfg.Estilo), NombreForma(cfg.Forma)),
-            Foreground = Tenue, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap
-        });
-
-        // Con varias barras, aquí se elige cuál se ajusta.
-        var todas = Ordenadas();
-        if (todas.Count > 1)
-        {
-            var r = Rotulo(T.X("Ajustando", "Adjusting"));
-            r.Margin = new Thickness(0, 22, 0, 8);
-            sp.Children.Add(r);
-            var w = new WrapPanel();
-            foreach (var x in todas)
-            {
-                var bx = x;
-                bool sel = bx == b;
-                var chip = new Border
-                {
-                    Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
-                    Background = sel ? Pincel(A, 0x30) : new SolidColorBrush(CBoton), BorderBrush = sel ? Pincel(A) : new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1),
-                    Child = new TextBlock { Text = TextoBarra(bx), FontSize = 12 }
-                };
-                chip.MouseLeftButtonUp += (o, e) => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); };
-                w.Children.Add(chip);
-            }
-            sp.Children.Add(w);
-        }
-
-        var g = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x12, 0x14, 0x1B)) };
-        g.Children.Add(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-        g.Children.Add(new Border { Width = 1, Background = new SolidColorBrush(CTrazo), HorizontalAlignment = HorizontalAlignment.Left });
-        return g;
-    }
-
-    // La barra de verdad, dibujada con los ajustes de ahora (sin ventana).
-    FrameworkElement BarraDeMuestra()
-    {
-        try
-        {
-            var x = new Barra(cfg.Copia(), b.Apps, true);
-            x.Flujo.Y = 0.12;
-            var caja = x.Caja;
-            ((Panel)caja.Parent).Children.Remove(caja);
-            x.Close();
-            var borde = new Border { Child = caja };
-            if (x.Horizontal) borde.LayoutTransform = new RotateTransform(-90);   // como la gira la barra
-            return borde;
-        }
-        catch (Exception ex)
-        {
-            Barra.Log("vista previa en Ajustes: " + ex.Message);
-            return new TextBlock { Text = T.X("Sin vista previa", "No preview"), Foreground = Tenue, Margin = new Thickness(20) };
-        }
     }
 
     static string NombreEstilo(string e)
@@ -545,6 +461,57 @@ class VentanaAjustes : Window
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         g.Children.Add(botones);
 
+        // Carpetas (o archivos) por su ruta o soltándolas aquí mismo.
+        var ag = Grupo(pg, T.X("Agregar carpetas", "Add folders"));
+        var zona = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 22), IsHitTestVisible = false };
+        zona.Children.Add(new TextBlock { Text = "\uE8B7", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 26, Foreground = Pincel(A), HorizontalAlignment = HorizontalAlignment.Center });
+        zona.Children.Add(new TextBlock { Text = T.X("Suelta aquí carpetas o archivos", "Drop folders or files here"), FontSize = 13.5, Margin = new Thickness(0, 8, 0, 2), HorizontalAlignment = HorizontalAlignment.Center });
+        zona.Children.Add(new TextBlock { Text = T.X("Se agregan al final de la barra.", "They're added to the end of the bar."), Foreground = Tenue, FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center });
+        var marcoZona = new Grid { Margin = new Thickness(18, 16, 18, 8), AllowDrop = true, Background = Pincel(A, 0x0C) };
+        var raya = new Rectangle { Stroke = Pincel(A, 0x90), StrokeThickness = 1.2, StrokeDashArray = new DoubleCollection { 4, 3 } };
+        marcoZona.Children.Add(raya);
+        marcoZona.Children.Add(zona);
+        marcoZona.DragEnter += (o, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { marcoZona.Background = Pincel(A, 0x26); raya.Stroke = Pincel(A); } };
+        marcoZona.DragLeave += (o, e) => { marcoZona.Background = Pincel(A, 0x0C); raya.Stroke = Pincel(A, 0x90); };
+        marcoZona.DragOver += (o, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        marcoZona.Drop += (o, e) =>
+        {
+            var archivos = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (archivos == null || archivos.Length == 0) return;
+            b.AgregarArchivos(archivos, b.Apps.Items.Count);
+            avisoRuta = string.Format(T.X("Agregué {0} a la barra.", "Added {0} to the bar."), archivos.Length == 1 ? System.IO.Path.GetFileName(archivos[0].TrimEnd('\\')) : archivos.Length.ToString());
+            Rehacer();
+        };
+        ag.Children.Add(marcoZona);
+        var filaRuta = new DockPanel { Margin = new Thickness(18, 6, 18, 6) };
+        var agregar = Boton(T.X("Agregar", "Add"), null);
+        agregar.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(agregar, Dock.Right);
+        filaRuta.Children.Add(agregar);
+        var ruta = new TextBox
+        {
+            Padding = new Thickness(8, 6, 8, 6), VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Mono, FontSize = 12.5, Tag = "ruta",
+            Background = new SolidColorBrush(CFondo), Foreground = new SolidColorBrush(CTexto), BorderBrush = new SolidColorBrush(CTrazo), CaretBrush = Brushes.White,
+            ToolTip = T.X("Por ejemplo C:\\Users\\tú\\Documentos o %USERPROFILE%\\Descargas", "For example C:\\Users\\you\\Documents or %USERPROFILE%\\Downloads")
+        };
+        filaRuta.Children.Add(ruta);
+        ag.Children.Add(new TextBlock { Text = T.X("O escribe o pega la ruta:", "Or type or paste the path:"), Margin = new Thickness(18, 8, 18, 0), FontSize = 13.5 });
+        ag.Children.Add(filaRuta);
+        var aviso = new TextBlock { Margin = new Thickness(18, 0, 18, 14), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        if (avisoRuta != null) { aviso.Text = avisoRuta; aviso.Foreground = Pincel(A); avisoRuta = null; }
+        else aviso.Visibility = Visibility.Collapsed;
+        ag.Children.Add(aviso);
+        Action conRuta = () =>
+        {
+            string error = AgregarRuta(ruta.Text);
+            if (error == null) { Rehacer(); return; }
+            aviso.Text = error;
+            aviso.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x80, 0x80));
+            aviso.Visibility = Visibility.Visible;
+        };
+        agregar.MouseLeftButtonUp += (o, e) => conRuta();
+        ruta.KeyDown += (o, e) => { if (e.Key == Key.Enter) conRuta(); };
+
         var c = Grupo(pg, T.X("Carpetas", "Folders"));
         Poner(c, Fila(T.X("Al abrir una carpeta", "When opening a folder"), Opciones(new[] { "barra", "explorador" },
             new[] { T.X("Sus archivos junto a la barra", "Its files next to the bar"), T.X("El Explorador", "File Explorer") }, cfg.Carpetas, v => cfg.Carpetas = v)));
@@ -569,6 +536,22 @@ class VentanaAjustes : Window
         }), T.X("Una vez al día busca una versión nueva. Solo instala versiones firmadas por el autor.", "Once a day it looks for a new version. It only installs versions signed by the author.")));
         estadoActualizar = new TextBlock { Foreground = Pincel(A), Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         a.Children.Add(estadoActualizar);
+    }
+
+    string avisoRuta;   // lo que se dice tras agregar (sobrevive a Rehacer)
+
+    // Agrega una carpeta o archivo por su ruta. Devuelve null si salió bien o el motivo si no.
+    public string AgregarRuta(string texto)
+    {
+        string r = (texto ?? "").Trim().Trim('"').Trim();
+        if (r.Length == 0) return T.X("Escribe la ruta de una carpeta.", "Type the path of a folder.");
+        string real = Environment.ExpandEnvironmentVariables(r);
+        if (!System.IO.Directory.Exists(real) && !System.IO.File.Exists(real)) return T.X("No encuentro esa ruta: ", "Can't find that path: ") + r;
+        if (real.Length > 3) real = real.TrimEnd('\\');
+        b.AgregarArchivos(new[] { real }, b.Apps.Items.Count);
+        string nombre = System.IO.Path.GetFileName(real);
+        avisoRuta = string.Format(T.X("Agregué «{0}» a la barra.", "Added \"{0}\" to the bar."), nombre.Length > 0 ? nombre : real);
+        return null;
     }
 
     void Cambio()
