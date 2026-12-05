@@ -337,7 +337,7 @@ partial class Barra
             e.Handled = true;
             if (esDir) { pilaCarpeta.Push(carpetaActual); LlenarCarpeta(ruta); return; }
             CerrarCarpeta();
-            try { Process.Start(new ProcessStartInfo(ruta) { UseShellExecute = true, WorkingDirectory = dir }); }
+            try { var url = Accesos.UrlDe(ruta); Process.Start(url != null ? new ProcessStartInfo(url) { UseShellExecute = true } : new ProcessStartInfo(ruta) { UseShellExecute = true, WorkingDirectory = dir }); }
             catch (Exception ex)
             {
                 var w = ex as System.ComponentModel.Win32Exception;

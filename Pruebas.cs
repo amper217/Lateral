@@ -773,6 +773,13 @@ partial class Barra
             "Ajustes: «PowerShell» la agrega con su ícono");
         Apps.Quitar(n0 + 2); Apps.Quitar(n0 + 1); Apps.Quitar(n0); GuardarApps(); Aplicar();
 
+        // Los .url se abren por su dirección (sin el manejador de Windows, que toca Favoritos).
+        string urlPrueba = Path.Combine(Apps.Dir, "juego.url");
+        File.WriteAllLines(urlPrueba, new[] { "[{000214A0-0000-0000-C000-000000000046}]", "Prop3=19,0", "[InternetShortcut]", "IDList=", "URL=com.epicgames.launcher://apps/fortnite?action=launch", "IconIndex=0" });
+        ok(Accesos.UrlDe(urlPrueba) == "com.epicgames.launcher://apps/fortnite?action=launch" && Accesos.UrlDe(Path.Combine(Apps.Dir, "no-existe.url")) == null && Accesos.UrlDe(@"C:\Windows\notepad.exe") == null,
+            "un .url se lee por su dirección");
+        try { File.Delete(urlPrueba); } catch { }
+
         // Más accesos especiales (sin abrirlos: bloquearían o apagarían la computadora).
         int n1 = Apps.Items.Count;
         ok(Pruebas.Clic(v.Contenido, "Bloquear") && Apps.Items.Count == n1 + 1 && Apps.Items[n1].Ruta == "lateral:bloquear" && !Apps.Items[n1].Falta && Apps.Tiene("bloquear"),

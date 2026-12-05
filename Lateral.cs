@@ -877,8 +877,11 @@ partial class Barra : Window
         string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
         try
         {
-            var psi = new ProcessStartInfo(ruta) { UseShellExecute = true };
-            if (File.Exists(ruta)) psi.WorkingDirectory = System.IO.Path.GetDirectoryName(ruta);
+            // Un .url se abre por su dirección: el manejador de Windows para .url toca la carpeta Favoritos
+            // y la protección contra ransomware lo bloquea con un aviso.
+            string url = admin ? null : Accesos.UrlDe(ruta);
+            var psi = new ProcessStartInfo(url ?? ruta) { UseShellExecute = true };
+            if (url == null && File.Exists(ruta)) psi.WorkingDirectory = System.IO.Path.GetDirectoryName(ruta);
             if (admin) psi.Verb = "runas";
             Process.Start(psi);
         }

@@ -48,6 +48,28 @@ static class Accesos
         t.InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
     }
 
+    // La dirección de un acceso de internet (.url): la línea URL= de su sección [InternetShortcut]. null si no es .url.
+    public static string UrlDe(string ruta)
+    {
+        try
+        {
+            if (!ruta.EndsWith(".url", StringComparison.OrdinalIgnoreCase) || !File.Exists(ruta)) return null;
+            bool seccion = false;
+            foreach (var l0 in File.ReadAllLines(ruta))
+            {
+                string l = l0.Trim();
+                if (l.StartsWith("[")) { seccion = string.Equals(l, "[InternetShortcut]", StringComparison.OrdinalIgnoreCase); continue; }
+                if (seccion && l.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string u = l.Substring(4).Trim();
+                    return u.Length > 0 ? u : null;
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     // Un nombre de archivo que no choque con otro de la carpeta.
     public static string Libre(string carpeta, string nombre, string ext)
     {
