@@ -759,6 +759,30 @@ partial class Barra
         GuardarApps();
         Aplicar();
 
+        // Accesos especiales: la Papelera y PowerShell (normal y como administrador).
+        int n0 = Apps.Items.Count;
+        ok(Pruebas.Clic(v.Contenido, "Papelera") && Apps.Items.Count == n0 + 1 && Apps.Items[n0].EsPapelera && !Apps.Items[n0].Falta && Apps.Tiene("papelera"),
+            "Ajustes: «Papelera» la agrega a la barra");
+        ok(papeleraImg != null && Papelera.Elementos() >= 0, "la papelera de la barra sabe si tiene algo");
+        ok(Pruebas.Clic(v.Contenido, "PowerShell (admin)") && Apps.Items.Count == n0 + 2 && Apps.Items[n0 + 1].Admin && Apps.Tiene("powershell_admin") && !Apps.Tiene("powershell"),
+            "Ajustes: «PowerShell (admin)» la agrega para abrirse como administrador");
+        var leido = Elemento.Leer(Apps.Items[n0 + 1].Linea());
+        ok(Apps.Items[n0 + 1].Linea().EndsWith("|admin") && leido != null && leido.Admin && Elemento.Leer("a||b.exe") != null && !Elemento.Leer("a||b.exe").Admin,
+            "«siempre como administrador» se guarda en lateral.txt y las líneas viejas se siguen leyendo");
+        ok(Pruebas.Clic(v.Contenido, "PowerShell") && Apps.Items.Count == n0 + 3 && !Apps.Items[n0 + 2].Admin && File.Exists(Apps.RutaIcono(Apps.Items[n0 + 2])),
+            "Ajustes: «PowerShell» la agrega con su ícono");
+        Apps.Quitar(n0 + 2); Apps.Quitar(n0 + 1); Apps.Quitar(n0); GuardarApps(); Aplicar();
+
+        // Si no caben: achicarse o desplazarse.
+        int nAp = Apps.Items.Count;
+        for (int k = 0; k < 10; k++) Apps.Items.Add(new Elemento { Nombre = "app " + k, Ruta = @"C:\Windows\notepad.exe" });
+        Cfg.Tamano = 72; Cfg.Desborde = "achicar"; Aplicar();
+        ok(tam < 72 && desborde == 0, "con muchas apps los íconos se achican hasta caber (" + tam + " px, " + Apps.Items.Count + " apps, sobra " + desborde + ")");
+        Cfg.Desborde = "desplazar"; Aplicar();
+        ok(tam == 72 && desborde > 0, "con «se desplazan» quedan de su tamaño y se recorren con la rueda");
+        Apps.Items.RemoveRange(nAp, 10);
+        Cfg.Tamano = 52; Cfg.Desborde = "achicar"; Aplicar();
+
         // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
         string dir = Apps.Dir;
         v.IrA("barras");
@@ -802,6 +826,14 @@ partial class Barra
         ok(CarpetaActual == Path.Combine(c, "Fotos") && CarpetaElementos == 1 && carpetaAtras.Visibility == Visibility.Visible, "una subcarpeta se abre dentro del panel, con «‹» para regresar");
         carpetaAtras.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
         ok(CarpetaActual == c && carpetaAtras.Visibility == Visibility.Collapsed, "«‹» regresa a la carpeta de arriba");
+        ok(carpetaCuenta.Text == "2 carpetas · 6 archivos", "el panel dice cuántas carpetas y archivos tiene (" + carpetaCuenta.Text + ")");
+        Cfg.PanelOcultos = true; LlenarCarpeta(c);
+        ok(CarpetaElementos == 9, "con «Mostrar archivos ocultos» sale también el oculto");
+        Cfg.PanelOcultos = false; Cfg.PanelOrden = "tipo"; LlenarCarpeta(c);
+        var porTipo = carpetaLista.Children.OfType<Border>().Select(x => Path.GetFileName((string)x.Tag)).ToList();
+        ok(porTipo.IndexOf("Presupuesto.csv") < porTipo.IndexOf("Foto 1.png") && porTipo.IndexOf("Fotos") < porTipo.IndexOf("Presupuesto.csv"), "ordenar por tipo deja las carpetas primero y agrupa por extensión");
+        Cfg.PanelOrden = "nombre"; LlenarCarpeta(c);
+        ok(Cortable("brand_input.json").Contains("_​") && Cortable("miArchivo").Contains("​A"), "los nombres largos se parten en _ . - y en las mayúsculas, no a media palabra");
         var panel = carpeta.Child as FrameworkElement;
         panel.UpdateLayout();
         var rp = new Rect(carpeta.HorizontalOffset, carpeta.VerticalOffset, panel.ActualWidth, panel.ActualHeight);

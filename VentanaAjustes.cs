@@ -399,6 +399,10 @@ class VentanaAjustes : Window
         var ic = Grupo(pg, T.X("Íconos", "Icons"));
         Poner(ic, Fila(T.X("Tamaño", "Size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));
         Poner(ic, Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v), T.X("El ícono crece y sus vecinos lo acompañan.", "The icon grows and its neighbors follow.")));
+        Poner(ic, Fila(T.X("Si no caben todos", "If they don't all fit"), Opciones(new[] { "achicar", "desplazar" },
+            new[] { T.X("Se achican", "They shrink"), T.X("Se desplazan", "They scroll") }, cfg.Desborde, v => cfg.Desborde = v),
+            cfg.Desborde == "achicar" ? T.X("Los íconos se hacen más chicos hasta caber en la orilla.", "Icons get smaller until they fit on the edge.")
+                : T.X("Se quedan de su tamaño y se recorren con la rueda del mouse.", "They keep their size and scroll with the mouse wheel.")));
         Poner(ic, Fila(T.X("Nombres de las apps", "App names"), Opciones(new[] { "pasar", "siempre", "nunca" },
             new[] { T.X("Al pasar", "On hover"), T.X("Siempre", "Always"), T.X("Nunca", "Never") }, cfg.Nombres, v => cfg.Nombres = v)));
     }
@@ -461,6 +465,45 @@ class VentanaAjustes : Window
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         g.Children.Add(botones);
 
+        // Accesos que no son un archivo cualquiera: la Papelera y PowerShell.
+        var es = Grupo(pg, T.X("Accesos especiales", "Special shortcuts"));
+        var fichas = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
+        var nombres = new[] { T.X("Papelera", "Recycle Bin"), "PowerShell", T.X("PowerShell (admin)", "PowerShell (admin)") };
+        for (int k = 0; k < Lista.Especiales.Length; k++)
+        {
+            string que = Lista.Especiales[k];
+            bool ya = b.Apps.Tiene(que);
+            FrameworkElement dibujo;
+            if (que == "papelera") dibujo = new Image { Source = Estilos.Papelera(A, false), Width = 44, Height = 44 };
+            else
+            {
+                var g2 = new Grid { Width = 44, Height = 44 };
+                g2.Children.Add(new Image { Source = IconoPowerShell(), Width = 40, Height = 40 });
+                if (que == "powershell_admin")
+                    g2.Children.Add(new Border
+                    {
+                        Width = 18, Height = 18, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xC2, 0x3D)),
+                        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                        Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                    });
+                dibujo = g2;
+            }
+            fichas.Children.Add(Ficha(dibujo, ya ? nombres[k] + T.X(" ✓", " ✓") : nombres[k], false, ya, () =>
+            {
+                b.Apps.Agregar(b.Apps.CrearEspecial(que), b.Apps.Items.Count);
+                b.GuardarApps();
+                b.Aplicar();
+                Rehacer();
+            }, 132));
+        }
+        es.Children.Add(fichas);
+        es.Children.Add(new TextBlock
+        {
+            Text = T.X("La Papelera se abre con clic y se vacía con clic derecho. Cualquier app puede abrirse siempre como administrador: clic derecho en su ícono.",
+                "The Recycle Bin opens with a click and empties with a right-click. Any app can always open as administrator: right-click its icon."),
+            Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18, 0, 18, 14)
+        });
+
         // Carpetas (o archivos) por su ruta o soltándolas aquí mismo.
         var ag = Grupo(pg, T.X("Agregar carpetas", "Add folders"));
         var zona = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 22), IsHitTestVisible = false };
@@ -515,6 +558,13 @@ class VentanaAjustes : Window
         var c = Grupo(pg, T.X("Carpetas", "Folders"));
         Poner(c, Fila(T.X("Al abrir una carpeta", "When opening a folder"), Opciones(new[] { "barra", "explorador" },
             new[] { T.X("Sus archivos junto a la barra", "Its files next to the bar"), T.X("El Explorador", "File Explorer") }, cfg.Carpetas, v => cfg.Carpetas = v)));
+        if (cfg.Carpetas == "barra")
+        {
+            Poner(c, Fila(T.X("Columnas del panel", "Panel columns"), Deslizador(3, 6, cfg.PanelColumnas, 1, v => v.ToString(), v => cfg.PanelColumnas = (int)v)));
+            Poner(c, Fila(T.X("Ordenar por", "Sort by"), Opciones(new[] { "nombre", "fecha", "tipo" },
+                new[] { T.X("Nombre", "Name"), T.X("Más nuevo", "Newest"), T.X("Tipo", "Type") }, cfg.PanelOrden, v => cfg.PanelOrden = v), T.X("Las carpetas siempre van primero.", "Folders always come first.")));
+            Poner(c, Fila(T.X("Mostrar archivos ocultos", "Show hidden files"), Interruptor(cfg.PanelOcultos, v => cfg.PanelOcultos = v)));
+        }
     }
 
     // ---------------------------------------------------------------- 05 General
@@ -536,6 +586,18 @@ class VentanaAjustes : Window
         }), T.X("Una vez al día busca una versión nueva. Solo instala versiones firmadas por el autor.", "Once a day it looks for a new version. It only installs versions signed by the author.")));
         estadoActualizar = new TextBlock { Foreground = Pincel(A), Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         a.Children.Add(estadoActualizar);
+    }
+
+    // El ícono de PowerShell sacado del programa (una vez).
+    static ImageSource iconoPowerShell;
+    static ImageSource IconoPowerShell()
+    {
+        if (iconoPowerShell == null)
+        {
+            try { iconoPowerShell = global::Iconos.Extraer(Lista.RutaPowerShell); } catch { }
+            if (iconoPowerShell == null) iconoPowerShell = Estilos.Letra("P", Estilos.Hacer(new Config(Barra.Dir), new TranslateTransform()));
+        }
+        return iconoPowerShell;
     }
 
     string avisoRuta;   // lo que se dice tras agregar (sobrevive a Rehacer)

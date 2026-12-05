@@ -78,6 +78,10 @@ class Config
     public bool Difuminar = true;          // cristales: difumina lo que hay detrás (vidrio de verdad)
     public string Nombres = "pasar";       // pasar, siempre, nunca
     public string Carpetas = "barra";      // barra (sus archivos en un panel junto a la barra) o explorador
+    public int PanelColumnas = 4;          // columnas del panel de carpeta (3 a 6)
+    public string PanelOrden = "nombre";   // nombre, fecha (lo más nuevo primero) o tipo
+    public bool PanelOcultos;              // muestra los archivos ocultos en el panel
+    public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
     public string Altura = "centro";       // centro, arriba, abajo (en las barras de arriba y abajo: izquierda, centro, derecha)
@@ -141,6 +145,10 @@ class Config
             case "difuminar": if (v == "si" || v == "no") Difuminar = v == "si"; break;
             case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
             case "carpetas": if (v == "barra" || v == "explorador") Carpetas = v; break;
+            case "panelColumnas": if (int.TryParse(v, out n) && n >= 3 && n <= 6) PanelColumnas = n; break;
+            case "panelOrden": if (v == "nombre" || v == "fecha" || v == "tipo") PanelOrden = v; break;
+            case "panelOcultos": if (v == "si" || v == "no") PanelOcultos = v == "si"; break;
+            case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
             case "altura": if (v == "centro" || v == "arriba" || v == "abajo") Altura = v; break;
@@ -174,7 +182,8 @@ class Config
             "# Ajustes de Lateral. Se cambian desde la ventana de Ajustes (clic derecho en la barra > Ajustes).",
             "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
-            "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
+            "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
@@ -193,18 +202,21 @@ class Config
 
 // ======================================================================= APPS (lateral.txt)
 // Una línea por app: "Nombre|icono|ruta". El ícono es un PNG de la carpeta iconos\ (o una ruta completa).
-// "---" es un separador.
+// "---" es un separador. Un cuarto campo "admin" la abre siempre como administrador.
+// "lateral:papelera" es la Papelera de reciclaje (se abre con clic y se vacía con clic derecho).
 class Elemento
 {
+    public const string Papelera = "lateral:papelera";
     public string Nombre = "", Icono = "", Ruta = "";
-    public bool Separador;
+    public bool Separador, Admin;
+    public bool EsPapelera { get { return Ruta == Papelera; } }
 
     public static Elemento Sep() { return new Elemento { Separador = true }; }
 
     public string Linea()
     {
         if (Separador) return "---";
-        return Limpio(Nombre) + "|" + Limpio(Icono) + "|" + Limpio(Ruta);
+        return Limpio(Nombre) + "|" + Limpio(Icono) + "|" + Limpio(Ruta) + (Admin ? "|admin" : "");
     }
 
     static string Limpio(string s) { return (s ?? "").Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim(); }
@@ -215,8 +227,8 @@ class Elemento
         if (l.Length == 0 || l.StartsWith("#")) return null;
         if (l == "---") return Sep();
         var p = l.Split('|');
-        if (p.Length != 3 || p[2].Trim().Length == 0) return null;
-        return new Elemento { Nombre = p[0].Trim(), Icono = p[1].Trim(), Ruta = p[2].Trim() };
+        if (p.Length < 3 || p.Length > 4 || p[2].Trim().Length == 0 || (p.Length == 4 && p[3].Trim() != "admin")) return null;
+        return new Elemento { Nombre = p[0].Trim(), Icono = p[1].Trim(), Ruta = p[2].Trim(), Admin = p.Length == 4 && p[3].Trim() == "admin" };
     }
 
     // Rutas de internet, de Steam (steam://) o del shell (shell:) no se pueden revisar: se dan por buenas.
@@ -226,7 +238,7 @@ class Elemento
         {
             if (Separador) return false;
             string r = Environment.ExpandEnvironmentVariables(Ruta);
-            if (r.Contains("://") || r.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) return false;
+            if (r.Contains("://") || r.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || r.StartsWith("lateral:")) return false;
             try { return !File.Exists(r) && !Directory.Exists(r); } catch { return true; }
         }
     }
@@ -281,6 +293,30 @@ class Lista
         else nombre = Path.GetFileNameWithoutExtension(ruta);
         if (string.IsNullOrEmpty(nombre)) nombre = ruta;
         return new Elemento { Nombre = nombre, Ruta = ruta, Icono = Iconos.Guardar(ruta, CarpetaIconos) ?? "" };
+    }
+
+    // Los accesos que se agregan desde Ajustes: la Papelera y PowerShell (normal o como administrador).
+    public static readonly string[] Especiales = { "papelera", "powershell", "powershell_admin" };
+    public static string RutaPowerShell { get { return Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"); } }
+
+    public Elemento CrearEspecial(string que)
+    {
+        if (que == "papelera") return new Elemento { Nombre = T.X("Papelera", "Recycle Bin"), Ruta = Elemento.Papelera };
+        var e = Crear(RutaPowerShell);
+        e.Nombre = "PowerShell";
+        if (que == "powershell_admin") { e.Admin = true; e.Nombre = "PowerShell (admin)"; }
+        return e;
+    }
+
+    public bool Tiene(string que)
+    {
+        foreach (var e in Items)
+        {
+            if (que == "papelera" && e.EsPapelera) return true;
+            if (que != "papelera" && !e.Separador && e.Admin == (que == "powershell_admin")
+                && string.Equals(Environment.ExpandEnvironmentVariables(e.Ruta), RutaPowerShell, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     public void Agregar(Elemento e, int pos)

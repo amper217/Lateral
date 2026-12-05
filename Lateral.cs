@@ -265,6 +265,10 @@ partial class Barra : Window
         tMouse.Tick += (s, e) => { if (!abierta && MonitorDelMouse() != monitorH) Aplicar(); };
         tGuardar.Tick += (s, e) => { tGuardar.Stop(); GuardarAjustes(); };
         tRevisar.Tick += (s, e) => RevisarActualizacion(false);
+        // La papelera cambia de dibujo cuando se llena o se vacía.
+        var tPapelera = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        tPapelera.Tick += (s, e) => { if (papeleraImg != null && !FueraDePantalla) RevisarPapelera(); };
+        tPapelera.Start();
 
         MouseEnter += (s, e) =>
         {
@@ -371,20 +375,37 @@ partial class Barra : Window
         T.Idioma = Principal != null ? Principal.Cfg.Idioma : Cfg.Idioma;   // el idioma es de todo Lateral (barra 1)
         Pal = Estilos.Hacer(Cfg, Flujo);
         bool izq = OrillaIzq;
-        imagenes.Clear();
-        // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
-        panel = new StackPanel { Background = Casi };
-        efectos.Clear(); mouseY = double.NaN; estiradoArriba = estiradoAbajo = 0;
-        foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
-        if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
+        var mon = vista ? null : ElegirMonitor();
+        double maxAlto = vista ? 4000 : Math.Max(120, (Horizontal ? mon.Trabajo.Width : mon.Trabajo.Height) - 2 * Fuera + 8);
+        double cabe = maxAlto - 2 * (Hueco + 14);
+        // Si no caben y así se eligió, los íconos se achican hasta caber (hasta 20 px); si no, se desplazan con la rueda.
+        tam = Cfg.Tamano;
+        for (int vuelta = 0; ; vuelta++)
+        {
+            imagenes.Clear();
+            papeleraImg = null;
+            // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
+            panel = new StackPanel { Background = Casi };
+            efectos.Clear(); mouseY = double.NaN; estiradoArriba = estiradoAbajo = 0;
+            foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
+            if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
+            if (vista || Cfg.Desborde != "achicar" || vuelta >= 5 || tam <= 20) break;
+            panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double alto = panel.DesiredSize.Height;
+            if (alto <= cabe) break;
+            // Cada ícono crece igual que su tamaño: se le quita a cada uno lo que sobra repartido.
+            int iconos = 0;
+            foreach (var x in Apps.Items) if (!x.Separador) iconos++;
+            iconos = Math.Max(1, iconos);
+            int nuevo = tam - (int)Math.Ceiling((alto - cabe) / iconos);
+            tam = Math.Max(20, Math.Min(tam - 1, nuevo));
+        }
         // Sin ScrollViewer: recorta todo lo que se sale y el ícono crecido no podría sobresalir. Si no caben todas,
         // se recorta solo de arriba y abajo y se desplaza con la rueda.
         desliza = new TranslateTransform();
         panel.RenderTransform = desliza;
         var marco = new Canvas { Margin = new Thickness(Hueco + 9, Hueco + 14, Hueco + 9, Hueco + 14) };
         marco.Children.Add(panel);
-        var mon = vista ? null : ElegirMonitor();
-        double maxAlto = vista ? 4000 : Math.Max(120, (Horizontal ? mon.Trabajo.Width : mon.Trabajo.Height) - 2 * Fuera + 8);
         panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double pw = Math.Ceiling(panel.DesiredSize.Width), ph = Math.Ceiling(panel.DesiredSize.Height);
         marco.Width = pw;
@@ -440,9 +461,13 @@ partial class Barra : Window
 
     int Px(int t) { return (int)Math.Ceiling(t * escala * (Cfg.Zoom ? ZoomMax : 1)); }
 
+    int tam;   // el tamaño de los íconos en esta vuelta (menos que Cfg.Tamano si se achicaron para caber)
+    Image papeleraImg;
+    bool papeleraLlena;
+
     FrameworkElement Boton(Elemento e)
     {
-        int t = Cfg.Tamano;
+        int t = tam > 0 ? tam : Cfg.Tamano;
         var img = new Image { Width = t, Height = t, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         string ruta = Apps.RutaIcono(e);
@@ -452,12 +477,33 @@ partial class Barra : Window
         bool carpetaPropia = EsCarpeta(e) && Iconos.Automatico(e.Ruta, e.Icono);
         Func<ImageSource> fuente = carpetaPropia ? (Func<ImageSource>)(() => Estilos.Carpeta(pal.Acento))
             : () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
+        if (e.EsPapelera && Iconos.Automatico(e.Ruta, e.Icono))
+        {
+            papeleraLlena = Papelera.Llena();
+            fuente = () => Estilos.Papelera(pal.Acento, papeleraLlena);
+            if (!vista) papeleraImg = img;
+        }
         img.Source = fuente();
         imagenes.Add(new KeyValuePair<Image, Func<ImageSource>>(img, fuente));
         if (e.Falta) img.Opacity = 0.35;
         var contenido = new StackPanel();
         if (Horizontal) contenido.LayoutTransform = new RotateTransform(90);   // derecho en la barra girada
-        contenido.Children.Add(img);
+        if (e.Admin)
+        {
+            // Las que se abren como administrador llevan un escudito.
+            var conEscudo = new Grid();
+            conEscudo.Children.Add(img);
+            var escudo = new Border
+            {
+                Width = Math.Max(14, t * 0.38), Height = Math.Max(14, t * 0.38), CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xC2, 0x3D)),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -2),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)), BorderThickness = new Thickness(1),
+                Child = new TextBlock { Text = "\uEA18", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = Math.Max(9, t * 0.24), Foreground = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            conEscudo.Children.Add(escudo);
+            contenido.Children.Add(conEscudo);
+        }
+        else contenido.Children.Add(img);
         if (Cfg.Nombres == "siempre")
             contenido.Children.Add(new TextBlock
             {
@@ -776,6 +822,13 @@ partial class Barra : Window
                 "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Quitar(e);
             return;
         }
+        if (e.EsPapelera)
+        {
+            try { Process.Start("explorer.exe", "shell:RecycleBinFolder"); } catch { }
+            PedirEsconder();
+            return;
+        }
+        if (e.Admin) admin = true;
         // Una carpeta muestra sus archivos junto a la barra (a menos que en Ajustes se prefiera el Explorador).
         if (!admin && Cfg.Carpetas == "barra" && EsCarpeta(e)) { AbrirCarpeta(e); return; }
         string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
@@ -897,9 +950,29 @@ partial class Barra : Window
         int i = Apps.Items.IndexOf(e);
         var ops = new List<KeyValuePair<string, Action>>();
         ops.Add(Op(T.X("Abrir", "Open"), () => Abrir(e, false)));
+        if (e.EsPapelera)
+        {
+            ops.Add(Op(T.X("Vaciar papelera", "Empty Recycle Bin"), () => { Papelera.Vaciar(hwnd); RevisarPapelera(); PedirEsconder(); }));
+            ops.Add(Op(null, null));
+            ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
+            ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(i + 1)));
+            ops.Add(Op(null, null));
+            ops.Add(Op(T.X("Quitar de la barra", "Remove from bar"), () => Quitar(e)));
+            Menu(ops);
+            return;
+        }
         if (EsCarpeta(e))
             ops.Add(Op(T.X("Abrir en el Explorador", "Open in File Explorer"), () => { try { Process.Start("explorer.exe", "\"" + RutaReal(e) + "\""); } catch { } PedirEsconder(); }));
-        else if (!e.Falta) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
+        else if (!e.Falta)
+        {
+            if (!e.Admin) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
+            ops.Add(Op(e.Admin ? T.X("✓ Siempre como administrador", "✓ Always as administrator") : T.X("Siempre como administrador", "Always as administrator"), () =>
+            {
+                e.Admin = !e.Admin;
+                GuardarApps();
+                Aplicar();
+            }));
+        }
         ops.Add(Op(T.X("Abrir ubicación", "Open file location"), () => AbrirUbicacion(e)));
         ops.Add(Op(null, null));
         ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
@@ -1607,6 +1680,48 @@ static class Estilos
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), 1.2), new Point(13.5, 26.2), new Point(59, 26.2));
             // Una rayita, como la del acento en Ajustes.
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)), null, new Rect(12, 46, 12, 2.4));
+        }
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
+
+    // Una papelera en punta del color de acento; llena, con hojas asomándose.
+    public static ImageSource Papelera(Color acento, bool llena)
+    {
+        double l = (0.299 * acento.R + 0.587 * acento.G + 0.114 * acento.B) / 255;
+        if (l > 0.92 || l < 0.18) acento = Color.FromRgb(0x5A, 0x6B, 0xFF);
+        Func<Color, double, Color> hacia = (c, t) => Color.FromRgb((byte)(acento.R + (c.R - acento.R) * t), (byte)(acento.G + (c.G - acento.G) * t), (byte)(acento.B + (c.B - acento.B) * t));
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 64, 64));
+            if (llena)
+            {
+                var hoja = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA));
+                var borde = new Pen(new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0)), 0.6);
+                dc.PushTransform(new RotateTransform(-14, 24, 18)); dc.DrawRectangle(hoja, borde, new Rect(15, 8, 18, 20)); dc.Pop();
+                dc.PushTransform(new RotateTransform(11, 40, 18)); dc.DrawRectangle(hoja, borde, new Rect(31, 6, 17, 21)); dc.Pop();
+            }
+            // La tapa, con su asa.
+            var tapa = new SolidColorBrush(hacia(Colors.Black, 0.35));
+            dc.DrawRectangle(tapa, null, new Rect(26, 11, 12, 4));
+            dc.DrawGeometry(tapa, null, Chaflan(9, 15, 46, 7, 3, 3));
+            // El cuerpo se angosta hacia abajo; esquinas en punta.
+            var cuerpo = new StreamGeometry();
+            using (var c = cuerpo.Open())
+            {
+                c.BeginFigure(new Point(13, 24), true, true);
+                c.LineTo(new Point(51, 24), true, false);
+                c.LineTo(new Point(47, 52), true, false);
+                c.LineTo(new Point(42, 57), true, false);
+                c.LineTo(new Point(17, 57), true, false);
+            }
+            dc.DrawGeometry(new LinearGradientBrush(hacia(Colors.White, 0.28), hacia(Colors.Black, 0.15), 90), new Pen(new SolidColorBrush(hacia(Colors.Black, 0.3)), 0.8), cuerpo);
+            var raya = new Pen(new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)), 2.2);
+            dc.DrawLine(raya, new Point(23, 30), new Point(24, 50));
+            dc.DrawLine(raya, new Point(32, 30), new Point(32, 50));
+            dc.DrawLine(raya, new Point(41, 30), new Point(40, 50));
         }
         var di = new DrawingImage(g);
         di.Freeze();

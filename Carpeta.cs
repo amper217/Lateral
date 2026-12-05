@@ -18,12 +18,13 @@ using System.Windows.Threading;
 
 partial class Barra
 {
-    const int CarpetaColumnas = 4, CarpetaCelda = 88, CarpetaIcono = 48, CarpetaMaximo = 200;
+    const int CarpetaCelda = 96, CarpetaIcono = 48, CarpetaMaximo = 200;
 
     Popup carpeta;
     Border carpetaCaja;
     WrapPanel carpetaLista;
-    TextBlock carpetaTitulo;
+    TextBlock carpetaTitulo, carpetaCuenta;
+    int CarpetaColumnas { get { return Cfg.PanelColumnas; } }
     Border carpetaAtras, carpetaCerrar;
     ScrollViewer carpetaScroll;
     VidrioSuelto vidrioCarpeta;
@@ -66,7 +67,16 @@ partial class Barra
         bool vidrio = Pal.Vidrio && vidrioCarpeta.Crear();
         var mon = ElegirMonitor();
 
-        carpetaTitulo = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Pal.Texto, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+        carpetaTitulo = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Pal.Texto, TextTrimming = TextTrimming.CharacterEllipsis };
+        carpetaCuenta = new TextBlock { FontSize = 11, Foreground = Pal.Tenue, Margin = new Thickness(0, 1, 0, 0) };
+        var nombre = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        nombre.Children.Add(carpetaTitulo);
+        nombre.Children.Add(carpetaCuenta);
+        var icono = new Image { Source = Estilos.Carpeta(Pal.Acento), Width = 28, Height = 28, Margin = new Thickness(2, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var titulo = new DockPanel { Margin = new Thickness(0, 0, 8, 0) };
+        DockPanel.SetDock(icono, Dock.Left);
+        titulo.Children.Add(icono);
+        titulo.Children.Add(nombre);
         carpetaAtras = BotonPanel("‹", T.X("Regresar", "Back"), () => { if (pilaCarpeta.Count > 0) LlenarCarpeta(pilaCarpeta.Pop()); });
         ((TextBlock)carpetaAtras.Child).FontSize = 18;
         carpetaAtras.Padding = new Thickness(8, 0, 8, 2);
@@ -92,7 +102,7 @@ partial class Barra
         cabeza.Children.Add(carpetaAtras);
         cabeza.Children.Add(carpetaCerrar);
         cabeza.Children.Add(explorador);
-        cabeza.Children.Add(carpetaTitulo);
+        cabeza.Children.Add(titulo);
 
         carpetaLista = new WrapPanel { Width = CarpetaColumnas * CarpetaCelda };
         carpetaScroll = new ScrollViewer
@@ -100,6 +110,7 @@ partial class Barra
             Content = carpetaLista, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             MaxHeight = Math.Max(200, mon.Trabajo.Height * 0.7)
         };
+        carpetaScroll.Resources.Add(typeof(ScrollBar), BarraFina(Pal.Texto));
         var cuerpo = new DockPanel();
         DockPanel.SetDock(cabeza, Dock.Top);
         cuerpo.Children.Add(cabeza);
@@ -200,6 +211,25 @@ partial class Barra
         vidrioCarpeta.Poner(src.Handle, (int)Math.Round(a.X), (int)Math.Round(a.Y), (int)Math.Round(b.X - a.X), (int)Math.Round(b.Y - a.Y), 16 * escala);
     }
 
+    // Una barra de desplazamiento delgada del color del texto (la de Windows no combina con el panel).
+    static Style BarraFina(Brush color)
+    {
+        var sc = color as SolidColorBrush;
+        var c = sc != null ? sc.Color : Colors.White;
+        string hex = string.Format("#70{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        const string ns = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
+        try
+        {
+            return (Style)System.Windows.Markup.XamlReader.Parse(
+                "<Style " + ns + " TargetType='ScrollBar'><Setter Property='Width' Value='8'/><Setter Property='MinWidth' Value='8'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>" +
+                "<Track x:Name='PART_Track' IsDirectionReversed='True'><Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>" +
+                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='" + hex + "' CornerRadius='2' Margin='2,0'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
+                "</Track></ControlTemplate></Setter.Value></Setter></Style>");
+        }
+        catch { return new Style(typeof(ScrollBar)); }
+    }
+
     Border BotonPanel(string texto, string ayuda, Action accion)
     {
         var b = new Border
@@ -222,21 +252,30 @@ partial class Barra
         carpetaTitulo.ToolTip = dir;
         carpetaAtras.Visibility = pilaCarpeta.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         carpetaLista.Children.Clear();
+        carpetaCuenta.Text = "";
         carpetaScroll.ScrollToTop();
 
         List<FileSystemInfo> todo;
         try
         {
-            todo = new DirectoryInfo(dir).EnumerateFileSystemInfos()
-                .Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
-                .OrderBy(f => f is DirectoryInfo ? 0 : 1).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
+            var ocultos = Cfg.PanelOcultos ? FileAttributes.System : FileAttributes.Hidden | FileAttributes.System;
+            var lista = new DirectoryInfo(dir).EnumerateFileSystemInfos().Where(f => (f.Attributes & ocultos) == 0)
+                .OrderBy(f => f is DirectoryInfo ? 0 : 1);
+            // Las carpetas siempre primero; luego por nombre, por fecha (lo más nuevo arriba) o por tipo.
+            if (Cfg.PanelOrden == "fecha") lista = lista.ThenByDescending(f => f.LastWriteTime);
+            else if (Cfg.PanelOrden == "tipo") lista = lista.ThenBy(f => f.Extension, StringComparer.OrdinalIgnoreCase);
+            todo = lista.ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         catch (Exception ex)
         {
             Aviso(T.X("No se puede abrir esta carpeta.", "This folder can't be opened.") + "\n" + ex.Message);
             return;
         }
+        int nc = todo.Count(f => f is DirectoryInfo), na = todo.Count - nc;
+        var partes = new List<string>();
+        if (nc > 0) partes.Add(nc == 1 ? T.X("1 carpeta", "1 folder") : string.Format(T.X("{0} carpetas", "{0} folders"), nc));
+        if (na > 0) partes.Add(na == 1 ? T.X("1 archivo", "1 file") : string.Format(T.X("{0} archivos", "{0} files"), na));
+        carpetaCuenta.Text = string.Join(" · ", partes);
         if (todo.Count == 0) { Aviso(T.X("Esta carpeta está vacía.", "This folder is empty.")); return; }
         foreach (var f in todo.Take(CarpetaMaximo)) carpetaLista.Children.Add(CeldaCarpeta(f, dir));
         if (todo.Count > CarpetaMaximo)
@@ -250,6 +289,21 @@ partial class Barra
             Text = texto, Foreground = Pal.Tenue, FontSize = 12, TextWrapping = TextWrapping.Wrap, Width = CarpetaColumnas * CarpetaCelda - 16,
             Margin = new Thickness(8, 10, 8, 10), TextAlignment = TextAlignment.Center
         });
+    }
+
+    // Deja que los nombres largos se partan en "_", "-", "." y entre minúscula y mayúscula, no a media palabra.
+    static string Cortable(string n)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < n.Length; i++)
+        {
+            char c = n[i];
+            if (i > 0 && char.IsUpper(c) && char.IsLower(n[i - 1])) sb.Append('\u200B');
+            if (c == '.' && i > 0) sb.Append('\u200B');
+            sb.Append(c);
+            if (c == '_' || c == '-') sb.Append('\u200B');
+        }
+        return sb.ToString();
     }
 
     Border CeldaCarpeta(FileSystemInfo f, string dir)
@@ -268,12 +322,12 @@ partial class Barra
         sp.Children.Add(img);
         sp.Children.Add(new TextBlock
         {
-            Text = nombre, FontSize = 11, Foreground = Pal.Texto, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxHeight = 30, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0)
+            Text = Cortable(nombre), FontSize = 11, Foreground = Pal.Texto, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxHeight = 30, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 5, 0, 0), LineHeight = 14.5, LineStackingStrategy = LineStackingStrategy.BlockLineHeight
         });
         var b = new Border
         {
-            Width = CarpetaCelda - 6, Margin = new Thickness(3), Padding = new Thickness(4, 6, 4, 6), CornerRadius = new CornerRadius(8),
+            Width = CarpetaCelda - 6, Margin = new Thickness(3), Padding = new Thickness(4, 8, 4, 6), CornerRadius = new CornerRadius(10),
             Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = sp, ToolTip = f.Name, Tag = ruta
         };
         b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
