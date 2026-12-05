@@ -312,13 +312,15 @@ class Lista
     }
 
     // Los accesos que se agregan desde Ajustes: la Papelera y PowerShell (normal o como administrador).
-    public static readonly string[] Especiales = { "papelera", "powershell", "powershell_admin", "terminal", "escritorio", "configuracion", "panel", "bloquear", "reiniciar", "apagar" };
+    public static readonly string[] Especiales = { "inicio", "buscar", "papelera", "powershell", "powershell_admin", "terminal", "escritorio", "configuracion", "panel", "bloquear", "reiniciar", "apagar" };
     public static string RutaPanel { get { return Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\control.exe"); } }
 
     public static string NombreEspecial(string que)
     {
         switch (que)
         {
+            case "inicio": return T.X("Inicio", "Start");
+            case "buscar": return T.X("Buscar", "Search");
             case "papelera": return T.X("Papelera", "Recycle Bin");
             case "powershell": return "PowerShell";
             case "powershell_admin": return "PowerShell (admin)";

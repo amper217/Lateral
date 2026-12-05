@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Lateral")]
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
-[assembly: AssemblyCopyright("MIT License")]
+[assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 

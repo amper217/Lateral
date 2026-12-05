@@ -788,6 +788,10 @@ partial class Barra
         bool clicTerminal = Pruebas.Clic(v.Contenido, "Terminal");
         ok(clicTerminal && Apps.Tiene("terminal") && Apps.Items.Count == n1 + 2 && (!yaPanel || Pruebas.Buscar(v.Contenido, "Panel de control ✓") != null),
             "Ajustes: «Terminal» se agrega y lo que ya está en la barra sale con ✓");
+        ok(Lista.Especiales[0] == "inicio" && Lista.Especiales[1] == "buscar" && Lista.NombreEspecial("inicio") != Lista.NombreEspecial("buscar")
+            && Especial.Dibujo("lateral:inicio", Colors.White) is DrawingImage && Especial.Glifo("lateral:buscar") == "\uE721"
+            && Apps.CrearEspecial("inicio").Ruta == "lateral:inicio" && !Apps.CrearEspecial("buscar").Falta,
+            "Inicio de Windows y Buscar se pueden agregar (sin pulsarlos: abrirían el menú de verdad)");
         ok(Especial.Dibujo("lateral:apagar", Colors.White) is DrawingImage && Especial.Glifo("lateral:terminal") == "\uE756", "los accesos especiales tienen su dibujo");
         Apps.Quitar(n1 + 1); Apps.Quitar(n1); GuardarApps(); Aplicar();
 

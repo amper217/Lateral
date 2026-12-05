@@ -1,6 +1,6 @@
 # Lateral
 
-**A side bar for your apps and games on Windows.** It sticks to the edge of your screen, hides to a 9 px strip and slides out on hover. Free and open source (MIT).
+**A side bar for your apps and games on Windows.** It sticks to the edge of your screen, hides to a 9 px strip and slides out on hover. Free, no ads, no accounts.
 
 [Español](README.md)
 
@@ -11,6 +11,11 @@
 - **Add apps by dropping them on it.** An .exe, a shortcut, a Steam or Epic shortcut, a folder or any file. It lands right where you drop it, even on the hidden strip.
 - **Automatic, high-resolution icons.** Taken from the program itself (256 px) and cached, so the bar starts instantly.
 - **Drag to reorder.** Right-click an icon to run it as administrator, open its location, rename it, change its icon, add a separator or remove it.
+- **Special shortcuts:** Windows Start, Search, the Recycle Bin (right-click to empty it), PowerShell normal or as administrator, Terminal, Show desktop, Settings, Control Panel, Lock, Restart and Shut down.
+- **Folders and stacks:** a folder opens in its own panel, with the columns, sort order and hidden files you choose. A stack groups several apps in a single icon.
+- **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows.
+- **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
+- **When the icons don't fit**, they shrink or the bar scrolls: your choice.
 - **Six styles:** Gamer RGB (a rainbow running along the border), Gamer GX, Neon in your color, Dark, Light and Glass. Three shapes: angled, rounded or square.
 - **Settings apply instantly**, no Apply button: side (right or left), display, position, icon size, zoom, names, show and hide delays, language (Spanish or English) and start with Windows.
 - **Stays out of the way:** it hides itself with full-screen games and videos on its display.
@@ -38,9 +43,11 @@ Off by default. If you turn them on in Settings, once a day it checks this repos
 
 ## Where your stuff lives
 
-Everything sits next to `Lateral.exe` (with the installer, in `%LOCALAPPDATA%\Lateral`): `lateral.txt` (your apps), `ajustes.txt` (your settings) and `iconos\` (the icon cache). Files are saved through a temporary file and keep a `.bak`, so a power cut never loses them.
+Everything sits next to `Lateral.exe` (with the installer, in `%LOCALAPPDATA%\Lateral`): `lateral.txt` (your apps), `ajustes.txt` (your settings), `iconos\` (the icon cache) and `pilas\` (what you put in each stack). Files are saved through a temporary file and keep a `.bak`, so a power cut never loses them.
 
 ## Build
+
+The source is here so you can review it. You may build it on your own computer, but not distribute modified versions (see the license).
 
 All you need is Windows: it uses the C# compiler that ships with .NET Framework 4.x.
 
@@ -52,4 +59,4 @@ It builds `Lateral_nueva.exe` and runs the windowless tests (`--prueba-datos`, `
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Free of charge, all rights reserved. Use it anywhere and share the official installer; the source is published for review, not for copying. Lateral is developed by its author only, so pull requests are not accepted. Bugs and ideas are welcome: open an Issue. See [LICENSE](LICENSE).

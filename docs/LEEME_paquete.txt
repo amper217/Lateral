@@ -60,4 +60,4 @@ HOW TO USE
 Install with Lateral-Setup.exe (no administrator rights needed), or unzip this
 folder somewhere permanent and open Lateral.exe.
 
-Licencia / License: MIT (LICENSE).
+Licencia / License: gratis, todos los derechos reservados / freeware, all rights reserved (LICENSE).

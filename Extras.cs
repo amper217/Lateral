@@ -190,6 +190,17 @@ static class Ventanas
 static class Especial
 {
     [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+    // Pulsa la tecla Windows (sola o con otra): abre el menú Inicio o la búsqueda como lo hace el teclado,
+    // aunque la barra de tareas esté escondida.
+    static void TeclaWindows(byte otra)
+    {
+        const byte LWIN = 0x5B; const uint ARRIBA = 2;
+        keybd_event(LWIN, 0, 0, UIntPtr.Zero);
+        if (otra != 0) { keybd_event(otra, 0, 0, UIntPtr.Zero); keybd_event(otra, 0, ARRIBA, UIntPtr.Zero); }
+        keybd_event(LWIN, 0, ARRIBA, UIntPtr.Zero);
+    }
 
     public static void Hacer(string ruta, Window dueño)
     {
@@ -202,6 +213,8 @@ static class Especial
                     var o = Activator.CreateInstance(t);
                     t.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, o, null);
                     break;
+                case "lateral:inicio": TeclaWindows(0); break;
+                case "lateral:buscar": TeclaWindows(0x53 /* S */); break;
                 case "lateral:bloquear": LockWorkStation(); break;
                 case "lateral:apagar":
                     if (MessageBox.Show(T.X("¿Apagar la computadora ahora?", "Shut down the computer now?"), "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
@@ -231,6 +244,7 @@ static class Especial
             case "lateral:reiniciar": return "";
             case "lateral:configuracion": return "";
             case "lateral:terminal": return "";
+            case "lateral:buscar": return "\uE721";
             default: return "";
         }
     }
@@ -239,6 +253,7 @@ static class Especial
     public static ImageSource Dibujo(string ruta, Color acento)
     {
         if (ruta == "lateral:apagar") acento = Color.FromRgb(0xE8, 0x47, 0x5A);
+        else if (ruta == "lateral:inicio") acento = Color.FromRgb(0x1E, 0x88, 0xF0);
         else if (ruta == "lateral:reiniciar") acento = Color.FromRgb(0xFF, 0x9F, 0x0A);
         else
         {
@@ -253,9 +268,18 @@ static class Especial
             var forma = Estilos.Chaflan(5, 5, 54, 54, 13, 5);
             dc.DrawGeometry(new LinearGradientBrush(hacia(Colors.White, 0.22), hacia(Colors.Black, 0.25), 90), new Pen(new SolidColorBrush(hacia(Colors.Black, 0.35)), 0.8), forma);
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), 1.2), new Point(18.5, 6.2), new Point(53, 6.2));
-            var ft = new FormattedText(Glifo(ruta), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe MDL2 Assets"), 28, Brushes.White);
-            dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
+            if (ruta == "lateral:inicio")
+            {
+                // El logo de Windows: cuatro cuadros blancos con una rendija entre ellos.
+                for (int i = 0; i < 4; i++)
+                    dc.DrawRoundedRectangle(Brushes.White, null, new Rect(20 + (i % 2) * 12.6, 20 + (i / 2) * 12.6, 11.4, 11.4), 1.2, 1.2);
+            }
+            else
+            {
+                var ft = new FormattedText(Glifo(ruta), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface("Segoe MDL2 Assets"), 28, Brushes.White);
+                dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
+            }
         }
         var di = new DrawingImage(g);
         di.Freeze();

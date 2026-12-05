@@ -1,21 +1,49 @@
-MIT License
+Lateral - Licencia de uso gratuito / Freeware License
+Copyright (c) 2026 amper217. Todos los derechos reservados. All rights reserved.
 
-Copyright (c) 2026 amper217
+ESPAÑOL
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Lateral es gratis, pero no es software libre ni de código abierto. El código está
+publicado para que cualquiera pueda revisarlo, no para que se copie ni se modifique.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Puedes, sin pagar nada:
+  1. Descargar, instalar y usar Lateral en cualquier computadora, para uso personal
+     o en tu trabajo.
+  2. Compartir el instalador oficial (Lateral-Setup.exe o el zip de un Release de
+     github.com/amper217/Lateral) sin modificarlo y sin cobrar por él.
+  3. Leer el código y compilarlo en tu propia computadora para revisarlo o probarlo.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+No puedes, sin permiso por escrito del autor:
+  1. Publicar, vender o repartir el código, una parte de él o una versión modificada
+     o compilada por ti.
+  2. Usar el código, el nombre "Lateral" o sus diseños en otro programa.
+  3. Quitar ni cambiar este aviso.
+
+Solo el autor desarrolla Lateral: no se aceptan cambios (pull requests) de otras
+personas. Los reportes de errores y las ideas sí son bienvenidos en Issues.
+
+Lateral se entrega "tal cual", sin garantía de ningún tipo. El autor no responde por
+daños o pérdidas que resulten de usarlo.
+
+ENGLISH
+
+Lateral is free of charge, but it is not free or open-source software. The source code
+is published so anyone can review it, not so it can be copied or modified.
+
+You may, at no cost:
+  1. Download, install and use Lateral on any computer, for personal or work use.
+  2. Share the official installer (Lateral-Setup.exe or a Release zip from
+     github.com/amper217/Lateral) unmodified and free of charge.
+  3. Read the source code and build it on your own computer to review or test it.
+
+You may not, without the author's written permission:
+  1. Publish, sell or distribute the source code, any part of it, or a version you
+     modified or built yourself.
+  2. Use the code, the name "Lateral" or its designs in another program.
+  3. Remove or change this notice.
+
+Lateral is developed by its author only: contributions (pull requests) from others are
+not accepted. Bug reports and ideas are welcome in Issues.
+
+Lateral is provided "as is", without warranty of any kind. The author is not liable for
+any damage or loss arising from its use.

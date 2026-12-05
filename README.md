@@ -1,6 +1,6 @@
 # Lateral
 
-**Una barra lateral de apps y juegos para Windows.** Se pega al borde de la pantalla, se esconde a una franja de 9 px y sale al pasar el mouse. Gratis y de código abierto (MIT).
+**Una barra lateral de apps y juegos para Windows.** Se pega al borde de la pantalla, se esconde a una franja de 9 px y sale al pasar el mouse. Gratis, sin anuncios y sin cuentas.
 
 [English](README.en.md)
 
@@ -11,6 +11,11 @@
 - **Agregas apps soltándolas encima.** Un .exe, un acceso directo, un acceso de Steam o Epic, una carpeta o cualquier archivo. Se agrega justo donde lo sueltas, también sobre la franja escondida.
 - **Íconos automáticos y en alta definición.** Los saca del propio programa (256 px) y los guarda en una caché, así la barra arranca al instante.
 - **Se ordena arrastrando.** Clic derecho en un ícono para abrir como administrador, abrir su ubicación, cambiarle el nombre o el ícono, agregar un separador o quitarlo.
+- **Accesos especiales:** Inicio de Windows, Buscar, la Papelera (se vacía con clic derecho), PowerShell normal o como administrador, Terminal, Mostrar escritorio, Configuración, Panel de control, Bloquear, Reiniciar y Apagar.
+- **Carpetas y pilas:** una carpeta se abre en un panel propio, con las columnas, el orden y los archivos ocultos a tu gusto. Una pila junta varias apps en un solo ícono.
+- **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas.
+- **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
+- **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.
 - **Seis estilos:** Gamer RGB (arcoíris que corre por el borde), Gamer GX, Neón con tu color, Oscuro, Claro y Cristal. Tres formas: en punta, redondeada o recta.
 - **Ajustes que se aplican al momento**, sin botón Aplicar: lado (derecha o izquierda), monitor, altura, tamaño de los íconos, zoom, nombres, retrasos para mostrarse y esconderse, idioma (español o inglés) e iniciar con Windows.
 - **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor.
@@ -47,10 +52,13 @@ Todo va junto a `Lateral.exe` (con el instalador, en `%LOCALAPPDATA%\Lateral`):
 - `lateral.txt`: tus apps (`Nombre|icono|ruta`, `---` es un separador).
 - `ajustes.txt`: tus ajustes.
 - `iconos\`: la caché de íconos.
+- `pilas\`: lo que pusiste en cada pila.
 
 Se guardan sin riesgo: primero en un archivo temporal y luego se cambia por el bueno, dejando un `.bak`. Si un archivo quedó cortado (un apagón), se usa el `.bak`.
 
 ## Compilar
+
+El código está aquí para que puedas revisarlo. Puedes compilarlo en tu computadora, pero no repartir versiones modificadas (ver la licencia).
 
 Solo necesitas Windows: usa el compilador de C# que ya trae .NET Framework 4.x.
 
@@ -70,4 +78,4 @@ Deja `Lateral_nueva.exe` y corre las pruebas sin ventanas. Cada una se puede cor
 
 ## Licencia
 
-MIT. Ver [LICENSE](LICENSE).
+Gratis, todos los derechos reservados. Puedes usarla donde quieras y compartir el instalador oficial; el código se publica para revisarlo, no para copiarlo. Solo el autor desarrolla Lateral, así que no se aceptan pull requests. Los errores y las ideas sí: abre un Issue. Ver [LICENSE](LICENSE).
