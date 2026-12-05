@@ -70,7 +70,7 @@ partial class Barra : Window
         var cfg = Config.Cargar(Dir);
         var apps = Lista.Cargar(Dir);
         T.Idioma = cfg.Idioma;
-        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var errores = new Queue<DateTime>();
         app.DispatcherUnhandledException += (s, e) =>
         {
@@ -83,7 +83,18 @@ partial class Barra : Window
         AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("error fatal: " + e.ExceptionObject);
         var b = new Barra(cfg, apps, false);
         b.Iniciar(false, a0 == "--ajustes", a0 == "--actualizada");
-        app.Run(b);
+        b.Show();
+        // Las otras barras (2 a 4), si existen: cada una con su ajustesN.txt, lateralN.txt e iconosN\.
+        for (int n = 2; n <= MaxBarras; n++)
+        {
+            if (!File.Exists(Config.RutaDe(Dir, n)) && !File.Exists(Config.RutaDe(Dir, n) + ".bak")) continue;
+            var c = Config.Cargar(Dir, n);
+            if (!LadoLibre(c.Lado, null)) c.Lado = PrimerLadoLibre() ?? c.Lado;
+            var otra = new Barra(c, Lista.Cargar(Dir, n), false);
+            otra.Iniciar(false, false, false);
+            otra.Show();
+        }
+        app.Run();
         if (Actualizador.Reiniciar)
         {
             try { unico.ReleaseMutex(); unico.Dispose(); unico = null; } catch { }
@@ -115,6 +126,70 @@ partial class Barra : Window
         catch { }
     }
 
+    // ================================================================ varias barras (una por orilla, máximo 4)
+    public const int MaxBarras = 4;
+    public static readonly string[] Lados = { "derecha", "izquierda", "abajo", "arriba" };   // en este orden se ocupan
+    public static readonly List<Barra> Todas = new List<Barra>();
+    public static VentanaAjustes Ajustes;   // una sola ventana de Ajustes para todas
+    static bool saliendo;
+
+    public static Barra Principal { get { foreach (var x in Todas) if (x.Cfg.Numero == 1) return x; return Todas.Count > 0 ? Todas[0] : null; } }
+
+    public static bool LadoLibre(string lado, Barra salvo)
+    {
+        foreach (var x in Todas) if (x != salvo && x.Cfg.Lado == lado) return false;
+        return true;
+    }
+
+    public static string PrimerLadoLibre()
+    {
+        foreach (var l in Lados) if (LadoLibre(l, null)) return l;
+        return null;
+    }
+
+    // Una barra nueva en la primera orilla libre, con el estilo de "modelo" y sin apps.
+    public static Barra Nueva(Barra modelo)
+    {
+        if (Todas.Count >= MaxBarras) return null;
+        string lado = PrimerLadoLibre();
+        int n = 2;
+        while (n <= MaxBarras && Todas.Exists(x => x.Cfg.Numero == n)) n++;
+        if (lado == null || n > MaxBarras) return null;
+        string dir = modelo != null ? modelo.Apps.Dir : Dir;
+        var c = modelo != null ? modelo.Cfg.Copia(n) : new Config(dir, n);
+        c.Lado = lado; c.Altura = "centro"; c.Monitor = modelo != null ? modelo.Cfg.Monitor : "principal";
+        try { c.Guardar(); } catch (Exception ex) { Log("error: no pude guardar la barra nueva: " + ex.Message); }
+        var lista = new Lista(dir, n);
+        foreach (var f in new[] { lista.Ruta, lista.Ruta + ".bak" }) try { if (File.Exists(f)) File.Delete(f); } catch { }
+        var b = new Barra(c, lista, false);
+        b.Iniciar(modelo != null && modelo.FueraDePantalla, false, false);   // en las pruebas, también fuera de la pantalla
+        b.Show();
+        Log("barra nueva " + n + " (" + lado + ")");
+        return b;
+    }
+
+    // Quita una barra que no sea la 1, con sus apps, ajustes e íconos.
+    public void QuitarBarra()
+    {
+        if (Cfg.Numero == 1) return;
+        int n = Cfg.Numero;
+        tGuardar.Stop();
+        Close();
+        foreach (var f in new[] { Cfg.Ruta, Cfg.Ruta + ".bak", Apps.Ruta, Apps.Ruta + ".bak" }) try { if (File.Exists(f)) File.Delete(f); } catch { }
+        try { if (Directory.Exists(Apps.CarpetaIconos)) Directory.Delete(Apps.CarpetaIconos, true); } catch { }
+        Log("barra " + n + " quitada");
+    }
+
+    // Salir de Lateral: cierra todas las barras.
+    public static void Salir()
+    {
+        if (saliendo) return;
+        saliendo = true;
+        if (Ajustes != null) Ajustes.Close();
+        foreach (var x in Todas.ToArray()) x.Close();
+        if (Application.Current != null) Application.Current.Shutdown();
+    }
+
     // ================================================================ estado
     public Config Cfg;
     public Lista Apps;
@@ -127,6 +202,8 @@ partial class Barra : Window
     static readonly Brush Casi = Congelado(new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));   // invisible pero recibe el mouse
 
     readonly Canvas raiz = new Canvas { ClipToBounds = true };
+    // Todo se arma como barra vertical dentro de "giro"; arriba y abajo se gira 90° (y los íconos se giran de vuelta).
+    readonly Canvas giro = new Canvas();
     readonly Rectangle pegado = new Rectangle { Fill = Casi };   // la orilla pegada al borde del monitor
     public Grid Caja;
     Canvas decor, capa;
@@ -139,7 +216,6 @@ partial class Barra : Window
     public Paleta Pal;
     double cajaW, cajaH;
     bool abierta = true, franja, pantallaCompleta, menuAbierto, arrastrando;
-    public VentanaAjustes Ajustes;
     IntPtr hwnd, monitorH;
     double escala = 1;
     public bool FueraDePantalla;            // --prueba-cpu: la dibuja fuera de la vista
@@ -152,6 +228,10 @@ partial class Barra : Window
 
     // Margen transparente alrededor de la caja: con zoom, lo bastante ancho para que el ícono crecido quepa al sobresalir.
     // Es transparente del todo (alfa 0), así que los clics pasan a lo que hay detrás.
+    public bool Horizontal { get { return Cfg.Lado == "arriba" || Cfg.Lado == "abajo"; } }
+    // En la barra vertical que se arma, ¿la orilla pegada al monitor queda a la izquierda? (izquierda, y abajo ya girada)
+    public bool OrillaIzq { get { return Cfg.Lado == "izquierda" || Cfg.Lado == "abajo"; } }
+
     public double Fuera { get { return Cfg.Zoom ? Math.Max(MargenFuera, Math.Ceiling((ZoomMax - 1) * (Cfg.Tamano + 32)) + 6) : MargenFuera; } }
 
     public Barra(Config cfg, Lista apps, bool vista)
@@ -166,6 +246,7 @@ partial class Barra : Window
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Manual;
+        raiz.Children.Add(giro);
         Content = raiz;
         try { escala = GetDpiForSystem() / 96.0; } catch { }
         Construir();
@@ -175,6 +256,8 @@ partial class Barra : Window
     public void Iniciar(bool prueba, bool abrirAjustes, bool actualizada)
     {
         Left = -10000; Top = 0; Width = 10; Height = 10;
+        bool principal = Cfg.Numero == 1;
+        Todas.Add(this);
         tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (!IsMouseOver) Esconder(true); };
         tMostrar.Tick += (s, e) => { tMostrar.Stop(); if (IsMouseOver) Mostrar(true); };
         tRgb.Tick += (s, e) => { Flujo.Y = (Flujo.Y + tRgb.Interval.TotalSeconds / Cfg.Velocidad * 0.5) % 0.5; };
@@ -214,19 +297,24 @@ partial class Barra : Window
             if (prueba) return;
             src.AddHook(Mensajes);
             RegistrarAppBar();
-            Win.ganchoProc = (h, ev, w, o, c, hilo, t) => AlCambiarVentana();
-            Win.gancho = Win.SetWinEventHook(3 /* EVENT_SYSTEM_FOREGROUND */, 3, IntPtr.Zero, Win.ganchoProc, 0, 0, 0x2 /* SKIPOWNPROCESS */);
+            if (Win.gancho == IntPtr.Zero)
+            {
+                // Un solo gancho para todas las barras.
+                Win.ganchoProc = (h, ev, w, o, c, hilo, t) => { foreach (var x in Todas.ToArray()) x.AlCambiarVentana(); };
+                Win.gancho = Win.SetWinEventHook(3 /* EVENT_SYSTEM_FOREGROUND */, 3, IntPtr.Zero, Win.ganchoProc, 0, 0, 0x2 /* SKIPOWNPROCESS */);
+            }
         };
         Loaded += (s, e) =>
         {
             bool empezarEscondida = Cfg.Esconder && Apps.Items.Count > 0 && !abrirAjustes;
             if (empezarEscondida) { abierta = false; franja = true; SoltarIconos(); }
             Aplicar();
-            Log(string.Format("abierta {0} ({1} apps, estilo {2}, {3}, escala {4})", Actualizador.Actual.ToString(3), Apps.Items.Count, Cfg.Estilo, Cfg.Lado, escala));
+            Log(string.Format("abierta {0} (barra {5}, {1} apps, estilo {2}, {3}, escala {4})", Actualizador.Actual.ToString(3), Apps.Items.Count, Cfg.Estilo, Cfg.Lado, escala, Cfg.Numero));
             if (prueba) return;
             RevisarPantalla();
             if (abrirAjustes) AbrirAjustes();
             Despues(3000, Adelgazar);
+            if (!principal) return;
             Despues(60000, () => RevisarActualizacion(false));
             tRevisar.Start();
             if (actualizada) Log("actualización: ya corre la " + Actualizador.Actual.ToString(3));
@@ -235,17 +323,24 @@ partial class Barra : Window
         {
             SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == "WorkArea") Dispatcher.BeginInvoke((Action)Aplicar); };
             SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
-            ThreadPool.RegisterWaitForSingleObject(SenalAjustes, (o, t) => Dispatcher.BeginInvoke((Action)AbrirAjustes), null, -1, false);
-            ThreadPool.RegisterWaitForSingleObject(SenalCerrar, (o, t) => Dispatcher.BeginInvoke((Action)Close), null, -1, false);
+            if (principal && SenalAjustes != null)
+            {
+                ThreadPool.RegisterWaitForSingleObject(SenalAjustes, (o, t) => Dispatcher.BeginInvoke((Action)AbrirAjustes), null, -1, false);
+                ThreadPool.RegisterWaitForSingleObject(SenalCerrar, (o, t) => Dispatcher.BeginInvoke((Action)Salir), null, -1, false);
+            }
         }
         Closed += (s, e) =>
         {
             if (tGuardar.IsEnabled) GuardarAjustes();
+            QuitarEfecto();
+            Todas.Remove(this);
+            if (Ajustes != null && Todas.Count == 0) Ajustes.Close();
             if (prueba) return;
             QuitarAppBar();
-            if (Win.gancho != IntPtr.Zero) Win.UnhookWinEvent(Win.gancho);
+            if (Todas.Count == 0 && Win.gancho != IntPtr.Zero) { Win.UnhookWinEvent(Win.gancho); Win.gancho = IntPtr.Zero; }
             SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
-            if (Ajustes != null) Ajustes.Close();
+            // La barra 1 se cerró (Salir, el instalador o una actualización): se va todo Lateral.
+            if (principal) Salir();
         };
     }
 
@@ -269,9 +364,9 @@ partial class Barra : Window
     // Se rehace entera con cada cambio de ajustes o de apps: son pocos elementos y así nunca queda nada viejo.
     public void Construir()
     {
-        T.Idioma = Cfg.Idioma;
+        T.Idioma = Principal != null ? Principal.Cfg.Idioma : Cfg.Idioma;   // el idioma es de todo Lateral (barra 1)
         Pal = Estilos.Hacer(Cfg, Flujo);
-        bool izq = Cfg.Lado == "izquierda";
+        bool izq = OrillaIzq;
         imagenes.Clear();
         // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
         panel = new StackPanel { Background = Casi };
@@ -284,7 +379,8 @@ partial class Barra : Window
         panel.RenderTransform = desliza;
         var marco = new Canvas { Margin = new Thickness(Hueco + 9, Hueco + 14, Hueco + 9, Hueco + 14) };
         marco.Children.Add(panel);
-        double maxAlto = vista ? 4000 : Math.Max(120, ElegirMonitor().Trabajo.Height - 2 * Fuera + 8);
+        var mon = vista ? null : ElegirMonitor();
+        double maxAlto = vista ? 4000 : Math.Max(120, (Horizontal ? mon.Trabajo.Width : mon.Trabajo.Height) - 2 * Fuera + 8);
         panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double pw = Math.Ceiling(panel.DesiredSize.Width), ph = Math.Ceiling(panel.DesiredSize.Height);
         marco.Width = pw;
@@ -317,9 +413,9 @@ partial class Barra : Window
         Caja.Children.Add(capa);
         var cfg = Cfg; var pal = Pal; var dec = decor;
         Caja.SizeChanged += (s, e) => Estilos.Dibujar(dec, e.NewSize.Width, e.NewSize.Height, cfg, pal, izq);
-        raiz.Children.Clear();
-        raiz.Children.Add(pegado);
-        raiz.Children.Add(Caja);
+        giro.Children.Clear();
+        giro.Children.Add(pegado);
+        giro.Children.Add(Caja);
         Caja.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         cajaW = Math.Ceiling(Caja.DesiredSize.Width);
         cajaH = Math.Ceiling(Caja.DesiredSize.Height);
@@ -353,6 +449,7 @@ partial class Barra : Window
         imagenes.Add(new KeyValuePair<Image, Func<ImageSource>>(img, fuente));
         if (e.Falta) img.Opacity = 0.35;
         var contenido = new StackPanel();
+        if (Horizontal) contenido.LayoutTransform = new RotateTransform(90);   // derecho en la barra girada
         contenido.Children.Add(img);
         if (Cfg.Nombres == "siempre")
             contenido.Children.Add(new TextBlock
@@ -368,7 +465,7 @@ partial class Barra : Window
         var ef = NuevoEfecto(b, true);
         if (Cfg.Nombres == "pasar")
         {
-            b.ToolTip = Estilos.Globo(e.Nombre + (e.Falta ? T.X(" (ya no está)", " (missing)") : ""), Pal, Cfg.Lado == "izquierda");
+            b.ToolTip = Estilos.Globo(e.Nombre + (e.Falta ? T.X(" (ya no está)", " (missing)") : ""), Pal, Cfg.Lado);
             ToolTipService.SetInitialShowDelay(b, Cfg.Zoom ? 260 : 150);   // con zoom, cuando el ícono ya creció
         }
         if (vista) return b;
@@ -401,7 +498,8 @@ partial class Barra : Window
     {
         double w = Math.Max(Cfg.Tamano + 34, 92);
         var sp = new StackPanel { Width = w };
-        var g = new Grid { Height = 124 };
+        if (Horizontal) { sp.Width = 170; sp.LayoutTransform = new RotateTransform(90); }   // acostado en la barra girada
+        var g = new Grid { Height = Horizontal ? 64 : 124 };
         g.Children.Add(new Rectangle { Stroke = Pal.Tenue, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, RadiusX = 8, RadiusY = 8 });
         var txt = new TextBlock { TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = Pal.Texto, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6) };
         txt.Inlines.Add(new System.Windows.Documents.Run("+\n") { FontSize = 26, Foreground = Pal.Tenue });
@@ -439,7 +537,7 @@ partial class Barra : Window
         g.Children.Add(ef.S); g.Children.Add(ef.T);
         el.RenderTransform = g;
         // Crece desde la orilla pegada al borde del monitor, así sobresale hacia la pantalla.
-        el.RenderTransformOrigin = new Point(Cfg.Lado == "izquierda" ? 0 : 1, 0.5);
+        el.RenderTransformOrigin = new Point(OrillaIzq ? 0 : 1, 0.5);
         efectos.Add(ef);
         return ef;
     }
@@ -468,7 +566,7 @@ partial class Barra : Window
         if (arriba == estiradoArriba && abajo == estiradoAbajo) return;
         estiradoArriba = arriba; estiradoAbajo = abajo;
         decor.Margin = new Thickness(0, -arriba, 0, -abajo);
-        Estilos.Dibujar(decor, cajaW, cajaH + arriba + abajo, Cfg, Pal, Cfg.Lado == "izquierda");
+        Estilos.Dibujar(decor, cajaW, cajaH + arriba + abajo, Cfg, Pal, OrillaIzq);
     }
 
     void PasoEfecto(object s, EventArgs e) { if (AplicarEfecto(SystemParameters.ClientAreaAnimation ? 0.3 : 1)) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; } }
@@ -819,7 +917,7 @@ partial class Barra : Window
             if (Ajustes != null) Ajustes.Rehacer();
         }));
         ops.Add(Op(null, null));
-        ops.Add(Op(T.X("Salir", "Exit"), Close));
+        ops.Add(Op(T.X("Salir", "Exit"), Salir));
         Menu(ops);
     }
 
@@ -865,9 +963,9 @@ partial class Barra : Window
     // ================================================================ ajustes
     public void AbrirAjustes()
     {
-        if (Ajustes != null) { Ajustes.Activate(); return; }
+        if (Ajustes != null) { Ajustes.Elegir(this); Ajustes.Activate(); Mostrar(true); return; }
         Ajustes = new VentanaAjustes(this);
-        Ajustes.Closed += (s, e) => { Ajustes = null; PedirEsconder(); Despues(1500, Adelgazar); };
+        Ajustes.Closed += (s, e) => { Ajustes = null; foreach (var x in Todas.ToArray()) x.PedirEsconder(); Despues(1500, Adelgazar); };
         Ajustes.Show();
         Ajustes.Activate();
         Mostrar(true);
@@ -889,7 +987,7 @@ partial class Barra : Window
     }
 
     // ================================================================ mostrar y esconder
-    void PedirEsconder()
+    public void PedirEsconder()
     {
         if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
         tEsconder.Interval = TimeSpan.FromMilliseconds(Cfg.RetrasoEsconder);
@@ -898,8 +996,8 @@ partial class Barra : Window
     }
 
     // Posición de la caja dentro de la ventana: abierta, escondida con la ventana completa, o en la franja (ventana chica).
-    double XCerrada { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : cajaW + MargenBorde - Asoma; } }
-    double XFranja { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : -Fuera; } }
+    double XCerrada { get { return OrillaIzq ? Asoma - cajaW - MargenBorde : cajaW + MargenBorde - Asoma; } }
+    double XFranja { get { return OrillaIzq ? Asoma - cajaW - MargenBorde : -Fuera; } }
 
     public void Mostrar(bool animar)
     {
@@ -952,29 +1050,41 @@ partial class Barra : Window
         if (vista || Caja == null) return;
         var m = ElegirMonitor();
         monitorH = m.H;
-        bool izq = Cfg.Lado == "izquierda";
-        double fuera = Fuera, fullW = cajaW + fuera + MargenBorde, alto = cajaH + 2 * fuera;
+        bool izq = OrillaIzq, hor = Horizontal;
+        // Medidas de la barra vertical que se arma ("a lo ancho" = hacia la pantalla, "a lo largo" = por la orilla).
+        double fuera = Fuera, fullW = cajaW + fuera + MargenBorde, largo = cajaH + 2 * fuera;
+        double ancho = franja ? Asoma : fullW;
         var wa = m.Trabajo;
-        double top;
-        if (Cfg.Altura == "arriba") top = wa.Top - fuera + 10;
-        else if (Cfg.Altura == "abajo") top = wa.Bottom - alto + fuera - 10;
-        else top = wa.Top + (wa.Height - alto) / 2;
-        double w = franja ? Asoma : fullW;
-        double left = izq ? wa.Left : wa.Right - w;
+        double inicio = hor ? wa.Left : wa.Top, tramo = hor ? wa.Width : wa.Height, pos;
+        if (Cfg.Altura == "arriba") pos = inicio - fuera + 10;
+        else if (Cfg.Altura == "abajo") pos = inicio + tramo - largo + fuera - 10;
+        else pos = inicio + (tramo - largo) / 2;
+        double left, top, w, h;
+        if (!hor) { w = ancho; h = largo; top = pos; left = Cfg.Lado == "izquierda" ? wa.Left : wa.Right - w; }
+        else { w = largo; h = ancho; left = pos; top = Cfg.Lado == "arriba" ? wa.Top : wa.Bottom - h; }
         Canvas.SetLeft(Caja, izq ? MargenBorde : fuera);
         Canvas.SetTop(Caja, fuera);
         double orilla = MargenBorde + Hueco + 1;
-        pegado.Width = orilla; pegado.Height = alto;
+        pegado.Width = orilla; pegado.Height = largo;
         Canvas.SetLeft(pegado, izq ? 0 : fullW - orilla);
+        // Escondida, "giro" se recorre para que la franja visible quede en la ventana chica.
+        if (hor)
+        {
+            var g = new TransformGroup();
+            g.Children.Add(new RotateTransform(-90));
+            g.Children.Add(new TranslateTransform(0, ancho));
+            giro.RenderTransform = g;
+        }
+        else giro.RenderTransform = null;
         raiz.Background = franja ? Casi : null;
-        raiz.Width = w; raiz.Height = alto;
+        raiz.Width = w; raiz.Height = h;
         mover.BeginAnimation(TranslateTransform.XProperty, null);
         mover.X = franja ? XFranja : abierta ? 0 : XCerrada;
         if (FueraDePantalla) { left = -5000; top = 0; }
-        if (hwnd == IntPtr.Zero) { Left = left; Top = top; Width = w; Height = alto; return; }
+        if (hwnd == IntPtr.Zero) { Left = left; Top = top; Width = w; Height = h; return; }
         // Mover y cambiar de tamaño en un solo paso (en pixeles reales).
         Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, (int)Math.Round(left * escala), (int)Math.Round(top * escala),
-            (int)Math.Round(w * escala), (int)Math.Round(alto * escala), 0x0010 /* NOACTIVATE */);
+            (int)Math.Round(w * escala), (int)Math.Round(h * escala), 0x0010 /* NOACTIVATE */);
     }
 
     // ================================================================ animación del borde
@@ -1079,7 +1189,7 @@ partial class Barra : Window
     }
 
     // Cambió la ventana de enfrente.
-    void AlCambiarVentana()
+    public void AlCambiarVentana()
     {
         RevisarPantalla();
         Despues(700, RevisarPantalla);
@@ -1152,7 +1262,7 @@ partial class Barra : Window
         }
         catch { }
         Actualizador.Reiniciar = true;
-        Close();
+        Salir();
     }
 }
 
@@ -1369,11 +1479,13 @@ static class Estilos
         decor.RenderTransform = izq ? new ScaleTransform(-1, 1, w / 2, 0) : null;
     }
 
-    public static ToolTip Globo(string texto, Paleta p, bool izq)
+    public static ToolTip Globo(string texto, Paleta p, string lado)
     {
+        var pm = lado == "izquierda" ? PlacementMode.Right : lado == "arriba" ? PlacementMode.Bottom : lado == "abajo" ? PlacementMode.Top : PlacementMode.Left;
         return new ToolTip
         {
-            Content = texto, Placement = izq ? PlacementMode.Right : PlacementMode.Left, HorizontalOffset = izq ? 8 : -8,
+            Content = texto, Placement = pm,
+            HorizontalOffset = lado == "izquierda" ? 8 : lado == "derecha" ? -8 : 0, VerticalOffset = lado == "arriba" ? 8 : lado == "abajo" ? -8 : 0,
             Background = p.TipFondo, Foreground = p.Texto, BorderBrush = p.Borde, BorderThickness = new Thickness(0, 0, 0, 2),
             Padding = new Thickness(10, 5, 10, 5), FontFamily = new FontFamily("Segoe UI Semibold"), FontSize = 13
         };

@@ -21,3 +21,10 @@ dist/
 # Accesos copiados de la barra vieja (personales)
 accesos/
 lateral.txt.antes_de_importar
+
+# Barras 2 a 4 (sus apps, ajustes e íconos)
+lateral?.txt
+lateral?.txt.bak
+ajustes?.txt
+ajustes?.txt.bak
+iconos?/

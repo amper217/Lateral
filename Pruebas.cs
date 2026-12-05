@@ -361,6 +361,12 @@ static partial class Pruebas
             muelle.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal", Acento = "#8E5CFF", Tamano = 40 }, apps, 4));
             muelle.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_blanco", Forma = "redondeada", Lado = "izquierda" }, apps, 1));
             Guardar(Fondo(muelle, "muelle"), Path.Combine(dir, "vista_muelle.png"));
+            // Barras de arriba y abajo (se arman verticales y se giran), una con el efecto muelle.
+            var horizontales = new StackPanel { Margin = new Thickness(10) };
+            horizontales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "aurora", Lado = "arriba" }, apps, -1));
+            horizontales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_oscuro", Acento = "#FF4FA8", Lado = "abajo", Nombres = "siempre", Tamano = 44 }, apps, -1));
+            horizontales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_blanco", Forma = "redondeada", Lado = "abajo" }, apps, 2));
+            Guardar(Fondo(horizontales, "horizontal"), Path.Combine(dir, "vista_horizontal.png"));
             // La ventana de Ajustes, en español y en inglés.
             foreach (var idioma in new[] { "es", "en" })
             {
@@ -411,10 +417,11 @@ static partial class Pruebas
         var caja = b.Caja;
         ((Panel)caja.Parent).Children.Remove(caja);
         var borde = new Border { Child = caja, Margin = new Thickness(b.Fuera) };
+        if (b.Horizontal) borde.LayoutTransform = new RotateTransform(-90);   // como la gira Colocar()
         borde.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         borde.Arrange(new Rect(borde.DesiredSize));
         borde.UpdateLayout();
-        b.EfectoEn(indice);
+        if (indice >= 0) b.EfectoEn(indice);
         return borde;
     }
 
@@ -571,7 +578,7 @@ partial class Barra
 
         // Efecto muelle: con el mouse sobre un ícono crece a 1.8x y sobresale hacia la pantalla, el de junto a 1.4x,
         // no se enciman, todo cabe en la ventana y al salir el mouse vuelven a su tamaño.
-        foreach (var lado in new[] { "derecha", "izquierda" })
+        foreach (var lado in new[] { "derecha", "izquierda", "arriba", "abajo" })
             foreach (int tam in new[] { 32, 52, 72 })
             {
                 Cfg.Lado = lado; Cfg.Tamano = tam; Aplicar(); Mostrar(false); UpdateLayout();
@@ -580,21 +587,37 @@ partial class Barra
                 var el = efectos[k].El;
                 mouseY = el.TranslatePoint(new Point(0, el.ActualHeight / 2), panel).Y;
                 AplicarEfecto(1); UpdateLayout();
-                Func<int, Rect> caja = i => efectos[i].El.TransformToAncestor(raiz).TransformBounds(new Rect(0, 0, efectos[i].El.ActualWidth, efectos[i].El.ActualHeight));
-                Rect r = caja(k), v = caja(k + 1);
-                double orillaCaja = lado == "derecha" ? Canvas.GetLeft(Caja) : Canvas.GetLeft(Caja) + Caja.ActualWidth;
-                bool sobresale = lado == "derecha" ? r.Left < orillaCaja - 10 : r.Right > orillaCaja + 10;
+                // En la barra vertical que se arma (giro) se revisa el orden y que sobresalga; en la ventana, que quepa.
+                Func<int, Visual, Rect> caja = (i, en) => efectos[i].El.TransformToAncestor(en).TransformBounds(new Rect(0, 0, efectos[i].El.ActualWidth, efectos[i].El.ActualHeight));
+                Rect r = caja(k, giro), v = caja(k + 1, giro), w = caja(k, raiz);
+                double orillaCaja = OrillaIzq ? Canvas.GetLeft(Caja) + Caja.ActualWidth : Canvas.GetLeft(Caja);
+                bool sobresale = OrillaIzq ? r.Right > orillaCaja + 10 : r.Left < orillaCaja - 10;
+                bool hor = lado == "arriba" || lado == "abajo";
                 ok(Math.Abs(efectos[k].S.ScaleX - ZoomMax) < 0.01 && Math.Abs(efectos[k + 1].S.ScaleX - (1 + (ZoomMax - 1) / 2)) < 0.01 && sobresale
-                    && r.Bottom <= v.Top + 0.5 && r.Left >= -0.5 && r.Right <= raiz.Width + 0.5 && r.Top >= -0.5 && r.Bottom <= raiz.Height + 0.5,
-                    string.Format("muelle {0} {1} px: crece a {2:0.##}x, el vecino a {3:0.##}x, sobresale y cabe ({4:0}–{5:0} de {6:0} px)",
-                        lado, tam, efectos[k].S.ScaleX, efectos[k + 1].S.ScaleX, r.Left, r.Right, raiz.Width));
+                    && r.Bottom <= v.Top + 0.5 && w.Left >= -0.5 && w.Right <= raiz.Width + 0.5 && w.Top >= -0.5 && w.Bottom <= raiz.Height + 0.5
+                    && (hor ? raiz.Width > raiz.Height : raiz.Height > raiz.Width),
+                    string.Format("muelle {0} {1} px: crece a {2:0.##}x, el vecino a {3:0.##}x, sobresale y cabe ({4:0},{5:0}–{6:0},{7:0} en {8:0}×{9:0} px)",
+                        lado, tam, efectos[k].S.ScaleX, efectos[k + 1].S.ScaleX, w.Left, w.Top, w.Right, w.Bottom, raiz.Width, raiz.Height));
                 mouseY = double.NaN; AplicarEfecto(1);
                 bool igual = true;
                 foreach (var ef in efectos) if (ef.S.ScaleX != 1 || ef.T.Y != 0) igual = false;
                 ok(igual, "muelle " + lado + " " + tam + " px: al salir el mouse todo vuelve a su tamaño");
             }
-        Cfg.Lado = "derecha";
-        Cfg.Tamano = 52; Aplicar();
+        Cfg.Tamano = 52;
+
+        // Barras de arriba y abajo: la ventana es ancha y escondida se vuelve una franja de 9 px de alto.
+        Func<Win.RECT> rect = () => { Win.RECT q; Win.GetWindowRect(hwnd, out q); return q; };
+        foreach (var lado in new[] { "arriba", "abajo" })
+        {
+            Cfg.Lado = lado; Aplicar(); Mostrar(false);
+            var q = rect();
+            ok(q.R - q.L > q.B - q.T && q.B - q.T > 60, string.Format("barra {0}: abierta es ancha ({1}×{2} px)", lado, q.R - q.L, q.B - q.T));
+            Esconder(false);
+            q = rect();
+            ok(franja && q.B - q.T == franjaPx && q.R - q.L > 100, string.Format("barra {0}: escondida es una franja de {1} px de alto", lado, q.B - q.T));
+            Mostrar(false);
+        }
+        Cfg.Lado = "derecha"; Aplicar();
 
         Cfg.Esconder = false; Aplicar(); Esconder(false);
         ok(abierta && !franja, "con «siempre visible» no se esconde");
@@ -643,6 +666,24 @@ partial class Barra
             foreach (var f in Config.Formas) { Cfg.Estilo = e; Cfg.Forma = f; Aplicar(); }
         ok(true, "Ajustes: todos los estilos y formas se aplican sin errores");
         Cfg.Tamano = 60; Cfg.Estilo = "cristal"; CambiarAjustes();
+
+        // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
+        string dir = Apps.Dir;
+        ok(Pruebas.Clic(v.Contenido, "+ Añadir barra") && Todas.Count == 2, "Ajustes: «Añadir barra» crea una segunda barra");
+        var nueva = Todas.Find(x => x != this);
+        ok(nueva != null && nueva.Cfg.Numero == 2 && nueva.Cfg.Lado != Cfg.Lado && File.Exists(Path.Combine(dir, "ajustes2.txt")) && nueva.Apps.Items.Count == 0,
+            "la barra nueva va en otra orilla, sin apps y con su ajustes2.txt (" + (nueva != null ? nueva.Cfg.Lado : "") + ")");
+        ok(Pruebas.Buscar(v.Contenido, "Barra 2 · " + (nueva != null && nueva.Cfg.Lado == "izquierda" ? "Izquierda" : "Abajo")) != null, "Ajustes muestra la pestaña de la barra 2 y la elige");
+        ok(Pruebas.Clic(v.Contenido, "Abajo") && nueva.Cfg.Lado == "abajo", "la barra 2 se pasa abajo");
+        Win.RECT qr; Win.GetWindowRect(nueva.hwnd, out qr);
+        ok(qr.R - qr.L > qr.B - qr.T, string.Format("abajo, su ventana es ancha ({0}×{1} px)", qr.R - qr.L, qr.B - qr.T));
+        ok(!Pruebas.Clic(v.Contenido, Cfg.Lado == "derecha" ? "Derecha" : "Izquierda") || nueva.Cfg.Lado == "abajo", "no puede tomar la orilla de la barra 1");
+        nueva.AgregarArchivos(new[] { Path.Combine(Environment.SystemDirectory, "notepad.exe") }, 0);
+        ok(File.Exists(Path.Combine(dir, "lateral2.txt")) && Directory.Exists(Path.Combine(dir, "iconos2")) && Apps.Items.Count > 0 && Lista.Cargar(dir).Items.Count == Apps.Items.Count,
+            "sus apps van a lateral2.txt e iconos2, sin tocar las de la barra 1");
+        ok(Pruebas.Clic(v.Contenido, "Quitar esta barra") && Pruebas.Clic(v.Contenido, "¿Seguro?") && Todas.Count == 1 && !File.Exists(Path.Combine(dir, "ajustes2.txt"))
+            && !File.Exists(Path.Combine(dir, "lateral2.txt")) && !Directory.Exists(Path.Combine(dir, "iconos2")), "«Quitar esta barra» (dos clics) la cierra y borra sus archivos");
+        ok(Pruebas.Buscar(v.Contenido, "Barra 1 · ") != null, "y Ajustes vuelve a la barra 1");
     }
 
     static Lista Muestra2(string dir) { return Pruebas.MuestraPublica(dir); }
@@ -696,7 +737,7 @@ static partial class Pruebas
                 {
                     var leida = Config.Cargar(dir);
                     Ok(leida.Tamano == c.Tamano && leida.Estilo == c.Estilo && File.Exists(Path.Combine(dir, "ajustes.txt")), "los cambios en Ajustes se guardan solos en ajustes.txt");
-                    b.Ajustes = null;
+                    Barra.Ajustes = null;
                     app.Shutdown();
                 });
             });

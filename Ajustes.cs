@@ -76,9 +76,9 @@ class Config
     public int Tamano = 52;                // de los íconos, 32 a 72
     public bool Zoom = true;               // crecen al pasar el mouse
     public string Nombres = "pasar";       // pasar, siempre, nunca
-    public string Lado = "derecha";        // derecha, izquierda
+    public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
-    public string Altura = "centro";       // centro, arriba, abajo
+    public string Altura = "centro";       // centro, arriba, abajo (en las barras de arriba y abajo: izquierda, centro, derecha)
     public bool Esconder = true;           // se esconde a una franja hasta que pasas el mouse
     public int RetrasoMostrar = 150;       // ms con el mouse en la franja antes de abrirse (0 a 1000)
     public int RetrasoEsconder = 700;      // ms sin el mouse antes de esconderse (200 a 3000)
@@ -94,8 +94,10 @@ class Config
     public static readonly string[] Formas = { "punta", "redondeada", "recta" };
 
     readonly string ruta;
-    public Config(string dir) { ruta = Path.Combine(dir, "ajustes.txt"); }
+    public readonly int Numero;            // 1 a 4: la barra 1 usa ajustes.txt y las demás ajustes2.txt, ajustes3.txt…
+    public Config(string dir, int numero = 1) { Numero = numero; ruta = RutaDe(dir, numero); }
     public string Ruta { get { return ruta; } }
+    public static string RutaDe(string dir, int numero) { return Path.Combine(dir, numero <= 1 ? "ajustes.txt" : "ajustes" + numero + ".txt"); }
 
     public Config Copia()
     {
@@ -103,9 +105,17 @@ class Config
         return c;
     }
 
-    public static Config Cargar(string dir)
+    // Copia de estos ajustes para otra barra (otro archivo).
+    public Config Copia(int numero)
     {
-        var c = new Config(dir);
+        var c = new Config(Path.GetDirectoryName(ruta), numero);
+        foreach (var l in Lineas()) c.Linea(l);
+        return c;
+    }
+
+    public static Config Cargar(string dir, int numero = 1)
+    {
+        var c = new Config(dir, numero);
         var lineas = Archivo.Leer(c.ruta);
         if (lineas != null) foreach (var l in lineas) c.Linea(l);
         return c;
@@ -127,7 +137,7 @@ class Config
             case "tamano": if (int.TryParse(v, out n) && n >= 32 && n <= 72) Tamano = n; break;
             case "zoom": if (v == "si" || v == "no") Zoom = v == "si"; break;
             case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
-            case "lado": if (v == "derecha" || v == "izquierda") Lado = v; break;
+            case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
             case "altura": if (v == "centro" || v == "arriba" || v == "abajo") Altura = v; break;
             case "esconder": if (v == "si" || v == "no") Esconder = v == "si"; break;
@@ -172,7 +182,7 @@ class Config
     // Todo a como viene de fábrica, menos la fecha de la última búsqueda de actualizaciones.
     public void Restablecer()
     {
-        var f = new Config(Path.GetDirectoryName(ruta));
+        var f = new Config(Path.GetDirectoryName(ruta), Numero);
         foreach (var l in f.Lineas()) if (!l.StartsWith("ultimaBusqueda")) Linea(l);
     }
 }
@@ -224,13 +234,14 @@ class Lista
     public readonly string Dir;
     public bool Existia;   // había lateral.txt al arrancar (si no, es la primera vez)
 
-    public Lista(string dir) { Dir = dir; }
-    public string Ruta { get { return Path.Combine(Dir, "lateral.txt"); } }
-    public string CarpetaIconos { get { return Path.Combine(Dir, "iconos"); } }
+    public readonly int Numero;   // la barra 1 usa lateral.txt e iconos\; las demás lateral2.txt e iconos2\…
+    public Lista(string dir, int numero = 1) { Dir = dir; Numero = numero; }
+    public string Ruta { get { return Path.Combine(Dir, Numero <= 1 ? "lateral.txt" : "lateral" + Numero + ".txt"); } }
+    public string CarpetaIconos { get { return Path.Combine(Dir, Numero <= 1 ? "iconos" : "iconos" + Numero); } }
 
-    public static Lista Cargar(string dir)
+    public static Lista Cargar(string dir, int numero = 1)
     {
-        var a = new Lista(dir);
+        var a = new Lista(dir, numero);
         var lineas = Archivo.Leer(a.Ruta);
         a.Existia = lineas != null;
         if (lineas != null)
@@ -363,8 +374,8 @@ static class ConWindows
 // Cada cambio se aplica a la barra en ese momento y se guarda solo: no hay botón Aplicar.
 class VentanaAjustes : Window
 {
-    readonly Barra b;
-    readonly Config cfg;
+    Barra b;          // la barra que se está ajustando (la de la pestaña elegida)
+    Config cfg;
     ScrollViewer rollo;
     TextBlock estadoActualizar;
     public StackPanel Contenido;
@@ -388,6 +399,28 @@ class VentanaAjustes : Window
         Rehacer();
     }
 
+    // Cambia a la pestaña de otra barra.
+    public void Elegir(Barra x)
+    {
+        if (x == null || x == b) return;
+        b = x; cfg = x.Cfg;
+        Rehacer();
+    }
+
+    // Idioma, iniciar con Windows y actualizaciones son de todo Lateral: viven en la barra 1.
+    Barra Primera { get { return Barra.Principal ?? b; } }
+
+    static string NombreLado(string l)
+    {
+        switch (l)
+        {
+            case "izquierda": return T.X("Izquierda", "Left");
+            case "arriba": return T.X("Arriba", "Top");
+            case "abajo": return T.X("Abajo", "Bottom");
+            default: return T.X("Derecha", "Right");
+        }
+    }
+
     Color Acento { get { return Estilos.ColorDe(cfg.Acento, Color.FromRgb(0x6E, 0x82, 0xFF)); } }
 
     // Se rehace entera al cambiar una opción (así todo refleja el estado y el idioma actual).
@@ -405,6 +438,49 @@ class VentanaAjustes : Window
         titulo.Children.Add(new TextBlock { Text = T.X("Versión ", "Version ") + Actualizador.Actual.ToString(2) + " · " + T.X("los cambios se aplican al momento", "changes apply instantly"), Foreground = Tenue, FontSize = 12 });
         cab.Children.Add(titulo);
         sp.Children.Add(cab);
+
+        // ---------------------------------------------------------------- Barras
+        var ba = Seccion(sp, T.X("Barras", "Bars"));
+        var pestanas = new WrapPanel();
+        var todas = new List<Barra>(Barra.Todas);
+        if (!todas.Contains(b)) todas.Add(b);
+        todas.Sort((x, y) => x.Cfg.Numero.CompareTo(y.Cfg.Numero));
+        foreach (var x in todas)
+        {
+            var bx = x;
+            bool sel = bx == b;
+            var p = new Border
+            {
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 3, 8, 3), Cursor = Cursors.Hand,
+                Background = new SolidColorBrush(sel ? Color.FromArgb(0x55, Acento.R, Acento.G, Acento.B) : CBoton),
+                BorderBrush = new SolidColorBrush(sel ? Acento : CLinea), BorderThickness = new Thickness(sel ? 1.5 : 1),
+                Child = new TextBlock { Text = string.Format(T.X("Barra {0} · {1}", "Bar {0} · {1}"), bx.Cfg.Numero, NombreLado(bx.Cfg.Lado)), FontSize = 12.5, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal }
+            };
+            p.MouseLeftButtonUp += (s, e) => { if (bx == b) return; Elegir(bx); bx.Mostrar(true); };
+            pestanas.Children.Add(p);
+        }
+        if (todas.Count < Barra.MaxBarras)
+        {
+            var mas = Boton(T.X("+ Añadir barra", "+ Add bar"), () =>
+            {
+                var nb = Barra.Nueva(b);
+                if (nb == null) return;
+                Elegir(nb);
+                nb.Mostrar(true);
+            });
+            mas.Margin = new Thickness(0, 3, 8, 3);
+            mas.BorderBrush = new SolidColorBrush(Acento);
+            pestanas.Children.Add(mas);
+        }
+        ba.Children.Add(pestanas);
+        ba.Children.Add(new TextBlock
+        {
+            Text = todas.Count < Barra.MaxBarras
+                ? T.X("Cada barra tiene sus propias apps y ajustes. Una nueva se pone en la orilla libre (máximo 4, una por orilla).",
+                      "Each bar has its own apps and settings. A new one goes on a free edge (up to 4, one per edge).")
+                : T.X("Ya tienes las 4 barras, una por orilla.", "You have all 4 bars, one per edge."),
+            Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 2)
+        });
 
         // ---------------------------------------------------------------- Apariencia
         var ap = Seccion(sp, T.X("Apariencia", "Appearance"));
@@ -429,7 +505,9 @@ class VentanaAjustes : Window
 
         // ---------------------------------------------------------------- Comportamiento
         var co = Seccion(sp, T.X("Comportamiento", "Behavior"));
-        co.Children.Add(Fila(T.X("Lado", "Side"), Opciones(new[] { "derecha", "izquierda" }, new[] { T.X("Derecha", "Right"), T.X("Izquierda", "Left") }, cfg.Lado, v => cfg.Lado = v)));
+        co.Children.Add(Fila(T.X("Lado", "Side"), Opciones(new[] { "derecha", "izquierda", "arriba", "abajo" },
+            new[] { NombreLado("derecha"), NombreLado("izquierda"), NombreLado("arriba"), NombreLado("abajo") }, cfg.Lado, v => cfg.Lado = v,
+            v => !Barra.LadoLibre(v, b)), Barra.Todas.Count > 1 ? T.X("Los apagados ya los usa otra barra.", "Dimmed ones are used by another bar.") : null));
         var monVal = new List<string> { "principal", "mouse" };
         var monTxt = new List<string> { T.X("Principal", "Main"), T.X("Donde esté el mouse", "Where the mouse is") };
         int k = 1;
@@ -439,7 +517,10 @@ class VentanaAjustes : Window
             monTxt.Add(string.Format("{0} {1} ({2}×{3})", T.X("Monitor", "Display"), k++, m.Ancho, m.Alto));
         }
         co.Children.Add(Fila(T.X("Monitor", "Display"), Opciones(monVal.ToArray(), monTxt.ToArray(), cfg.Monitor, v => cfg.Monitor = v)));
-        co.Children.Add(Fila(T.X("Altura", "Position"), Opciones(new[] { "arriba", "centro", "abajo" }, new[] { T.X("Arriba", "Top"), T.X("Centrada", "Centered"), T.X("Abajo", "Bottom") }, cfg.Altura, v => cfg.Altura = v)));
+        bool hor = cfg.Lado == "arriba" || cfg.Lado == "abajo";
+        co.Children.Add(Fila(T.X("Posición", "Position"), Opciones(new[] { "arriba", "centro", "abajo" },
+            hor ? new[] { T.X("Izquierda", "Left"), T.X("Centrada", "Centered"), T.X("Derecha", "Right") } : new[] { T.X("Arriba", "Top"), T.X("Centrada", "Centered"), T.X("Abajo", "Bottom") },
+            cfg.Altura, v => cfg.Altura = v)));
         co.Children.Add(Fila(T.X("Esconderse sola", "Auto-hide"), Interruptor(cfg.Esconder, v => cfg.Esconder = v),
             T.X("Se esconde a una franja en el borde y sale al pasar el mouse.", "Hides to a thin strip on the edge and slides out on hover.")));
         if (cfg.Esconder)
@@ -466,19 +547,29 @@ class VentanaAjustes : Window
         botones.Children.Add(Boton(T.X("Importar barra.txt…", "Import barra.txt…"), Importar));
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         ap2.Children.Add(botones);
+        if (cfg.Numero > 1)
+            ap2.Children.Add(DosClics(T.X("Quitar esta barra", "Remove this bar"),
+                T.X("¿Seguro? Clic otra vez: se borran esta barra y sus apps", "Sure? Click again: this bar and its apps are deleted"), () =>
+                {
+                    var quitada = b;
+                    var otra = Barra.Principal;
+                    quitada.QuitarBarra();
+                    if (otra != null && otra != quitada) { b = null; Elegir(otra); }
+                }));
 
         // ---------------------------------------------------------------- General
         var ge = Seccion(sp, "General");
-        ge.Children.Add(Fila(T.X("Idioma", "Language"), Opciones(new[] { "auto", "es", "en" }, new[] { T.X("Automático", "Automatic"), "Español", "English" }, cfg.Idioma, v => cfg.Idioma = v)));
+        var pc = Primera.Cfg;
+        ge.Children.Add(Fila(T.X("Idioma", "Language"), Opciones(new[] { "auto", "es", "en" }, new[] { T.X("Automático", "Automatic"), "Español", "English" }, pc.Idioma, v => pc.Idioma = v)));
         ge.Children.Add(Fila(T.X("Iniciar con Windows", "Start with Windows"), Interruptor(ConWindows.Activo, v =>
         {
             try { ConWindows.Cambiar(v); }
             catch (Exception ex) { MessageBox.Show(ex.Message, "Lateral"); }
         })));
-        ge.Children.Add(Fila(T.X("Actualizar sola", "Update automatically"), Interruptor(cfg.Actualizar, v =>
+        ge.Children.Add(Fila(T.X("Actualizar sola", "Update automatically"), Interruptor(pc.Actualizar, v =>
         {
-            cfg.Actualizar = v;
-            if (v) Dispatcher.BeginInvoke((Action)(() => { MostrarActualizacion("buscando"); b.RevisarActualizacion(true); }));
+            pc.Actualizar = v;
+            if (v) Dispatcher.BeginInvoke((Action)(() => { MostrarActualizacion("buscando"); Primera.RevisarActualizacion(true); }));
         }), T.X("Una vez al día busca en GitHub. Solo instala versiones firmadas por el autor.", "Once a day it checks GitHub. It only installs versions signed by the author.")));
         estadoActualizar = new TextBlock { Foreground = new SolidColorBrush(Acento), Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         ge.Children.Add(estadoActualizar);
@@ -490,7 +581,15 @@ class VentanaAjustes : Window
         rollo.ScrollToVerticalOffset(off);
     }
 
-    void Cambio() { T.Idioma = cfg.Idioma; b.CambiarAjustes(); }
+    // Aplica el cambio a la barra elegida; lo general (idioma, actualizar) se guarda en la barra 1 y el idioma rehace todas.
+    void Cambio()
+    {
+        string antes = T.Idioma;
+        T.Idioma = Primera.Cfg.Idioma;
+        b.CambiarAjustes();
+        if (Primera != b) Primera.CambiarAjustes();
+        if (T.Idioma != antes) foreach (var x in Barra.Todas.ToArray()) if (x != b && x != Primera) x.Aplicar();
+    }
 
     // ---------------------------------------------------------------- piezas
     Brush Tenue { get { return new SolidColorBrush(CTenue); } }
@@ -521,13 +620,23 @@ class VentanaAjustes : Window
     }
 
     // Botones tipo "píldora": el elegido va del color de acento.
-    FrameworkElement Opciones(string[] valores, string[] textos, string actual, Action<string> alElegir)
+    FrameworkElement Opciones(string[] valores, string[] textos, string actual, Action<string> alElegir, Func<string, bool> apagado = null)
     {
         var w = new WrapPanel();
         for (int i = 0; i < valores.Length; i++)
         {
             string v = valores[i];
             bool sel = v == actual;
+            if (!sel && apagado != null && apagado(v))
+            {
+                w.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 3, 6, 3), Opacity = 0.35,
+                    Background = new SolidColorBrush(CBoton), BorderBrush = new SolidColorBrush(CLinea), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = textos[i], FontSize = 12.5 }
+                });
+                continue;
+            }
             var p = new Border
             {
                 CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 3, 6, 3), Cursor = Cursors.Hand,
@@ -649,31 +758,41 @@ class VentanaAjustes : Window
         return w;
     }
 
-    // Restablecer pide dos clics: el primero solo pregunta.
+    // Restablecer pide dos clics: el primero solo pregunta. Si la barra tenía una orilla que otra no usa, la conserva.
     FrameworkElement Restablecer()
     {
-        var t = new TextBlock { Text = T.X("Restablecer ajustes", "Reset settings") };
+        return DosClics(T.X("Restablecer ajustes", "Reset settings"), T.X("¿Seguro? Clic otra vez para restablecer (tus apps se quedan)", "Sure? Click again to reset (your apps stay)"), () =>
+        {
+            string lado = cfg.Lado;
+            cfg.Restablecer();
+            if (cfg.Numero > 1 || !Barra.LadoLibre(cfg.Lado, b)) cfg.Lado = lado;
+            Cambio();
+            Rehacer();
+        });
+    }
+
+    FrameworkElement DosClics(string texto, string pregunta, Action accion)
+    {
+        var t = new TextBlock { Text = texto };
         var bt = Boton("", null);
         bt.Child = t;
         bt.Margin = new Thickness(0, 8, 0, 2);
         bt.HorizontalAlignment = HorizontalAlignment.Left;
         bool pregunto = false;
         var tm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        tm.Tick += (s, e) => { tm.Stop(); pregunto = false; t.Text = T.X("Restablecer ajustes", "Reset settings"); t.Foreground = new SolidColorBrush(CTexto); };
+        tm.Tick += (s, e) => { tm.Stop(); pregunto = false; t.Text = texto; t.Foreground = new SolidColorBrush(CTexto); };
         bt.MouseLeftButtonUp += (s, e) =>
         {
             if (!pregunto)
             {
                 pregunto = true;
-                t.Text = T.X("¿Seguro? Clic otra vez para restablecer (tus apps se quedan)", "Sure? Click again to reset (your apps stay)");
+                t.Text = pregunta;
                 t.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x80, 0x80));
                 tm.Start();
                 return;
             }
             tm.Stop();
-            cfg.Restablecer();
-            Cambio();
-            Rehacer();
+            accion();
         };
         return bt;
     }
