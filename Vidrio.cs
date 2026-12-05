@@ -214,7 +214,7 @@ partial class Barra
                 clipRedondo = c.CreateGeometricClip(vidrioRedonda);
             }
             vidrioRedonda.Size = new Vector2((float)w, (float)h);
-            float r = (float)(16 * escala);
+            float r = (float)(Estilos.Radio(w / escala, h / escala) * escala);   // el mismo radio que dibuja la barra
             vidrioRedonda.CornerRadius = new Vector2(r, r);
             vidrioFondo.Clip = clipRedondo;
             return;

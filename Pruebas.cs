@@ -388,11 +388,11 @@ static partial class Pruebas
 
     // --demo <carpeta> [estilo] [lado]: una barra de verdad en la pantalla por 8 segundos, abierta y con apps de Windows,
     // con su propia carpeta (no toca la tuya). Sirve para ver el vidrio difuminado, que solo existe en el escritorio real.
-    public static int Demo(string dir, string estilo, string lado)
+    public static int Demo(string dir, string estilo, string lado, string forma = "punta")
     {
         dir = Preparar(dir);
         var apps = Muestra(dir);
-        var c = new Config(dir) { Estilo = estilo, Lado = lado, Esconder = false, Acento = "#8E5CFF" };
+        var c = new Config(dir) { Estilo = estilo, Lado = lado, Forma = forma, Esconder = false, Acento = "#8E5CFF", Tamano = 40 };
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var b = new Barra(c, apps, false);
         b.Iniciar(false, false, false);
@@ -704,6 +704,13 @@ partial class Barra
         ok(!Pal.Vidrio && !VidrioVisible, "sin «Difuminar» no hay vidrio");
         Cfg.Difuminar = true; CambiarAjustes();
         ok(Pal.Vidrio == puede, "y vuelve al encenderlo");
+
+        // Ajustes minimizada (p. ej. con «Mostrar escritorio») ya no impide que la barra se esconda.
+        ok(AjustesALaVista, "con Ajustes a la vista la barra no se esconde");
+        v.WindowState = WindowState.Minimized;
+        ok(!AjustesALaVista, "con Ajustes minimizada la barra sí puede esconderse");
+        v.WindowState = WindowState.Normal;
+        ok(Math.Abs(Estilos.Radio(70, 600) - 21) < 0.01 && Estilos.Radio(200, 600) == 22 && Estilos.Radio(10, 600) == 8, "las esquinas redondeadas crecen con el grueso de la barra");
 
         // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
         string dir = Apps.Dir;

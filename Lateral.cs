@@ -51,7 +51,7 @@ partial class Barra : Window
         if (a0 == "--prueba-iconos") return Pruebas.Iconos(a1 ?? Path.Combine(Dir, "pruebas\\iconos"));
         if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
         if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
-        if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha");
+        if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha", args.Length > 4 ? args[4] : "punta");
         if (a0 == "--buscar-actualizacion")
         {
             string r;
@@ -967,9 +967,16 @@ partial class Barra : Window
     // ================================================================ ajustes
     public void AbrirAjustes()
     {
-        if (Ajustes != null) { Ajustes.Elegir(this); Ajustes.Activate(); Mostrar(true); return; }
+        if (Ajustes != null)
+        {
+            // Si quedó minimizada (p. ej. con «Mostrar escritorio»), Activate solo no la trae de vuelta.
+            if (Ajustes.WindowState == WindowState.Minimized) Ajustes.WindowState = WindowState.Normal;
+            Ajustes.Elegir(this); Ajustes.Show(); Ajustes.Activate(); Mostrar(true); return;
+        }
         Ajustes = new VentanaAjustes(this);
         Ajustes.Closed += (s, e) => { Ajustes = null; foreach (var x in Todas.ToArray()) x.PedirEsconder(); Despues(1500, Adelgazar); };
+        // Minimizada no estorba: las barras vuelven a esconderse solas.
+        Ajustes.StateChanged += (s, e) => { if (AjustesALaVista) return; foreach (var x in Todas.ToArray()) x.PedirEsconder(); };
         Ajustes.Show();
         Ajustes.Activate();
         Mostrar(true);
@@ -991,9 +998,12 @@ partial class Barra : Window
     }
 
     // ================================================================ mostrar y esconder
+    // Ajustes abierta y no minimizada: mientras tanto la barra no se esconde.
+    static bool AjustesALaVista { get { return Ajustes != null && Ajustes.WindowState != WindowState.Minimized; } }
+
     public void PedirEsconder()
     {
-        if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
+        if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || Apps.Items.Count == 0) return;
         tEsconder.Interval = TimeSpan.FromMilliseconds(Cfg.RetrasoEsconder);
         tEsconder.Stop();
         tEsconder.Start();
@@ -1015,7 +1025,7 @@ partial class Barra : Window
 
     public void Esconder(bool animar)
     {
-        if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
+        if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || Apps.Items.Count == 0) return;
         abierta = false;
         QuitarEfecto();
         Ritmo();
@@ -1413,7 +1423,7 @@ static class Estilos
                 }
                 else
                 {
-                    p.Fondo = Solido(real ? Alfa(Color.FromRgb(0x1C, 0x1C, 0x1E), 120 * op) : Alfa(Color.FromRgb(0x26, 0x29, 0x33), 0xE8 * op));
+                    p.Fondo = Solido(real ? Alfa(Color.FromRgb(0x1C, 0x1C, 0x1E), 82 * op) : Alfa(Color.FromRgb(0x26, 0x29, 0x33), 0xE8 * op));
                     p.Lustre = 38; p.Filo = new byte[] { 150, 40, 30, 105 };
                     p.Borde = Solido(Alfa(Colors.White, 0x70));
                     p.Separador = Solido(Alfa(Colors.White, 0x40));
@@ -1436,12 +1446,15 @@ static class Estilos
     public static Geometry Forma(string forma, double x, double y, double w, double h)
     {
         Geometry g;
-        if (forma == "redondeada") g = new RectangleGeometry(new Rect(x, y, w, h), 16, 16);
+        if (forma == "redondeada") { double r = Radio(w, h); g = new RectangleGeometry(new Rect(x, y, w, h), r, r); }
         else if (forma == "recta") g = new RectangleGeometry(new Rect(x, y, w, h));
         else g = Chaflan(x, y, w, h, Corte, CorteChico);
         g.Freeze();
         return g;
     }
+
+    // Esquinas como las del dock de Mac: crecen con el grueso de la barra (≈ 30 %), hasta 22 px.
+    public static double Radio(double w, double h) { return Math.Max(8, Math.Min(22, Math.Min(w, h) * 0.3)); }
 
     public static Geometry Chaflan(double x, double y, double w, double h, double grande, double chico)
     {
