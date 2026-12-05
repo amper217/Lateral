@@ -81,6 +81,13 @@ class Config
     public int PanelColumnas = 4;          // columnas del panel de carpeta (3 a 6)
     public string PanelOrden = "nombre";   // nombre, fecha (lo más nuevo primero) o tipo
     public bool PanelOcultos;              // muestra los archivos ocultos en el panel
+    public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
+    public bool Indicador = true;          // un puntito junto a las apps abiertas
+    public string AlClic = "traer";        // clic en una app abierta: traer (su ventana) o nueva (abre otra)
+    public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
+    public int Separacion = 2;             // px entre íconos (0 a 20)
+    public double Borde;                   // grosor del borde (0 = el del estilo; 1 a 6)
+    public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
@@ -148,6 +155,13 @@ class Config
             case "panelColumnas": if (int.TryParse(v, out n) && n >= 3 && n <= 6) PanelColumnas = n; break;
             case "panelOrden": if (v == "nombre" || v == "fecha" || v == "tipo") PanelOrden = v; break;
             case "panelOcultos": if (v == "si" || v == "no") PanelOcultos = v == "si"; break;
+            case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
+            case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
+            case "alClic": if (v == "traer" || v == "nueva") AlClic = v; break;
+            case "animacion": if (v == "rebote" || v == "brillo" || v == "nada") Animacion = v; break;
+            case "separacion": if (int.TryParse(v, out n) && n >= 0 && n <= 20) Separacion = n; break;
+            case "borde": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && (d == 0 || (d >= 1 && d <= 6))) Borde = d; break;
+            case "ocultarTareas": if (v == "si" || v == "no") OcultarTareas = v == "si"; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -183,7 +197,9 @@ class Config
             "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
-            "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
+            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "animacion=" + Animacion, "separacion=" + Separacion,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
@@ -296,12 +312,32 @@ class Lista
     }
 
     // Los accesos que se agregan desde Ajustes: la Papelera y PowerShell (normal o como administrador).
-    public static readonly string[] Especiales = { "papelera", "powershell", "powershell_admin" };
+    public static readonly string[] Especiales = { "papelera", "powershell", "powershell_admin", "terminal", "escritorio", "configuracion", "panel", "bloquear", "reiniciar", "apagar" };
+    public static string RutaPanel { get { return Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\control.exe"); } }
+
+    public static string NombreEspecial(string que)
+    {
+        switch (que)
+        {
+            case "papelera": return T.X("Papelera", "Recycle Bin");
+            case "powershell": return "PowerShell";
+            case "powershell_admin": return "PowerShell (admin)";
+            case "terminal": return "Terminal";
+            case "escritorio": return T.X("Mostrar escritorio", "Show desktop");
+            case "configuracion": return T.X("Configuración", "Settings");
+            case "panel": return T.X("Panel de control", "Control Panel");
+            case "bloquear": return T.X("Bloquear", "Lock");
+            case "reiniciar": return T.X("Reiniciar", "Restart");
+            default: return T.X("Apagar", "Shut down");
+        }
+    }
     public static string RutaPowerShell { get { return Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"); } }
 
     public Elemento CrearEspecial(string que)
     {
-        if (que == "papelera") return new Elemento { Nombre = T.X("Papelera", "Recycle Bin"), Ruta = Elemento.Papelera };
+        if (que == "papelera") return new Elemento { Nombre = NombreEspecial(que), Ruta = Elemento.Papelera };
+        if (que == "panel") { var p = Crear(RutaPanel); p.Nombre = NombreEspecial(que); return p; }
+        if (que != "powershell" && que != "powershell_admin") return new Elemento { Nombre = NombreEspecial(que), Ruta = "lateral:" + que };
         var e = Crear(RutaPowerShell);
         e.Nombre = "PowerShell";
         if (que == "powershell_admin") { e.Admin = true; e.Nombre = "PowerShell (admin)"; }
@@ -313,7 +349,9 @@ class Lista
         foreach (var e in Items)
         {
             if (que == "papelera" && e.EsPapelera) return true;
-            if (que != "papelera" && !e.Separador && e.Admin == (que == "powershell_admin")
+            if (que == "panel") { if (!e.Separador && string.Equals(Environment.ExpandEnvironmentVariables(e.Ruta), RutaPanel, StringComparison.OrdinalIgnoreCase)) return true; continue; }
+            if (que != "powershell" && que != "powershell_admin") { if (e.Ruta == "lateral:" + que) return true; continue; }
+            if (!e.Separador && e.Admin == (que == "powershell_admin")
                 && string.Equals(Environment.ExpandEnvironmentVariables(e.Ruta), RutaPowerShell, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;

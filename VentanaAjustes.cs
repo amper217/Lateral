@@ -394,11 +394,15 @@ class VentanaAjustes : Window
             formas.Children.Add(Ficha(DibujoForma(fv), NombreForma(fv), fv == cfg.Forma, false, () => { cfg.Forma = fv; Cambio(); Rehacer(); }, 112));
         }
         f.Children.Add(formas);
+        Poner(f, Fila(T.X("Grosor del borde", "Border thickness"), Deslizador(0, 6, cfg.Borde, 1, v => v == 0 ? T.X("del estilo", "style's") : v + " px", v => cfg.Borde = v)));
         if (!Config.Corre(cfg.Estilo) && cfg.Estilo != "gx") Poner(f, Bloque(T.X("Color de acento", "Accent color"), SelectorColor()));
 
         var ic = Grupo(pg, T.X("Íconos", "Icons"));
         Poner(ic, Fila(T.X("Tamaño", "Size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));
         Poner(ic, Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v), T.X("El ícono crece y sus vecinos lo acompañan.", "The icon grows and its neighbors follow.")));
+        Poner(ic, Fila(T.X("Separación entre íconos", "Space between icons"), Deslizador(0, 20, cfg.Separacion, 1, v => v + " px", v => cfg.Separacion = (int)v)));
+        Poner(ic, Fila(T.X("Al abrir una app", "When opening an app"), Opciones(new[] { "rebote", "brillo", "nada" },
+            new[] { T.X("Rebote", "Bounce"), T.X("Destello", "Flash"), T.X("Nada", "None") }, cfg.Animacion, v => cfg.Animacion = v)));
         Poner(ic, Fila(T.X("Si no caben todos", "If they don't all fit"), Opciones(new[] { "achicar", "desplazar" },
             new[] { T.X("Se achican", "They shrink"), T.X("Se desplazan", "They scroll") }, cfg.Desborde, v => cfg.Desborde = v),
             cfg.Desborde == "achicar" ? T.X("Los íconos se hacen más chicos hasta caber en la orilla.", "Icons get smaller until they fit on the edge.")
@@ -443,6 +447,12 @@ class VentanaAjustes : Window
                 T.X("Evita que se abra sin querer.", "Avoids opening it by accident.")));
             Poner(es, Fila(T.X("Espera para esconderse", "Delay before hiding"), Deslizador(200, 3000, cfg.RetrasoEsconder, 100, v => v + " ms", v => cfg.RetrasoEsconder = (int)v)));
         }
+        var atajos = new string[Barra.Atajos.Length];
+        for (int i = 0; i < atajos.Length; i++) atajos[i] = Barra.NombreAtajo(Barra.Atajos[i]);
+        var pc = Primera.Cfg;
+        Poner(es, Bloque(T.X("Atajo para mostrar u ocultar", "Shortcut to show or hide"), Opciones(Barra.Atajos, atajos, pc.Atajo, v => pc.Atajo = v)));
+        if (Barra.AtajoError != null && pc.Atajo != "nada")
+            es.Children.Add(new TextBlock { Text = Barra.AtajoError, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x80, 0x80)), FontSize = 11.5, Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap });
         Poner(es, Fila(T.X("Ocultarse con pantalla completa", "Hide in full screen"), Interruptor(cfg.OcultarJuegos, v => cfg.OcultarJuegos = v),
             T.X("Con juegos y videos en pantalla completa en su monitor.", "With games and videos in full screen on its display.")));
     }
@@ -465,16 +475,38 @@ class VentanaAjustes : Window
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         g.Children.Add(botones);
 
-        // Accesos que no son un archivo cualquiera: la Papelera y PowerShell.
+        var ab = Grupo(pg, T.X("Apps abiertas", "Open apps"));
+        Poner(ab, Fila(T.X("Puntito en las apps abiertas", "Dot on open apps"), Interruptor(cfg.Indicador, v => cfg.Indicador = v), T.X("Como en un dock: sabes qué está abierto.", "Like a dock: you see what's open.")));
+        Poner(ab, Fila(T.X("Clic en una app abierta", "Click on an open app"), Opciones(new[] { "traer", "nueva" },
+            new[] { T.X("Trae su ventana", "Brings its window"), T.X("Abre otra", "Opens another") }, cfg.AlClic, v => cfg.AlClic = v),
+            cfg.AlClic == "traer" ? T.X("Si ya está enfrente, se minimiza; con varias ventanas, pasa a la siguiente.", "If it's already in front, it minimizes; with several windows, it moves to the next.") : null));
+
+        var pl = Grupo(pg, T.X("Pilas", "Stacks"));
+        pl.Children.Add(new TextBlock
+        {
+            Text = T.X("Una pila junta varias apps en un solo ícono que se abre como el panel de una carpeta. Suelta apps sobre ella o usa «Mover a la pila» en el clic derecho de una app.",
+                "A stack groups several apps in one icon that opens like a folder's panel. Drop apps on it or use \"Move to stack\" in an app's right-click menu."),
+            TextWrapping = TextWrapping.Wrap, Foreground = Tenue, Margin = new Thickness(18, 16, 18, 10)
+        });
+        var bp = new WrapPanel { Margin = new Thickness(18, 0, 8, 10) };
+        bp.Children.Add(Boton(T.X("+ Nueva pila", "+ New stack"), () =>
+        {
+            string nom = Pedir.Texto(T.X("Nueva pila", "New stack"), T.X("¿Cómo se llama la pila?", "Name the stack:"), T.X("Pila", "Stack"));
+            if (nom != null) { b.NuevaPila(nom); Rehacer(); }
+        }));
+        pl.Children.Add(bp);
+
+        // Accesos que no son un archivo cualquiera: la Papelera, PowerShell y los del sistema.
         var es = Grupo(pg, T.X("Accesos especiales", "Special shortcuts"));
         var fichas = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
-        var nombres = new[] { T.X("Papelera", "Recycle Bin"), "PowerShell", T.X("PowerShell (admin)", "PowerShell (admin)") };
         for (int k = 0; k < Lista.Especiales.Length; k++)
         {
             string que = Lista.Especiales[k];
             bool ya = b.Apps.Tiene(que);
             FrameworkElement dibujo;
             if (que == "papelera") dibujo = new Image { Source = Estilos.Papelera(A, false), Width = 44, Height = 44 };
+            else if (que == "panel") dibujo = new Image { Source = IconoDe(Lista.RutaPanel), Width = 40, Height = 40, Margin = new Thickness(2) };
+            else if (que != "powershell" && que != "powershell_admin") dibujo = new Image { Source = Especial.Dibujo("lateral:" + que, A), Width = 44, Height = 44 };
             else
             {
                 var g2 = new Grid { Width = 44, Height = 44 };
@@ -488,7 +520,8 @@ class VentanaAjustes : Window
                     });
                 dibujo = g2;
             }
-            fichas.Children.Add(Ficha(dibujo, ya ? nombres[k] + T.X(" ✓", " ✓") : nombres[k], false, ya, () =>
+            string nombre = Lista.NombreEspecial(que);
+            fichas.Children.Add(Ficha(dibujo, ya ? nombre + " ✓" : nombre, false, ya, () =>
             {
                 b.Apps.Agregar(b.Apps.CrearEspecial(que), b.Apps.Items.Count);
                 b.GuardarApps();
@@ -499,8 +532,8 @@ class VentanaAjustes : Window
         es.Children.Add(fichas);
         es.Children.Add(new TextBlock
         {
-            Text = T.X("La Papelera se abre con clic y se vacía con clic derecho. Cualquier app puede abrirse siempre como administrador: clic derecho en su ícono.",
-                "The Recycle Bin opens with a click and empties with a right-click. Any app can always open as administrator: right-click its icon."),
+            Text = T.X("La Papelera se abre con clic y se vacía con clic derecho. Apagar y Reiniciar preguntan antes. Cualquier app puede abrirse siempre como administrador: clic derecho en su ícono.",
+                "The Recycle Bin opens with a click and empties with a right-click. Shut down and Restart ask first. Any app can always open as administrator: right-click its icon."),
             Foreground = Tenue, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18, 0, 18, 14)
         });
 
@@ -578,6 +611,8 @@ class VentanaAjustes : Window
             try { ConWindows.Cambiar(v); }
             catch (Exception ex) { MessageBox.Show(ex.Message, "Lateral"); }
         })));
+        Poner(g, Fila(T.X("Ocultar la barra de tareas de Windows", "Hide the Windows taskbar"), Interruptor(pc.OcultarTareas, v => pc.OcultarTareas = v),
+            T.X("Mientras Lateral esté abierta. Al salir vuelve como estaba.", "While Lateral is open. It comes back as it was when you quit.")));
         var a = Grupo(pg, T.X("Actualizaciones", "Updates"));
         Poner(a, Fila(T.X("Actualizar sola", "Update automatically"), Interruptor(pc.Actualizar, v =>
         {
@@ -590,6 +625,16 @@ class VentanaAjustes : Window
 
     // El ícono de PowerShell sacado del programa (una vez).
     static ImageSource iconoPowerShell;
+    static readonly Dictionary<string, ImageSource> iconosDe = new Dictionary<string, ImageSource>();
+    static ImageSource IconoDe(string ruta)
+    {
+        ImageSource r;
+        if (iconosDe.TryGetValue(ruta, out r)) return r;
+        try { r = global::Iconos.Extraer(ruta); } catch { }
+        iconosDe[ruta] = r;
+        return r;
+    }
+
     static ImageSource IconoPowerShell()
     {
         if (iconoPowerShell == null)

@@ -1,0 +1,603 @@
+// Lo que hace la barra más allá de abrir apps:
+//   - un atajo de teclado para mostrarla u ocultarla;
+//   - un puntito junto a las apps que están abiertas (y el clic trae su ventana);
+//   - accesos especiales (escritorio, bloquear, apagar, reiniciar, Terminal, Configuración);
+//   - pilas: varias apps en un solo ícono que se abre como el panel de una carpeta;
+//   - ocultar la barra de tareas de Windows mientras Lateral está abierta.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+// ======================================================================= accesos .lnk
+static class Accesos
+{
+    static object Shell() { return Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); }
+
+    public static string Destino(string lnk)
+    {
+        try
+        {
+            if (!File.Exists(lnk)) return null;
+            var sh = Shell();
+            var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+            return a.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, a, null) as string;
+        }
+        catch { return null; }
+    }
+
+    public static void Crear(string lnk, string destino)
+    {
+        var sh = Shell();
+        var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+        var t = a.GetType();
+        t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, a, new object[] { destino });
+        string d = Directory.Exists(destino) ? destino : System.IO.Path.GetDirectoryName(destino);
+        if (!string.IsNullOrEmpty(d)) t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, a, new object[] { d });
+        t.InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
+    }
+
+    // Un nombre de archivo que no choque con otro de la carpeta.
+    public static string Libre(string carpeta, string nombre, string ext)
+    {
+        foreach (var c in System.IO.Path.GetInvalidFileNameChars()) nombre = nombre.Replace(c, ' ');
+        nombre = nombre.Trim();
+        if (nombre.Length == 0) nombre = "app";
+        string r = System.IO.Path.Combine(carpeta, nombre + ext);
+        for (int i = 2; File.Exists(r) || Directory.Exists(r); i++) r = System.IO.Path.Combine(carpeta, nombre + " " + i + ext);
+        return r;
+    }
+}
+
+// ======================================================================= ventanas abiertas
+static class Ventanas
+{
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int modo);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int tam);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint acceso, bool heredar, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int f, StringBuilder sb, ref int tam);
+
+    static readonly Dictionary<string, string> exeDe = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    // Las ventanas de apps abiertas, por programa (ruta del .exe en minúsculas).
+    public static Dictionary<string, List<IntPtr>> Abiertas()
+    {
+        var r = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase);
+        var rutas = new Dictionary<uint, string>();
+        uint yo = (uint)Process.GetCurrentProcess().Id;
+        EnumWindows((h, l) =>
+        {
+            try
+            {
+                if (!IsWindowVisible(h) || GetWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero || GetWindowTextLength(h) == 0) return true;
+                long ex = GetWindowLongPtr(h, -20).ToInt64();
+                if ((ex & 0x80 /* TOOLWINDOW */) != 0) return true;
+                int oculta;
+                if (DwmGetWindowAttribute(h, 14 /* CLOAKED */, out oculta, 4) == 0 && oculta != 0) return true;
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid == yo) return true;
+                string ruta;
+                if (!rutas.TryGetValue(pid, out ruta)) { ruta = RutaDe(pid); rutas[pid] = ruta; }
+                if (ruta == null) return true;
+                List<IntPtr> l2;
+                if (!r.TryGetValue(ruta, out l2)) { l2 = new List<IntPtr>(); r[ruta] = l2; }
+                l2.Add(h);
+            }
+            catch { }
+            return true;
+        }, IntPtr.Zero);
+        return r;
+    }
+
+    static string RutaDe(uint pid)
+    {
+        IntPtr h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            int tam = sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref tam) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    // El .exe que abre una app de la barra (sigue los accesos .lnk). null si no es un programa (o es el Explorador).
+    public static string ExeDe(Elemento e)
+    {
+        if (e == null || e.Separador || e.Ruta.StartsWith("lateral:")) return null;
+        string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
+        string exe;
+        if (exeDe.TryGetValue(ruta, out exe)) return exe;
+        exe = null;
+        try
+        {
+            string ext = System.IO.Path.GetExtension(ruta).ToLowerInvariant();
+            if (ext == ".exe") exe = ruta;
+            else if (ext == ".lnk") { var d = Accesos.Destino(ruta); if (d != null && d.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = d; }
+            if (exe != null && string.Equals(System.IO.Path.GetFileName(exe), "explorer.exe", StringComparison.OrdinalIgnoreCase)) exe = null;
+            if (exe != null) exe = System.IO.Path.GetFullPath(exe);
+        }
+        catch { exe = null; }
+        exeDe[ruta] = exe;
+        return exe;
+    }
+
+    // Trae la ventana; si ya estaba enfrente, la minimiza (como la barra de tareas).
+    public static void Traer(List<IntPtr> ventanas)
+    {
+        if (ventanas == null || ventanas.Count == 0) return;
+        var frente = GetForegroundWindow();
+        IntPtr h = ventanas[0];
+        int i = ventanas.IndexOf(frente);
+        if (i >= 0)
+        {
+            // Con varias ventanas, pasa a la siguiente; con una sola, la minimiza.
+            if (ventanas.Count == 1) { ShowWindow(frente, 6 /* MINIMIZE */); return; }
+            h = ventanas[(i + 1) % ventanas.Count];
+        }
+        if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
+        SetForegroundWindow(h);
+    }
+}
+
+// ======================================================================= accesos especiales
+static class Especial
+{
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+
+    public static void Hacer(string ruta, Window dueño)
+    {
+        try
+        {
+            switch (ruta)
+            {
+                case "lateral:escritorio":
+                    var t = Type.GetTypeFromProgID("Shell.Application");
+                    var o = Activator.CreateInstance(t);
+                    t.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, o, null);
+                    break;
+                case "lateral:bloquear": LockWorkStation(); break;
+                case "lateral:apagar":
+                    if (MessageBox.Show(T.X("¿Apagar la computadora ahora?", "Shut down the computer now?"), "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                        Process.Start(new ProcessStartInfo("shutdown.exe", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    break;
+                case "lateral:reiniciar":
+                    if (MessageBox.Show(T.X("¿Reiniciar la computadora ahora?", "Restart the computer now?"), "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                        Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    break;
+                case "lateral:configuracion": Process.Start(new ProcessStartInfo("ms-settings:") { UseShellExecute = true }); break;
+                case "lateral:terminal":
+                    try { Process.Start(new ProcessStartInfo("wt.exe") { UseShellExecute = true }); }
+                    catch { Process.Start(new ProcessStartInfo(Lista.RutaPowerShell) { UseShellExecute = true }); }   // sin Terminal, PowerShell
+                    break;
+            }
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Lateral"); }
+    }
+
+    public static string Glifo(string ruta)
+    {
+        switch (ruta)
+        {
+            case "lateral:escritorio": return "";
+            case "lateral:bloquear": return "";
+            case "lateral:apagar": return "";
+            case "lateral:reiniciar": return "";
+            case "lateral:configuracion": return "";
+            case "lateral:terminal": return "";
+            default: return "";
+        }
+    }
+
+    // Un cuadro en punta con el símbolo en blanco; apagar en rojo y reiniciar en naranja.
+    public static ImageSource Dibujo(string ruta, Color acento)
+    {
+        if (ruta == "lateral:apagar") acento = Color.FromRgb(0xE8, 0x47, 0x5A);
+        else if (ruta == "lateral:reiniciar") acento = Color.FromRgb(0xFF, 0x9F, 0x0A);
+        else
+        {
+            double l = (0.299 * acento.R + 0.587 * acento.G + 0.114 * acento.B) / 255;
+            if (l > 0.92 || l < 0.18) acento = Color.FromRgb(0x5A, 0x6B, 0xFF);
+        }
+        Func<Color, double, Color> hacia = (c, t) => Color.FromRgb((byte)(acento.R + (c.R - acento.R) * t), (byte)(acento.G + (c.G - acento.G) * t), (byte)(acento.B + (c.B - acento.B) * t));
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 64, 64));
+            var forma = Estilos.Chaflan(5, 5, 54, 54, 13, 5);
+            dc.DrawGeometry(new LinearGradientBrush(hacia(Colors.White, 0.22), hacia(Colors.Black, 0.25), 90), new Pen(new SolidColorBrush(hacia(Colors.Black, 0.35)), 0.8), forma);
+            dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), 1.2), new Point(18.5, 6.2), new Point(53, 6.2));
+            var ft = new FormattedText(Glifo(ruta), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface("Segoe MDL2 Assets"), 28, Brushes.White);
+            dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
+        }
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
+
+    // Una pila: un cuadro en punta con hasta cuatro de sus íconos adentro.
+    public static ImageSource Pila(Color acento, List<ImageSource> iconos)
+    {
+        double l = (0.299 * acento.R + 0.587 * acento.G + 0.114 * acento.B) / 255;
+        if (l > 0.92 || l < 0.18) acento = Color.FromRgb(0x5A, 0x6B, 0xFF);
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 64, 64));
+            var forma = Estilos.Chaflan(3, 3, 58, 58, 13, 5);
+            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0x55, acento.R, acento.G, acento.B)), new Pen(new SolidColorBrush(Color.FromArgb(0xD0, acento.R, acento.G, acento.B)), 1.6), forma);
+            for (int i = 0; i < 4; i++)
+            {
+                var r = new Rect(11 + (i % 2) * 22, 11 + (i / 2) * 22, 20, 20);
+                if (iconos != null && i < iconos.Count && iconos[i] != null) dc.DrawImage(iconos[i], r);
+                else dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), null, new Rect(r.X + 3, r.Y + 3, 14, 14), 3, 3);
+            }
+        }
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
+}
+
+// ======================================================================= la barra de tareas de Windows
+// Como hace un dock: se pone en "ocultar automáticamente" (libera el espacio) y además se vuelve invisible y
+// transparente al mouse. Al salir se devuelve como estaba (se guarda en barra-de-tareas.txt por si Lateral se cierra mal).
+static class BarraDeTareas
+{
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string clase, string nombre);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr padre, IntPtr despues, string clase, string nombre);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint color, byte alfa, uint banderas);
+    [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint color, out byte alfa, out uint banderas);
+    [StructLayout(LayoutKind.Sequential)]
+    struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public Win.RECT rc; public IntPtr lParam; }
+    [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint msg, ref APPBARDATA d);
+
+    const long Fantasma = 0x80000 /* LAYERED */ | 0x20 /* TRANSPARENT */;
+    static string Archivo { get { return System.IO.Path.Combine(Barra.Dir, "barra-de-tareas.txt"); } }
+
+    public static List<IntPtr> Todas()
+    {
+        var l = new List<IntPtr>();
+        var p = FindWindow("Shell_TrayWnd", null);
+        if (p != IntPtr.Zero) l.Add(p);
+        IntPtr h = IntPtr.Zero;
+        while ((h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) l.Add(h);
+        return l;
+    }
+
+    static APPBARDATA Datos()
+    {
+        var d = new APPBARDATA();
+        d.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+        var t = Todas();
+        d.hWnd = t.Count > 0 ? t[0] : IntPtr.Zero;
+        return d;
+    }
+
+    static bool Autoocultar
+    {
+        get { var d = Datos(); return (SHAppBarMessage(4 /* ABM_GETSTATE */, ref d).ToUInt64() & 1) != 0; }
+        set { var d = Datos(); d.lParam = new IntPtr(value ? 1 : 0); SHAppBarMessage(10 /* ABM_SETSTATE */, ref d); }
+    }
+
+    // ¿El cambio ni siquiera llegó? (algunos entornos no dejan tocar ventanas de otro proceso)
+    public static bool SinCambios(IntPtr h) { return (GetWindowLongPtr(h, -20).ToInt64() & 0x80000) == 0; }
+
+    public static bool EsFantasma(IntPtr h)
+    {
+        if ((GetWindowLongPtr(h, -20).ToInt64() & Fantasma) != Fantasma) return false;
+        uint c, f; byte a;
+        return GetLayeredWindowAttributes(h, out c, out a, out f) && a == 0 && (f & 2) != 0;
+    }
+
+    public static bool Fantasmear(IntPtr h, bool si)
+    {
+        long ex = GetWindowLongPtr(h, -20).ToInt64();
+        if (si)
+        {
+            SetWindowLongPtr(h, -20, new IntPtr(ex | Fantasma));
+            if (!SetLayeredWindowAttributes(h, 0, 0, 2 /* LWA_ALPHA */)) return false;
+        }
+        else if ((ex & Fantasma) != 0)
+        {
+            SetLayeredWindowAttributes(h, 0, 255, 2);
+            SetWindowLongPtr(h, -20, new IntPtr(ex & ~Fantasma));
+        }
+        return !si || EsFantasma(h);
+    }
+
+    public static bool Escondida
+    {
+        get
+        {
+            var t = Todas();
+            if (t.Count == 0) return true;
+            foreach (var h in t) if (!EsFantasma(h)) return false;
+            return Autoocultar;
+        }
+    }
+
+    // Se puede llamar seguido: si el Explorador la volvió a mostrar, la esconde otra vez.
+    public static void Esconder()
+    {
+        if (Escondida) return;
+        var t = Todas();
+        if (t.Count == 0) return;
+        if (!File.Exists(Archivo))
+        {
+            try { File.WriteAllText(Archivo, Autoocultar ? "1" : "0"); }
+            catch { return; }   // sin poder guardarla, no se esconde: no se podría devolver
+        }
+        if (!Autoocultar) Autoocultar = true;
+        foreach (var h in t) if (!EsFantasma(h)) Fantasmear(h, true);
+    }
+
+    public static void Devolver()
+    {
+        if (!File.Exists(Archivo)) return;   // Lateral no la escondió
+        foreach (var h in Todas()) Fantasmear(h, false);
+        try
+        {
+            Autoocultar = File.ReadAllText(Archivo).Trim() == "1";
+            File.Delete(Archivo);
+        }
+        catch { }
+    }
+}
+
+partial class Barra
+{
+    // ---------------------------------------------------------------- atajo de teclado
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+    const int IdAtajo = 0x4C41;   // "LA"
+    bool atajoPuesto;
+    public static string AtajoError;   // por qué no se pudo registrar (para Ajustes)
+
+    public static readonly string[] Atajos = { "nada", "ctrl+alt+l", "win+alt+l", "ctrl+alt+espacio", "ctrl+shift+espacio" };
+    public static string NombreAtajo(string a)
+    {
+        switch (a)
+        {
+            case "ctrl+alt+l": return "Ctrl + Alt + L";
+            case "win+alt+l": return "Win + Alt + L";
+            case "ctrl+alt+espacio": return T.X("Ctrl + Alt + Espacio", "Ctrl + Alt + Space");
+            case "ctrl+shift+espacio": return T.X("Ctrl + Shift + Espacio", "Ctrl + Shift + Space");
+            default: return T.X("Ninguno", "None");
+        }
+    }
+
+    // Solo la barra 1 lo registra; muestra u oculta todas.
+    public void RegistrarAtajo()
+    {
+        if (hwnd == IntPtr.Zero || Cfg.Numero != 1) return;
+        if (atajoPuesto) { UnregisterHotKey(hwnd, IdAtajo); atajoPuesto = false; }
+        AtajoError = null;
+        uint mods = 0x4000 /* NOREPEAT */, vk = 0;
+        switch (Cfg.Atajo)
+        {
+            case "ctrl+alt+l": mods |= 2 | 1; vk = 0x4C; break;
+            case "win+alt+l": mods |= 8 | 1; vk = 0x4C; break;
+            case "ctrl+alt+espacio": mods |= 2 | 1; vk = 0x20; break;
+            case "ctrl+shift+espacio": mods |= 2 | 4; vk = 0x20; break;
+            default: return;
+        }
+        atajoPuesto = RegisterHotKey(hwnd, IdAtajo, mods, vk);
+        if (!atajoPuesto) AtajoError = T.X("Otra app ya usa esa combinación: elige otra.", "Another app already uses that shortcut: pick another one.");
+    }
+
+    void QuitarAtajo() { if (atajoPuesto && hwnd != IntPtr.Zero) UnregisterHotKey(hwnd, IdAtajo); atajoPuesto = false; }
+
+    // Si alguna está escondida, salen todas; si todas están a la vista, se esconden.
+    public static void AlternarTodas()
+    {
+        bool alguna = false;
+        foreach (var x in Todas) if (!x.abierta || x.franja) alguna = true;
+        foreach (var x in Todas.ToArray())
+        {
+            if (alguna) x.Mostrar(true);
+            else { x.tMostrar.Stop(); x.Esconder(true); }
+        }
+    }
+
+    // ---------------------------------------------------------------- apps abiertas
+    static Dictionary<string, List<IntPtr>> abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase);
+    static string firmaAbiertas = "";
+    static DispatcherTimer tAbiertas;
+    readonly List<KeyValuePair<Elemento, FrameworkElement>> puntos = new List<KeyValuePair<Elemento, FrameworkElement>>();
+
+    static void SeguirAbiertas()
+    {
+        if (tAbiertas != null) return;
+        tAbiertas = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        tAbiertas.Tick += (s, e) => RevisarAbiertas();
+        tAbiertas.Start();
+        RevisarAbiertas();
+    }
+
+    public static void RevisarAbiertas()
+    {
+        bool alguna = false;
+        foreach (var x in Todas) if (x.Cfg.Indicador) alguna = true;
+        if (!alguna) return;
+        Dictionary<string, List<IntPtr>> nuevas;
+        try { nuevas = Ventanas.Abiertas(); } catch { return; }
+        var claves = new List<string>(nuevas.Keys);
+        claves.Sort(StringComparer.OrdinalIgnoreCase);
+        abiertas = nuevas;
+        string firma = string.Join("|", claves);
+        if (firma == firmaAbiertas) return;
+        firmaAbiertas = firma;
+        foreach (var x in Todas.ToArray()) x.PintarPuntos();
+    }
+
+    static List<IntPtr> VentanasDe(Elemento e)
+    {
+        var exe = Ventanas.ExeDe(e);
+        List<IntPtr> l;
+        return exe != null && abiertas.TryGetValue(exe, out l) ? l : null;
+    }
+
+    void PintarPuntos()
+    {
+        foreach (var kv in puntos) kv.Value.Visibility = Cfg.Indicador && VentanasDe(kv.Key) != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // El puntito va del lado de la orilla de la pantalla.
+    FrameworkElement Punto(Elemento e, int t)
+    {
+        bool afuera = Cfg.Lado == "derecha" || Cfg.Lado == "arriba";
+        var p = new Ellipse
+        {
+            Width = 5, Height = 5, Fill = Pal.Texto, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = afuera ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            Margin = afuera ? new Thickness(0, 0, -6, 0) : new Thickness(-6, 0, 0, 0),
+            Visibility = Cfg.Indicador && VentanasDe(e) != null ? Visibility.Visible : Visibility.Collapsed
+        };
+        puntos.Add(new KeyValuePair<Elemento, FrameworkElement>(e, p));
+        return p;
+    }
+
+    // Abrir una app que ya está abierta: trae su ventana (si así se eligió).
+    bool TraerSiAbierta(Elemento e, bool admin)
+    {
+        if (admin || Cfg.AlClic != "traer") return false;
+        var l = VentanasDe(e);
+        if (l == null) return false;
+        Ventanas.Traer(l);
+        PedirEsconder();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- animación al abrir
+    void AnimarAbrir(FrameworkElement b, Efecto ef)
+    {
+        switch (Cfg.Animacion)
+        {
+            case "rebote":
+                if (Cfg.Zoom) { ef.S.ScaleX *= 0.82; ef.S.ScaleY = ef.S.ScaleX; ActivarEfecto(); }
+                else
+                {
+                    var a = new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new BackEase { Amplitude = 0.6, EasingMode = EasingMode.EaseOut } };
+                    ef.S.BeginAnimation(ScaleTransform.ScaleXProperty, a);
+                    ef.S.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+                }
+                break;
+            case "brillo":
+                var c = new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(450)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+                b.BeginAnimation(UIElement.OpacityProperty, c);
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- pilas
+    string CarpetaPilas { get { return System.IO.Path.Combine(Apps.Dir, Cfg.Numero <= 1 ? "pilas" : "pilas" + Cfg.Numero); } }
+
+    public bool EsPila(Elemento e)
+    {
+        if (!EsCarpeta(e)) return false;
+        string r = System.IO.Path.GetFullPath(RutaReal(e)).TrimEnd('\\') + "\\";
+        return r.StartsWith(System.IO.Path.GetFullPath(CarpetaPilas).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public Elemento NuevaPila(string nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre)) return null;
+        Directory.CreateDirectory(CarpetaPilas);
+        string dir = Accesos.Libre(CarpetaPilas, nombre.Trim(), "");
+        Directory.CreateDirectory(dir);
+        var e = new Elemento { Nombre = nombre.Trim(), Ruta = dir };
+        Apps.Agregar(e, Apps.Items.Count);
+        GuardarApps();
+        Aplicar();
+        return e;
+    }
+
+    void PedirNuevaPila()
+    {
+        menuAbierto = true;
+        try { PedirNuevaPila2(); } finally { menuAbierto = false; PedirEsconder(); }
+    }
+
+    void PedirNuevaPila2()
+    {
+        string n = Pedir.Texto(T.X("Nueva pila", "New stack"), T.X("¿Cómo se llama la pila? Luego suelta apps sobre ella.", "Name the stack. Then drop apps on it."), T.X("Pila", "Stack"));
+        if (n != null) NuevaPila(n);
+    }
+
+    // Agrega archivos a una pila: crea un acceso a cada uno (los .lnk y .url se copian tal cual).
+    public int AgregarAPila(Elemento pila, IEnumerable<string> rutas)
+    {
+        string dir = RutaReal(pila);
+        int n = 0;
+        foreach (var r0 in rutas)
+        {
+            try
+            {
+                string r = Environment.ExpandEnvironmentVariables(r0).TrimEnd('\\');
+                if (r.Length == 2 && r[1] == ':') r += "\\";
+                string ext = System.IO.Path.GetExtension(r).ToLowerInvariant();
+                string nombre = Directory.Exists(r) ? System.IO.Path.GetFileName(r.TrimEnd('\\')) : System.IO.Path.GetFileNameWithoutExtension(r);
+                if (string.IsNullOrEmpty(nombre)) nombre = r.Substring(0, 1);
+                if (ext == ".lnk" || ext == ".url") File.Copy(r, Accesos.Libre(dir, nombre, ext));
+                else Accesos.Crear(Accesos.Libre(dir, nombre, ".lnk"), r);
+                n++;
+            }
+            catch (Exception ex) { Log("error: no pude agregar " + r0 + " a la pila: " + ex.Message); }
+        }
+        Aplicar();
+        return n;
+    }
+
+    // Mueve una app de la barra a una pila.
+    void MoverAPila(Elemento e, Elemento pila)
+    {
+        if (AgregarAPila(pila, new[] { e.Ruta }) > 0) Quitar(e);
+    }
+
+    // Los primeros íconos de la pila, para su dibujo.
+    List<ImageSource> IconosDePila(Elemento pila, int px)
+    {
+        var l = new List<ImageSource>();
+        try
+        {
+            var archivos = new List<string>(Directory.GetFileSystemEntries(RutaReal(pila)));
+            archivos.Sort(StringComparer.CurrentCultureIgnoreCase);
+            foreach (var f in archivos)
+            {
+                if (l.Count >= 4) break;
+                if ((File.GetAttributes(f) & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                l.Add(global::Iconos.Miniatura(f, px));
+            }
+        }
+        catch { }
+        return l;
+    }
+}

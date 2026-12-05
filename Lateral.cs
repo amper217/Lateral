@@ -50,6 +50,7 @@ partial class Barra : Window
         if (a0 == "--prueba-datos") return Pruebas.Datos(a1 ?? Path.Combine(Dir, "pruebas\\datos"));
         if (a0 == "--prueba-iconos") return Pruebas.Iconos(a1 ?? Path.Combine(Dir, "pruebas\\iconos"));
         if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
+        if (a0 == "--ventana-falsa") { VentanaFalsa.Sola(a1); return 0; }   // para las pruebas (una ventana de otro proceso)
         if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
         if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha", args.Length > 4 ? args[4] : "punta", args.Length > 5 ? args[5] : "");
         if (a0 == "--buscar-actualizacion")
@@ -302,6 +303,17 @@ partial class Barra : Window
             if (prueba) return;
             src.AddHook(Mensajes);
             RegistrarAppBar();
+            RegistrarAtajo();
+            SeguirAbiertas();
+            if (principal)
+            {
+                // La barra de tareas de Windows: si se eligió esconderla, se vuelve a esconder si el Explorador la muestra.
+                if (Cfg.OcultarTareas) BarraDeTareas.Esconder();
+                var tTareas = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                tTareas.Tick += (o, a) => { if (Cfg.OcultarTareas && !saliendoSesion) BarraDeTareas.Esconder(); };
+                tTareas.Start();
+                SystemEvents.SessionEnding += (o, a) => saliendoSesion = true;
+            }
             if (Win.gancho == IntPtr.Zero)
             {
                 // Un solo gancho para todas las barras.
@@ -344,6 +356,8 @@ partial class Barra : Window
             Todas.Remove(this);
             if (Ajustes != null && Todas.Count == 0) Ajustes.Close();
             if (prueba) return;
+            QuitarAtajo();
+            if (Cfg.Numero == 1 && !saliendoSesion) BarraDeTareas.Devolver();
             QuitarAppBar();
             if (Todas.Count == 0 && Win.gancho != IntPtr.Zero) { Win.UnhookWinEvent(Win.gancho); Win.gancho = IntPtr.Zero; }
             SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
@@ -383,6 +397,7 @@ partial class Barra : Window
         for (int vuelta = 0; ; vuelta++)
         {
             imagenes.Clear();
+            puntos.Clear();
             papeleraImg = null;
             // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
             panel = new StackPanel { Background = Casi };
@@ -477,6 +492,13 @@ partial class Barra : Window
         bool carpetaPropia = EsCarpeta(e) && Iconos.Automatico(e.Ruta, e.Icono);
         Func<ImageSource> fuente = carpetaPropia ? (Func<ImageSource>)(() => Estilos.Carpeta(pal.Acento))
             : () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
+        if (e.Ruta.StartsWith("lateral:") && !e.EsPapelera && Iconos.Automatico(e.Ruta, e.Icono))
+            fuente = () => Especial.Dibujo(e.Ruta, pal.Acento);
+        else if (carpetaPropia && EsPila(e))
+        {
+            var primeros = IconosDePila(e, 48);
+            fuente = () => Especial.Pila(pal.Acento, primeros);
+        }
         if (e.EsPapelera && Iconos.Automatico(e.Ruta, e.Icono))
         {
             papeleraLlena = Papelera.Llena();
@@ -510,9 +532,18 @@ partial class Barra : Window
                 Text = e.Nombre, FontSize = 11, Foreground = Pal.Texto, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = t + 24,
                 TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0)
             });
+        FrameworkElement hijo = contenido;
+        if (!vista && Ventanas.ExeDe(e) != null)
+        {
+            var conPunto = new Grid();
+            conPunto.Children.Add(contenido);
+            conPunto.Children.Add(Punto(e, t));
+            hijo = conPunto;
+        }
+        double sep = Cfg.Separacion / 2.0;
         var b = new Border
         {
-            Child = contenido, Padding = new Thickness(4), Margin = new Thickness(0, 1, 0, 1), Background = Casi, Cursor = Cursors.Hand,
+            Child = hijo, Padding = new Thickness(4), Margin = new Thickness(0, sep, 0, sep), Background = Casi, Cursor = Cursors.Hand,
             CornerRadius = new CornerRadius(Cfg.Forma == "redondeada" ? 10 : 0), Tag = e
         };
         var ef = NuevoEfecto(b, true);
@@ -528,7 +559,7 @@ partial class Barra : Window
         b.MouseLeave += (s, ev) => b.Background = Casi;
         ArrastrarYClic(b, () =>
         {
-            if (Cfg.Zoom) { ef.S.ScaleX *= 0.82; ef.S.ScaleY = ef.S.ScaleX; ActivarEfecto(); }   // rebote al abrir
+            AnimarAbrir(b, ef);
             Abrir(e, false);
         }, () => { b.Background = Casi; QuitarEfecto(); });
         b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuApp(e); };
@@ -793,6 +824,15 @@ partial class Barra : Window
         if (marca != null) marca.Visibility = Visibility.Collapsed;
         var archivos = e.Data.GetData(DataFormats.FileDrop) as string[];
         if (archivos == null || archivos.Length == 0) return;
+        // Soltadas encima de una pila, van adentro de la pila.
+        if (!franja)
+            foreach (var ef in efectos)
+            {
+                var pe = ef.El.Tag as Elemento;
+                if (pe == null || !EsPila(pe)) continue;
+                var p = e.GetPosition(ef.El);
+                if (p.X >= 0 && p.Y >= 0 && p.X <= ef.El.ActualWidth && p.Y <= ef.El.ActualHeight) { AgregarAPila(pe, archivos); return; }
+            }
         AgregarArchivos(archivos, franja ? Apps.Items.Count : Indice(e.GetPosition(panel).Y));
     }
 
@@ -828,7 +868,10 @@ partial class Barra : Window
             PedirEsconder();
             return;
         }
+        if (e.Ruta.StartsWith("lateral:")) { Especial.Hacer(e.Ruta, this); PedirEsconder(); return; }
+        if (!admin && EsPila(e)) { AbrirCarpeta(e); return; }   // las pilas siempre en su panel
         if (e.Admin) admin = true;
+        if (TraerSiAbierta(e, admin)) return;
         // Una carpeta muestra sus archivos junto a la barra (a menos que en Ajustes se prefiera el Explorador).
         if (!admin && Cfg.Carpetas == "barra" && EsCarpeta(e)) { AbrirCarpeta(e); return; }
         string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
@@ -963,7 +1006,7 @@ partial class Barra : Window
         }
         if (EsCarpeta(e))
             ops.Add(Op(T.X("Abrir en el Explorador", "Open in File Explorer"), () => { try { Process.Start("explorer.exe", "\"" + RutaReal(e) + "\""); } catch { } PedirEsconder(); }));
-        else if (!e.Falta)
+        else if (!e.Falta && !e.Ruta.StartsWith("lateral:"))
         {
             if (!e.Admin) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
             ops.Add(Op(e.Admin ? T.X("✓ Siempre como administrador", "✓ Always as administrator") : T.X("Siempre como administrador", "Always as administrator"), () =>
@@ -978,6 +1021,13 @@ partial class Barra : Window
         ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
         ops.Add(Op(T.X("Cambiar ícono…", "Change icon…"), () => CambiarIcono(e)));
         ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(i + 1)));
+        // Pasar la app a una pila de esta barra.
+        if (!e.Ruta.StartsWith("lateral:") && !EsPila(e))
+            foreach (var x in Apps.Items.ToArray())
+            {
+                var pila = x;
+                if (pila != e && EsPila(pila)) ops.Add(Op(string.Format(T.X("Mover a la pila «{0}»", "Move to stack \"{0}\""), pila.Nombre), () => MoverAPila(e, pila)));
+            }
         ops.Add(Op(null, null));
         ops.Add(Op(T.X("Quitar de la barra", "Remove from bar"), () => Quitar(e)));
         Menu(ops);
@@ -993,6 +1043,7 @@ partial class Barra : Window
         var ops = new List<KeyValuePair<string, Action>>();
         ops.Add(Op(T.X("Agregar app…", "Add app…"), () => AgregarApp(Apps.Items.Count)));
         ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(Apps.Items.Count)));
+        ops.Add(Op(T.X("Nueva pila…", "New stack…"), PedirNuevaPila));
         ops.Add(Op(null, null));
         ops.Add(Op(T.X("Ajustes", "Settings"), AbrirAjustes));
         ops.Add(Op(Cfg.Esconder ? T.X("Fijar (no esconder)", "Pin (don't hide)") : T.X("Esconder sola", "Auto-hide"), () =>
@@ -1064,8 +1115,16 @@ partial class Barra : Window
     }
 
     // Cada cambio en Ajustes se aplica al momento; se guarda un instante después (para no escribir en cada paso de un deslizador).
+    static bool saliendoSesion;   // Windows se apaga o cierra sesión: la barra de tareas se queda como está
+
     public void CambiarAjustes()
     {
+        if (Cfg.Numero == 1 && !vista && hwnd != IntPtr.Zero && !FueraDePantalla)
+        {
+            RegistrarAtajo();
+            if (Cfg.OcultarTareas) BarraDeTareas.Esconder(); else BarraDeTareas.Devolver();
+        }
+        RevisarAbiertas();
         Aplicar();
         tGuardar.Stop();
         tGuardar.Start();
@@ -1280,6 +1339,7 @@ partial class Barra : Window
 
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
+        if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == IdAtajo) { AlternarTodas(); manejado = true; return IntPtr.Zero; }
         if (msg == msgAppBar && msgAppBar != 0)
         {
             int n = w.ToInt32();
@@ -1514,6 +1574,7 @@ static class Estilos
                 }
                 break;
         }
+        if (c.Borde > 0) p.Grosor = c.Borde;
         return p;
     }
 
@@ -1573,9 +1634,10 @@ static class Estilos
         if (p.Brillo)
         {
             // Brillo: tres trazos del mismo borde, del más ancho y tenue al más fino y fuerte (más barato que un desenfoque).
-            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 8, Opacity = 0.12 });
-            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 4.5, Opacity = 0.3 });
-            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 2 });
+            double k = c.Borde > 0 ? c.Borde / 2 : 1;
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 8 * k, Opacity = 0.12 });
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 4.5 * k, Opacity = 0.3 });
+            decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 2 * k });
         }
         else decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = p.Grosor });
         if (p.Marcas && c.Forma == "punta")

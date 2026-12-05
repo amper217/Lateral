@@ -773,6 +773,80 @@ partial class Barra
             "Ajustes: «PowerShell» la agrega con su ícono");
         Apps.Quitar(n0 + 2); Apps.Quitar(n0 + 1); Apps.Quitar(n0); GuardarApps(); Aplicar();
 
+        // Más accesos especiales (sin abrirlos: bloquearían o apagarían la computadora).
+        int n1 = Apps.Items.Count;
+        ok(Pruebas.Clic(v.Contenido, "Bloquear") && Apps.Items.Count == n1 + 1 && Apps.Items[n1].Ruta == "lateral:bloquear" && !Apps.Items[n1].Falta && Apps.Tiene("bloquear"),
+            "Ajustes: «Bloquear» se agrega como acceso especial");
+        bool yaPanel = Apps.Tiene("panel");
+        bool clicTerminal = Pruebas.Clic(v.Contenido, "Terminal");
+        ok(clicTerminal && Apps.Tiene("terminal") && Apps.Items.Count == n1 + 2 && (!yaPanel || Pruebas.Buscar(v.Contenido, "Panel de control ✓") != null),
+            "Ajustes: «Terminal» se agrega y lo que ya está en la barra sale con ✓");
+        ok(Especial.Dibujo("lateral:apagar", Colors.White) is DrawingImage && Especial.Glifo("lateral:terminal") == "\uE756", "los accesos especiales tienen su dibujo");
+        Apps.Quitar(n1 + 1); Apps.Quitar(n1); GuardarApps(); Aplicar();
+
+        // Pilas: varias apps en un ícono.
+        string bloc = Environment.ExpandEnvironmentVariables(@"%WINDIR%\System32\notepad.exe");
+        var pila = NuevaPila("Pila de prueba");
+        ok(pila != null && EsPila(pila) && Directory.Exists(RutaReal(pila)) && Apps.Items.Contains(pila), "«Nueva pila» crea su carpeta y la pone en la barra");
+        ok(AgregarAPila(pila, new[] { bloc, Apps.Dir }) == 2 && Directory.GetFiles(RutaReal(pila), "*.lnk").Length == 2, "soltar apps sobre la pila crea un acceso a cada una");
+        string lnkBloc = Directory.GetFiles(RutaReal(pila), "notepad*.lnk").FirstOrDefault();
+        ok(lnkBloc != null && string.Equals(Accesos.Destino(lnkBloc), bloc, StringComparison.OrdinalIgnoreCase), "el acceso de la pila apunta a la app");
+        var suelta = new Elemento { Nombre = "Bloc suelto", Ruta = bloc };
+        Apps.Agregar(suelta, 0); Aplicar();
+        MoverAPila(suelta, pila);
+        ok(!Apps.Items.Contains(suelta) && Directory.GetFiles(RutaReal(pila)).Length == 3, "«Mover a la pila» la saca de la barra y la mete en la pila");
+        Cfg.Carpetas = "explorador";
+        Abrir(pila, false);
+        ok(CarpetaAbierta && CarpetaElementos == 3, "una pila se abre en su panel aunque las carpetas vayan al Explorador");
+        CerrarCarpeta(); Cfg.Carpetas = "barra";
+        ok(!EsPila(new Elemento { Nombre = "x", Ruta = Apps.Dir }), "una carpeta cualquiera no es pila");
+        Apps.Quitar(Apps.Items.IndexOf(pila)); GuardarApps(); Aplicar();
+        try { Directory.Delete(RutaReal(pila), true); } catch { }
+
+        // Apps abiertas: el puntito.
+        ok(Ventanas.Abiertas() != null && string.Equals(Ventanas.ExeDe(new Elemento { Nombre = "b", Ruta = bloc }), bloc, StringComparison.OrdinalIgnoreCase)
+            && Ventanas.ExeDe(new Elemento { Nombre = "c", Ruta = @"C:\Windows\explorer.exe" }) == null, "sabe qué programa abre cada app (el Explorador no cuenta)");
+        string lnkPrueba = Path.Combine(Apps.Dir, "Bloc acceso.lnk");
+        Accesos.Crear(lnkPrueba, bloc);
+        ok(string.Equals(Ventanas.ExeDe(new Elemento { Nombre = "d", Ruta = lnkPrueba }), bloc, StringComparison.OrdinalIgnoreCase), "y sigue los accesos .lnk hasta su programa");
+        var conPunto = new Elemento { Nombre = "Bloc", Ruta = bloc };
+        Apps.Agregar(conPunto, 0); Cfg.Indicador = true; Aplicar();
+        var antesAbiertas = abiertas;
+        abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase) { { bloc, new List<IntPtr> { new IntPtr(1) } } };
+        PintarPuntos();
+        bool visto = puntos.Any(kv => kv.Key == conPunto && kv.Value.Visibility == Visibility.Visible);
+        Cfg.Indicador = false; PintarPuntos();
+        bool oculto = puntos.All(kv => kv.Value.Visibility != Visibility.Visible);
+        ok(visto && oculto, "el puntito sale en las apps abiertas y se apaga desde Ajustes");
+        abiertas = antesAbiertas; Cfg.Indicador = true;
+        Apps.Quitar(0); Aplicar();
+        try { File.Delete(lnkPrueba); } catch { }
+
+        // Separación, grosor del borde y el atajo que muestra u oculta.
+        Cfg.Separacion = 10; Aplicar();
+        var primerBoton = panel.Children.OfType<Border>().FirstOrDefault(x => x.Tag is Elemento && !((Elemento)x.Tag).Separador);
+        ok(primerBoton != null && primerBoton.Margin.Top == 5, "la separación entre íconos se aplica");
+        Cfg.Separacion = 2; Aplicar();
+        var cb = Cfg.Copia(); cb.Borde = 4; cb.Estilo = "oscuro";
+        ok(Estilos.Hacer(cb, new TranslateTransform()).Grosor == 4, "el grosor del borde se puede elegir");
+        var ajustesAntes = Ajustes; Ajustes = null;
+        Cfg.Esconder = true; Mostrar(false);
+        AlternarTodas();
+        bool seEscondio = !abierta;
+        AlternarTodas();
+        ok(seEscondio && abierta && !franja, "el atajo esconde las barras y las vuelve a sacar");
+        Ajustes = ajustesAntes;
+
+        // Esconder la barra de tareas: se prueba en una ventana de mentira, nunca en la de verdad.
+        var falsa = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Lateral prueba barra de tareas") { WindowStyle = unchecked((int)0x80000000), Width = 1, Height = 1 });
+        IntPtr hf = falsa.Handle;
+        bool fantasma = BarraDeTareas.Fantasmear(hf, true) && BarraDeTareas.EsFantasma(hf);
+        bool sinPermiso = !fantasma && BarraDeTareas.SinCambios(hf);
+        bool devuelta = BarraDeTareas.Fantasmear(hf, false) && !BarraDeTareas.EsFantasma(hf);
+        VentanaFalsa.Destruir(hf);
+        if (sinPermiso) Log("aviso: este entorno no deja cambiar ventanas de otro proceso; no se pudo probar esconder la barra de tareas");
+        else ok(fantasma && devuelta && !BarraDeTareas.Todas().Contains(hf), "esconder y devolver una barra de tareas funciona (en una ventana de prueba de otro proceso)");
+
         // Si no caben: achicarse o desplazarse.
         int nAp = Apps.Items.Count;
         for (int k = 0; k < 10; k++) Apps.Items.Add(new Elemento { Nombre = "app " + k, Ruta = @"C:\Windows\notepad.exe" });
@@ -912,4 +986,34 @@ static partial class Pruebas
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-barra", ex); }
         return Terminar(dir, "prueba-barra");
     }
+}
+
+// Una ventana Win32 de mentira para probar cosas que no deben tocar las ventanas de verdad. Vive en otro proceso
+// (Lateral.exe --ventana-falsa), como la barra de tareas, que es del Explorador.
+static class VentanaFalsa
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr CreateWindowEx(int ex, string clase, string nombre, uint estilo, int x, int y, int w, int h, IntPtr padre, IntPtr menu, IntPtr inst, IntPtr p);
+    static readonly Dictionary<IntPtr, string> archivos = new Dictionary<IntPtr, string>();
+
+    // En el otro proceso: crea la ventana, anota su número y espera a que borren el archivo (o 20 s).
+    public static void Sola(string archivo)
+    {
+        IntPtr h = CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 /* WS_POPUP */, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        File.WriteAllText(archivo + ".tmp", h.ToInt64().ToString());
+        File.Move(archivo + ".tmp", archivo);
+        for (int i = 0; i < 200 && File.Exists(archivo); i++) System.Threading.Thread.Sleep(100);
+    }
+
+    public static IntPtr Crear()
+    {
+        string archivo = Path.Combine(Path.GetTempPath(), "lateral_ventana_" + Guid.NewGuid().ToString("N") + ".txt");
+        Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--ventana-falsa \"" + archivo + "\"") { UseShellExecute = false });
+        for (int i = 0; i < 100 && !File.Exists(archivo); i++) System.Threading.Thread.Sleep(100);
+        long n;
+        try { if (long.TryParse(File.ReadAllText(archivo), out n)) { var h = new IntPtr(n); archivos[h] = archivo; return h; } } catch { }
+        return IntPtr.Zero;
+    }
+
+    public static void Destruir(IntPtr h) { string a; if (archivos.TryGetValue(h, out a)) { try { File.Delete(a); } catch { } archivos.Remove(h); } }
 }
