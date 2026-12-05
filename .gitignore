@@ -28,3 +28,8 @@ lateral?.txt.bak
 ajustes?.txt
 ajustes?.txt.bak
 iconos?/
+
+# Pilas de cada barra y el estado original de la barra de tareas de Windows
+pilas/
+pilas?/
+barra-de-tareas.txt
