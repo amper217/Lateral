@@ -808,7 +808,11 @@ partial class Barra
         var rb = EnPantalla(Caja);
         bool pegado = Cfg.Lado == "izquierda" ? rp.Left >= rb.Right - 1 : Cfg.Lado == "derecha" ? rp.Right <= rb.Left + 1 : Cfg.Lado == "abajo" ? rp.Bottom <= rb.Top + 1 : rp.Top >= rb.Bottom - 1;
         ok(pegado || FueraDePantalla, "el panel va junto a la barra, sin taparla");
-        CerrarCarpeta();
+        var facturas = carpetaLista.Children.OfType<Border>().First();
+        ok(global::Iconos.Automatico(e.Ruta, e.Icono) && ((Image)((StackPanel)facturas.Child).Children[0]).Source is DrawingImage,
+            "las carpetas llevan el dibujo de Lateral, no el ícono de Windows");
+        ok(!global::Iconos.Automatico(e.Ruta, "otro.png"), "un ícono puesto a mano se respeta");
+        carpetaCerrar.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
         ok(!CarpetaAbierta && !menuAbierto && CarpetaActual == null, "al cerrarse, la barra puede volver a esconderse");
         var w = new Elemento { Nombre = "System32", Ruta = @"%WINDIR%\System32" };
         Apps.Agregar(w, 0); Aplicar(); Mostrar(false);

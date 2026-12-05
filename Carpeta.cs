@@ -24,7 +24,7 @@ partial class Barra
     Border carpetaCaja;
     WrapPanel carpetaLista;
     TextBlock carpetaTitulo;
-    Border carpetaAtras;
+    Border carpetaAtras, carpetaCerrar;
     ScrollViewer carpetaScroll;
     VidrioSuelto vidrioCarpeta;
     readonly Stack<string> pilaCarpeta = new Stack<string>();
@@ -77,10 +77,20 @@ partial class Barra
             try { Process.Start("explorer.exe", "\"" + d + "\""); } catch { }
             PedirEsconder();
         });
+        carpetaCerrar = BotonPanel("", T.X("Cerrar", "Close"), CerrarCarpeta);
+        var equis = (TextBlock)carpetaCerrar.Child;
+        equis.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        equis.FontSize = 11;
+        carpetaCerrar.Padding = new Thickness(9, 7, 9, 7);
+        carpetaCerrar.Margin = new Thickness(4, 0, 0, 0);
+        carpetaCerrar.MouseEnter += (s, ev) => { carpetaCerrar.Background = new SolidColorBrush(Color.FromRgb(0xE8, 0x3A, 0x4A)); equis.Foreground = Brushes.White; };
+        carpetaCerrar.MouseLeave += (s, ev) => { carpetaCerrar.Background = Brushes.Transparent; equis.Foreground = Pal.Texto; };
         var cabeza = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
         DockPanel.SetDock(carpetaAtras, Dock.Left);
+        DockPanel.SetDock(carpetaCerrar, Dock.Right);
         DockPanel.SetDock(explorador, Dock.Right);
         cabeza.Children.Add(carpetaAtras);
+        cabeza.Children.Add(carpetaCerrar);
         cabeza.Children.Add(explorador);
         cabeza.Children.Add(carpetaTitulo);
 
@@ -251,8 +261,9 @@ partial class Barra
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         string ruta = f.FullName;
         int px = (int)Math.Ceiling(CarpetaIcono * escala);
-        // Los íconos llegan poco a poco, sin trabar el panel.
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() => { if (carpetaActual == dir) img.Source = Iconos.Miniatura(ruta, px); }));
+        // Las carpetas llevan el dibujo de Lateral; los íconos de los archivos llegan poco a poco, sin trabar el panel.
+        if (esDir) img.Source = Estilos.Carpeta(Pal.Acento);
+        else Dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() => { if (carpetaActual == dir) img.Source = Iconos.Miniatura(ruta, px); }));
         var sp = new StackPanel();
         sp.Children.Add(img);
         sp.Children.Add(new TextBlock

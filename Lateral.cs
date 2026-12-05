@@ -448,7 +448,10 @@ partial class Barra : Window
         string ruta = Apps.RutaIcono(e);
         int px = Px(t);
         var pal = Pal;
-        Func<ImageSource> fuente = () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
+        // Una carpeta con el ícono de Windows lleva el dibujo de Lateral; si le pusiste uno a mano, se queda el tuyo.
+        bool carpetaPropia = EsCarpeta(e) && Iconos.Automatico(e.Ruta, e.Icono);
+        Func<ImageSource> fuente = carpetaPropia ? (Func<ImageSource>)(() => Estilos.Carpeta(pal.Acento))
+            : () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
         img.Source = fuente();
         imagenes.Add(new KeyValuePair<Image, Func<ImageSource>>(img, fuente));
         if (e.Falta) img.Opacity = 0.35;
@@ -1564,6 +1567,46 @@ static class Estilos
             dc.DrawRoundedRectangle(new SolidColorBrush(Alfa(p.Acento == Colors.White ? Color.FromRgb(0x5A, 0x6B, 0xFF) : p.Acento, 0xD0)), null, new Rect(0, 0, 64, 64), 14, 14);
             var ft = new FormattedText(l, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 34, Brushes.White);
             dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
+        }
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
+
+    // Una carpeta al estilo de Lateral: la pestaña de atrás más oscura y el frente con las esquinas en punta,
+    // todo del color de acento (si es blanco o muy oscuro, un azul violeta).
+    public static ImageSource Carpeta(Color acento)
+    {
+        double l = (0.299 * acento.R + 0.587 * acento.G + 0.114 * acento.B) / 255;
+        if (l > 0.92 || l < 0.18) acento = Color.FromRgb(0x5A, 0x6B, 0xFF);
+        Func<Color, double, Color> hacia = (c, t) => Color.FromRgb((byte)(acento.R + (c.R - acento.R) * t), (byte)(acento.G + (c.G - acento.G) * t), (byte)(acento.B + (c.B - acento.B) * t));
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 64, 64));
+            // Atrás, con su pestaña.
+            var atras = new StreamGeometry();
+            using (var s = atras.Open())
+            {
+                s.BeginFigure(new Point(6, 18), true, true);
+                s.LineTo(new Point(11, 12), true, false);
+                s.LineTo(new Point(25, 12), true, false);
+                s.LineTo(new Point(30, 17), true, false);
+                s.LineTo(new Point(55, 17), true, false);
+                s.LineTo(new Point(58, 20), true, false);
+                s.LineTo(new Point(58, 46), true, false);
+                s.LineTo(new Point(6, 46), true, false);
+            }
+            dc.DrawGeometry(new SolidColorBrush(hacia(Colors.Black, 0.45)), null, atras);
+            // Una hoja asomándose.
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xE6, 0xF4, 0xF6, 0xFA)), null, new Rect(11, 20, 42, 14));
+            // El frente, con la luz arriba.
+            var frente = Chaflan(4, 25, 56, 29, 9, 4);
+            var luz = new LinearGradientBrush(hacia(Colors.White, 0.28), hacia(Colors.Black, 0.12), 90);
+            dc.DrawGeometry(luz, new Pen(new SolidColorBrush(hacia(Colors.Black, 0.3)), 0.8), frente);
+            dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), 1.2), new Point(13.5, 26.2), new Point(59, 26.2));
+            // Una rayita, como la del acento en Ajustes.
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)), null, new Rect(12, 46, 12, 2.4));
         }
         var di = new DrawingImage(g);
         di.Freeze();

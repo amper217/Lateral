@@ -34,6 +34,14 @@ static class Iconos
         catch { return null; }
     }
 
+    // ¿El ícono es el que se sacó solo de "fuente" (y no uno elegido a mano)?
+    public static bool Automatico(string fuente, string icono)
+    {
+        if (string.IsNullOrEmpty(icono)) return true;
+        try { return string.Equals(icono, Huella(fuente + "|" + fuente) + ".png", StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
     public static void GuardarPng(BitmapSource bmp, string ruta)
     {
         var enc = new PngBitmapEncoder();
