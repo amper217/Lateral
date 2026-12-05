@@ -49,6 +49,7 @@ partial class Barra
         // El clic en el mismo ícono con el panel abierto lo cierra (el panel ya se cerró al apretar el botón).
         bool recien = carpetaCerrada == e && (DateTime.Now - carpetaCerradaEn).TotalMilliseconds < 400;
         bool mismo = CarpetaAbierta && carpetaElemento == e;
+        CerrarSelector();
         CerrarCarpeta();
         if (recien || mismo) return;
 

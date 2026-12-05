@@ -83,6 +83,7 @@ class Config
     public bool PanelOcultos;              // muestra los archivos ocultos en el panel
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
+    public bool VistaVentanas = true;      // al pasar el mouse por una app abierta, una vista de cada ventana
     public string AlClic = "traer";        // clic en una app abierta: traer (su ventana) o nueva (abre otra)
     public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
     public int Separacion = 2;             // px entre íconos (0 a 20)
@@ -158,6 +159,7 @@ class Config
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
             case "alClic": if (v == "traer" || v == "nueva") AlClic = v; break;
+            case "vistaVentanas": if (v == "si" || v == "no") VistaVentanas = v == "si"; break;
             case "animacion": if (v == "rebote" || v == "brillo" || v == "nada") Animacion = v; break;
             case "separacion": if (int.TryParse(v, out n) && n >= 0 && n <= 20) Separacion = n; break;
             case "borde": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && (d == 0 || (d >= 1 && d <= 6))) Borde = d; break;
@@ -198,7 +200,7 @@ class Config
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
-            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "animacion=" + Animacion, "separacion=" + Separacion,
+            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,

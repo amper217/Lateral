@@ -477,6 +477,8 @@ class VentanaAjustes : Window
 
         var ab = Grupo(pg, T.X("Apps abiertas", "Open apps"));
         Poner(ab, Fila(T.X("Puntito en las apps abiertas", "Dot on open apps"), Interruptor(cfg.Indicador, v => cfg.Indicador = v), T.X("Como en un dock: sabes qué está abierto.", "Like a dock: you see what's open.")));
+        Poner(ab, Fila(T.X("Vista de sus ventanas", "Preview its windows"), Interruptor(cfg.VistaVentanas, v => cfg.VistaVentanas = v),
+            T.X("Al pasar el mouse por una app abierta, una vista en vivo de cada ventana: clic para ir a ella, ✕ para cerrarla.", "Hover an open app to see a live preview of each window: click to go to it, ✕ to close it.")));
         Poner(ab, Fila(T.X("Clic en una app abierta", "Click on an open app"), Opciones(new[] { "traer", "nueva" },
             new[] { T.X("Trae su ventana", "Brings its window"), T.X("Abre otra", "Opens another") }, cfg.AlClic, v => cfg.AlClic = v),
             cfg.AlClic == "traer" ? T.X("Si ya está enfrente, se minimiza; con varias ventanas, pasa a la siguiente.", "If it's already in front, it minimizes; with several windows, it moves to the next.") : null));

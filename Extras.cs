@@ -168,6 +168,26 @@ static class Ventanas
         return exe;
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+
+    public static string Titulo(IntPtr h)
+    {
+        var sb = new StringBuilder(Math.Max(1, GetWindowTextLength(h) + 1));
+        GetWindowText(h, sb, sb.Capacity);
+        return sb.ToString();
+    }
+    public static bool Minimizada(IntPtr h) { return IsIconic(h); }
+    public static bool Existe(IntPtr h) { return IsWindow(h); }
+    // Le pide que se cierre, como la ✕ de su ventana (la app puede preguntar si guardar).
+    public static void Cerrar(IntPtr h) { PostMessage(h, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero); }
+    public static void Activar(IntPtr h)
+    {
+        if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
+        SetForegroundWindow(h);
+    }
+
     // Trae la ventana; si ya estaba enfrente, la minimiza (como la barra de tareas).
     public static void Traer(List<IntPtr> ventanas)
     {

@@ -260,7 +260,7 @@ partial class Barra : Window
         Left = -10000; Top = 0; Width = 10; Height = 10;
         bool principal = Cfg.Numero == 1;
         Todas.Add(this);
-        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (!IsMouseOver) Esconder(true); };
+        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (!IsMouseOver && !MouseEnSelector) Esconder(true); };
         tMostrar.Tick += (s, e) => { tMostrar.Stop(); if (IsMouseOver) Mostrar(true); };
         tRgb.Tick += (s, e) => { Flujo.Y = (Flujo.Y + tRgb.Interval.TotalSeconds / Cfg.Velocidad * 0.5) % 0.5; };
         tMouse.Tick += (s, e) => { if (!abierta && MonitorDelMouse() != monitorH) Aplicar(); };
@@ -465,6 +465,7 @@ partial class Barra : Window
     // Rehace la barra con los ajustes y apps actuales y la vuelve a colocar.
     public void Aplicar()
     {
+        CerrarSelector();
         if (vista) return;
         Construir();
         if (franja) SoltarIconos();
@@ -557,6 +558,7 @@ partial class Barra : Window
         // Sin zoom se resalta el fondo; con zoom no (el efecto muelle ya marca cuál es).
         b.MouseEnter += (s, ev) => { if (!arrastrando && !Cfg.Zoom) b.Background = Pal.Resalte; };
         b.MouseLeave += (s, ev) => b.Background = Casi;
+        SelectorEnIcono(b, e);
         ArrastrarYClic(b, () =>
         {
             AnimarAbrir(b, ef);
@@ -739,7 +741,7 @@ partial class Barra : Window
             if (!arrastrando)
             {
                 if (Math.Abs(p.Y - inicio.Y) < 6) return;
-                arrastrando = true; el.Opacity = 0.55;
+                arrastrando = true; el.Opacity = 0.55; CerrarSelector();
                 if (alEmpezar != null) alEmpezar();
             }
             Reordenar(el, p.Y);
@@ -856,6 +858,7 @@ partial class Barra : Window
     // ================================================================ abrir apps
     void Abrir(Elemento e, bool admin)
     {
+        CerrarSelector();
         if (e.Falta)
         {
             if (MessageBox.Show(string.Format(T.X("«{0}» ya no está en tu computadora:\n{1}\n\n¿La quito de la barra?", "\"{0}\" is no longer on your computer:\n{1}\n\nRemove it from the bar?"), e.Nombre, e.Ruta),
@@ -1146,7 +1149,7 @@ partial class Barra : Window
 
     public void PedirEsconder()
     {
-        if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || Apps.Items.Count == 0) return;
+        if (vista || !Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || SelectorAbierto || Apps.Items.Count == 0) return;
         tEsconder.Interval = TimeSpan.FromMilliseconds(Cfg.RetrasoEsconder);
         tEsconder.Stop();
         tEsconder.Start();
@@ -1171,6 +1174,7 @@ partial class Barra : Window
         if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || Apps.Items.Count == 0) return;
         abierta = false;
         CerrarCarpeta();
+        CerrarSelector();
         QuitarEfecto();
         Ritmo();
         Deslizar(XCerrada, animar, 260, () =>

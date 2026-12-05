@@ -833,6 +833,44 @@ partial class Barra
         Apps.Quitar(0); Aplicar();
         try { File.Delete(lnkPrueba); } catch { }
 
+        // El selector de ventanas: una ventana de mentira de otro proceso (el mismo .exe que estas pruebas).
+        var hv = VentanaFalsa.Crear(true);
+        var eSel = new Elemento { Nombre = "Prueba", Ruta = System.Reflection.Assembly.GetExecutingAssembly().Location };
+        Apps.Agregar(eSel, 0); Cfg.VistaVentanas = true; Aplicar(); Mostrar(false);
+        var bSel = panel.Children.OfType<Border>().First(x => x.Tag == eSel);
+        bool laVe = false;
+        for (int i = 0; i < 20 && !laVe; i++) { List<IntPtr> lv; laVe = Ventanas.Abiertas().TryGetValue(Ventanas.ExeDe(eSel), out lv) && lv.Contains(hv); if (!laVe) System.Threading.Thread.Sleep(100); }
+        MostrarSelector(eSel, bSel);
+        ok(laVe && SelectorAbierto && SelectorTarjetas == 1 && Ventanas.Titulo(hv) == "Lateral prueba", "el selector muestra una tarjeta por ventana de la app");
+        ok(SelectorVivas == 1, "Windows dibuja la vista en vivo de la ventana");
+        // Para mirarlo a ojo: LATERAL_FOTO_SELECTOR=archivo deja el selector abierto 3 s y anota dónde quedó.
+        string foto = Environment.GetEnvironmentVariable("LATERAL_FOTO_SELECTOR");
+        if (!string.IsNullOrEmpty(foto) && selectorCaja != null)
+        {
+            var a0 = selectorCaja.PointToScreen(new Point(0, 0));
+            var a1 = selectorCaja.PointToScreen(new Point(selectorCaja.ActualWidth, selectorCaja.ActualHeight));
+            File.WriteAllText(foto, (int)a0.X + " " + (int)a0.Y + " " + (int)(a1.X - a0.X) + " " + (int)(a1.Y - a0.Y));
+            var marco = new DispatcherFrame();
+            var tf = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            tf.Tick += (s, ev) => { tf.Stop(); marco.Continue = false; };
+            tf.Start();
+            Dispatcher.PushFrame(marco);
+        }
+        PedirEsconder();
+        ok(!tEsconder.IsEnabled, "con el selector abierto la barra no se esconde");
+        CerrarVentanaDelSelector(hv);
+        bool cerrada = false;
+        for (int i = 0; i < 40 && !cerrada; i++) { System.Threading.Thread.Sleep(50); cerrada = !Ventanas.Existe(hv); }
+        ok(cerrada, "la ✕ de la tarjeta cierra la ventana");
+        CerrarSelector();
+        ok(!SelectorAbierto && SelectorTarjetas == 0, "el selector se cierra y suelta sus vistas");
+        Cfg.VistaVentanas = false;
+        PasarSobre(bSel, eSel);
+        ok(!tSelector.IsEnabled, "el selector se apaga desde Ajustes");
+        Cfg.VistaVentanas = true;
+        VentanaFalsa.Destruir(hv);
+        Apps.Quitar(Apps.Items.IndexOf(eSel)); Aplicar();
+
         // Separación, grosor del borde y el atajo que muestra u oculta.
         Cfg.Separacion = 10; Aplicar();
         var primerBoton = panel.Children.OfType<Border>().FirstOrDefault(x => x.Tag is Elemento && !((Elemento)x.Tag).Separador);
@@ -1008,17 +1046,33 @@ static class VentanaFalsa
     static readonly Dictionary<IntPtr, string> archivos = new Dictionary<IntPtr, string>();
 
     // En el otro proceso: crea la ventana, anota su número y espera a que borren el archivo (o 20 s).
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct MSG { public IntPtr h; public uint msg; public IntPtr w, l; public uint t; public int x, y; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint a, uint b, uint quitar);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+
     public static void Sola(string archivo)
     {
-        IntPtr h = CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 /* WS_POPUP */, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        // Visible: lejos de la pantalla, con tamaño, para que Windows tenga qué dibujar en su vista.
+        bool visible = archivo.EndsWith(".visible.txt");
+        IntPtr h = visible
+            ? CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 | 0x10000000 /* WS_POPUP | WS_VISIBLE */, -4000, -4000, 400, 250, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero)
+            : CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 /* WS_POPUP */, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         File.WriteAllText(archivo + ".tmp", h.ToInt64().ToString());
         File.Move(archivo + ".tmp", archivo);
-        for (int i = 0; i < 200 && File.Exists(archivo); i++) System.Threading.Thread.Sleep(100);
+        for (int i = 0; i < 400 && File.Exists(archivo) && IsWindow(h); i++)
+        {
+            MSG m;
+            while (PeekMessage(out m, IntPtr.Zero, 0, 0, 1)) { TranslateMessage(ref m); DispatchMessage(ref m); }
+            System.Threading.Thread.Sleep(50);
+        }
     }
 
-    public static IntPtr Crear()
+    public static IntPtr Crear(bool visible = false)
     {
-        string archivo = Path.Combine(Path.GetTempPath(), "lateral_ventana_" + Guid.NewGuid().ToString("N") + ".txt");
+        string archivo = Path.Combine(Path.GetTempPath(), "lateral_ventana_" + Guid.NewGuid().ToString("N") + (visible ? ".visible.txt" : ".txt"));
         Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--ventana-falsa \"" + archivo + "\"") { UseShellExecute = false });
         for (int i = 0; i < 100 && !File.Exists(archivo); i++) System.Threading.Thread.Sleep(100);
         long n;
