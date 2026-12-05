@@ -375,9 +375,8 @@ static partial class Pruebas
                 var c = new Config(apps.Dir) { Estilo = idioma == "es" ? "rgb" : "neon", Idioma = idioma };
                 T.Idioma = idioma;
                 var v = new VentanaAjustes(new Barra(c, apps, true));
-                var cont = v.Contenido;
-                ((ScrollViewer)v.Content).Content = null;
-                var marco = new Border { Background = v.Background, Width = 620, Child = cont };
+                var cont = v.Captura(idioma == "es" ? "apariencia" : "posicion");
+                var marco = new Border { Background = v.Background, Width = 900, Height = 680, Child = cont };
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
             }
@@ -694,7 +693,9 @@ partial class Barra
         Func<int> ancho = () => { Win.RECT r; Win.GetWindowRect(hwnd, out r); return r.R - r.L; };
         Mostrar(false);
         int antes = ancho();
+        v.IrA("posicion");
         ok(Pruebas.Clic(v.Contenido, "Izquierda") && Cfg.Lado == "izquierda", "Ajustes: el lado cambia a la izquierda");
+        v.IrA("apariencia");
         ok(Pruebas.Clic(v.Contenido, "Gamer GX") && Cfg.Estilo == "gx" && !Pal.Animado && !tRgb.IsEnabled, "Ajustes: el estilo GX no anima el borde");
         ok(Pruebas.Clic(v.Contenido, "Aurora") && Cfg.Estilo == "aurora" && Pal.Animado && Pruebas.Buscar(v.Contenido, "Velocidad del degradado") != null && Pruebas.Buscar(v.Contenido, "Color de acento") == null,
             "Ajustes: Aurora corre y trae su velocidad, sin color de acento");
@@ -705,8 +706,10 @@ partial class Barra
         int grande = ancho();
         Cfg.Tamano = 32; CambiarAjustes();
         ok(ancho() < grande, string.Format("Ajustes: el tamaño de los íconos cambia la barra ({0} → {1} px)", grande, ancho()));
+        v.IrA("general");
         ok(Pruebas.Clic(v.Contenido, "English") && T.Ingles && v.Title == "Lateral — Settings", "Ajustes: cambia a inglés al momento");
         ok(Pruebas.Clic(v.Contenido, "Español") && !T.Ingles, "Ajustes: y de regreso a español");
+        v.IrA("barras");
         ok(Pruebas.Clic(v.Contenido, "Restablecer ajustes") && Cfg.Estilo == "neon", "Ajustes: restablecer pide un segundo clic");
         ok(Pruebas.Clic(v.Contenido, "¿Seguro?") && Cfg.Estilo == "rgb" && Cfg.Lado == "derecha" && Cfg.Tamano == 52, "Ajustes: con el segundo clic se restablece");
         ok(Apps.Items.Count > 0, "Ajustes: restablecer no borra tus apps");
@@ -730,7 +733,7 @@ partial class Barra
             Mostrar(false); Ajustes = v;
             ok(VidrioVisible, "y vuelve al abrirse");
         }
-        v.Rehacer();
+        v.IrA("apariencia"); v.Rehacer();
         ok(Pruebas.Buscar(v.Contenido, "Difuminar lo de atrás") != null, "Ajustes: los cristales traen «Difuminar lo de atrás»");
         Cfg.Difuminar = false; CambiarAjustes();
         ok(!Pal.Vidrio && !VidrioVisible, "sin «Difuminar» no hay vidrio");
@@ -746,11 +749,14 @@ partial class Barra
 
         // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
         string dir = Apps.Dir;
+        v.IrA("barras");
         ok(Pruebas.Clic(v.Contenido, "+ Añadir barra") && Todas.Count == 2, "Ajustes: «Añadir barra» crea una segunda barra");
         var nueva = Todas.Find(x => x != this);
         ok(nueva != null && nueva.Cfg.Numero == 2 && nueva.Cfg.Lado != Cfg.Lado && File.Exists(Path.Combine(dir, "ajustes2.txt")) && nueva.Apps.Items.Count == 0,
             "la barra nueva va en otra orilla, sin apps y con su ajustes2.txt (" + (nueva != null ? nueva.Cfg.Lado : "") + ")");
         ok(Pruebas.Buscar(v.Contenido, "Barra 2 · " + (nueva != null && nueva.Cfg.Lado == "izquierda" ? "Izquierda" : "Abajo")) != null, "Ajustes muestra la pestaña de la barra 2 y la elige");
+        v.IrA("posicion");
+        ok(Pruebas.Buscar(v.Contenido, "Barra 2 · ") != null, "con varias barras, arriba se elige cuál se ajusta");
         ok(Pruebas.Clic(v.Contenido, "Abajo") && nueva.Cfg.Lado == "abajo", "la barra 2 se pasa abajo");
         Win.RECT qr; Win.GetWindowRect(nueva.hwnd, out qr);
         ok(qr.R - qr.L > qr.B - qr.T, string.Format("abajo, su ventana es ancha ({0}×{1} px)", qr.R - qr.L, qr.B - qr.T));
@@ -758,6 +764,7 @@ partial class Barra
         nueva.AgregarArchivos(new[] { Path.Combine(Environment.SystemDirectory, "notepad.exe") }, 0);
         ok(File.Exists(Path.Combine(dir, "lateral2.txt")) && Directory.Exists(Path.Combine(dir, "iconos2")) && Apps.Items.Count > 0 && Lista.Cargar(dir).Items.Count == Apps.Items.Count,
             "sus apps van a lateral2.txt e iconos2, sin tocar las de la barra 1");
+        v.IrA("barras");
         ok(Pruebas.Clic(v.Contenido, "Quitar esta barra") && Pruebas.Clic(v.Contenido, "¿Seguro?") && Todas.Count == 1 && !File.Exists(Path.Combine(dir, "ajustes2.txt"))
             && !File.Exists(Path.Combine(dir, "lateral2.txt")) && !Directory.Exists(Path.Combine(dir, "iconos2")), "«Quitar esta barra» (dos clics) la cierra y borra sus archivos");
         ok(Pruebas.Buscar(v.Contenido, "Barra 1 · ") != null, "y Ajustes vuelve a la barra 1");
