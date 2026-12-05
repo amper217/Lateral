@@ -549,6 +549,20 @@ partial class Barra
         Mostrar(false);
         ok(Math.Abs(mover.X) < 0.01 && ancho() > 60, "y se abre");
 
+        // Con zoom, el ícono crecido (122 %) tiene que caber dentro del ScrollViewer, que recorta lo que se sale.
+        foreach (int tam in new[] { 32, 40, 52, 72 })
+        {
+            Cfg.Tamano = tam; Aplicar(); Mostrar(false); UpdateLayout();
+            var rollo = (FrameworkElement)panel.Parent;
+            FrameworkElement ic = null;
+            foreach (FrameworkElement el in panel.Children) if (el.Tag is Elemento && !((Elemento)el.Tag).Separador) { ic = el; break; }
+            var r = ic.TransformToAncestor(rollo).TransformBounds(new Rect(0, 0, ic.ActualWidth, ic.ActualHeight));
+            double dx = r.Width * 0.11, dy = r.Height * 0.11;
+            r.Inflate(dx, dy);
+            ok(r.Left >= -0.5 && r.Top >= -0.5 && r.Right <= rollo.ActualWidth + 0.5, string.Format("con zoom, el ícono de {0} px crece sin recortarse ({1:0.#} a {2:0.#} de {3:0.#})", tam, r.Left, r.Right, rollo.ActualWidth));
+        }
+        Cfg.Tamano = 52; Aplicar();
+
         Cfg.Esconder = false; Aplicar(); Esconder(false);
         ok(abierta && !franja, "con «siempre visible» no se esconde");
         Cfg.Esconder = true;

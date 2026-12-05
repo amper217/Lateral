@@ -17,3 +17,7 @@ prueba_*.txt
 
 # El zip del Release (lo arma empaquetar.ps1)
 dist/
+
+# Accesos copiados de la barra vieja (personales)
+accesos/
+lateral.txt.antes_de_importar

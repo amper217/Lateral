@@ -269,10 +269,14 @@ partial class Barra : Window
         panel = new StackPanel { Background = Brushes.Transparent };
         foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
         if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
+        // El ScrollViewer recorta lo que se sale de él: con zoom, el panel lleva un margen por donde crece el ícono
+        // (y el ScrollViewer otro tanto menos, para que la barra mida lo mismo).
+        double z = Cfg.Zoom ? Math.Ceiling((Cfg.Tamano + 8) * 0.11) + 1 : 0;
+        panel.Margin = new Thickness(z, z, z, z);
         var rollo = new ScrollViewer
         {
             Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Focusable = false, Margin = new Thickness(Hueco + 9, Hueco + 14, Hueco + 9, Hueco + 14)
+            Focusable = false, Margin = new Thickness(Math.Max(2, Hueco + 9 - z), Math.Max(2, Hueco + 14 - z), Math.Max(2, Hueco + 9 - z), Math.Max(2, Hueco + 14 - z))
         };
         decor = new Canvas { IsHitTestVisible = false };
         capa = new Canvas { IsHitTestVisible = false };
