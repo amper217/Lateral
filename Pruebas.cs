@@ -355,6 +355,12 @@ static partial class Pruebas
             otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "claro", Forma = "redondeada", Tamano = 72, Opacidad = 100 }, apps));
             otras.Children.Add(Abierta(new Config(apps.Dir) { Estilo = "neon", Acento = "#FF7A1A", Tamano = 32, Opacidad = 60 }, apps));
             Guardar(Fondo(otras, "otras"), Path.Combine(dir, "vista_otras.png"));
+            // El efecto muelle con el mouse sobre el tercer ícono, en varios estilos y a los dos lados.
+            var muelle = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10) };
+            muelle.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "rgb" }, apps, 2));
+            muelle.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal", Acento = "#8E5CFF", Tamano = 40 }, apps, 4));
+            muelle.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_blanco", Forma = "redondeada", Lado = "izquierda" }, apps, 1));
+            Guardar(Fondo(muelle, "muelle"), Path.Combine(dir, "vista_muelle.png"));
             // La ventana de Ajustes, en español y en inglés.
             foreach (var idioma in new[] { "es", "en" })
             {
@@ -396,6 +402,20 @@ static partial class Pruebas
         var caja = b.Caja;
         ((Panel)caja.Parent).Children.Remove(caja);
         return new Border { Child = caja, Margin = new Thickness(Barra.MargenFuera) };
+    }
+
+    static FrameworkElement ConMuelle(Config c, Lista apps, int indice)
+    {
+        var b = new Barra(c, apps, true);
+        b.Flujo.Y = 0.12;
+        var caja = b.Caja;
+        ((Panel)caja.Parent).Children.Remove(caja);
+        var borde = new Border { Child = caja, Margin = new Thickness(b.Fuera) };
+        borde.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        borde.Arrange(new Rect(borde.DesiredSize));
+        borde.UpdateLayout();
+        b.EfectoEn(indice);
+        return borde;
     }
 
     // Escondida: solo se ve la franja de 9 px, pegada al borde del monitor.
@@ -549,18 +569,31 @@ partial class Barra
         Mostrar(false);
         ok(Math.Abs(mover.X) < 0.01 && ancho() > 60, "y se abre");
 
-        // Con zoom, el ícono crecido (122 %) tiene que caber dentro del ScrollViewer, que recorta lo que se sale.
-        foreach (int tam in new[] { 32, 40, 52, 72 })
-        {
-            Cfg.Tamano = tam; Aplicar(); Mostrar(false); UpdateLayout();
-            var rollo = (FrameworkElement)panel.Parent;
-            FrameworkElement ic = null;
-            foreach (FrameworkElement el in panel.Children) if (el.Tag is Elemento && !((Elemento)el.Tag).Separador) { ic = el; break; }
-            var r = ic.TransformToAncestor(rollo).TransformBounds(new Rect(0, 0, ic.ActualWidth, ic.ActualHeight));
-            double dx = r.Width * 0.11, dy = r.Height * 0.11;
-            r.Inflate(dx, dy);
-            ok(r.Left >= -0.5 && r.Top >= -0.5 && r.Right <= rollo.ActualWidth + 0.5, string.Format("con zoom, el ícono de {0} px crece sin recortarse ({1:0.#} a {2:0.#} de {3:0.#})", tam, r.Left, r.Right, rollo.ActualWidth));
-        }
+        // Efecto muelle: con el mouse sobre un ícono crece a 1.8x y sobresale hacia la pantalla, el de junto a 1.4x,
+        // no se enciman, todo cabe en la ventana y al salir el mouse vuelven a su tamaño.
+        foreach (var lado in new[] { "derecha", "izquierda" })
+            foreach (int tam in new[] { 32, 52, 72 })
+            {
+                Cfg.Lado = lado; Cfg.Tamano = tam; Aplicar(); Mostrar(false); UpdateLayout();
+                int k = -1;
+                for (int i = 0; i + 1 < efectos.Count; i++) if (efectos[i].Icono && efectos[i + 1].Icono) { k = i; break; }
+                var el = efectos[k].El;
+                mouseY = el.TranslatePoint(new Point(0, el.ActualHeight / 2), panel).Y;
+                AplicarEfecto(1); UpdateLayout();
+                Func<int, Rect> caja = i => efectos[i].El.TransformToAncestor(raiz).TransformBounds(new Rect(0, 0, efectos[i].El.ActualWidth, efectos[i].El.ActualHeight));
+                Rect r = caja(k), v = caja(k + 1);
+                double orillaCaja = lado == "derecha" ? Canvas.GetLeft(Caja) : Canvas.GetLeft(Caja) + Caja.ActualWidth;
+                bool sobresale = lado == "derecha" ? r.Left < orillaCaja - 10 : r.Right > orillaCaja + 10;
+                ok(Math.Abs(efectos[k].S.ScaleX - ZoomMax) < 0.01 && Math.Abs(efectos[k + 1].S.ScaleX - (1 + (ZoomMax - 1) / 2)) < 0.01 && sobresale
+                    && r.Bottom <= v.Top + 0.5 && r.Left >= -0.5 && r.Right <= raiz.Width + 0.5 && r.Top >= -0.5 && r.Bottom <= raiz.Height + 0.5,
+                    string.Format("muelle {0} {1} px: crece a {2:0.##}x, el vecino a {3:0.##}x, sobresale y cabe ({4:0}–{5:0} de {6:0} px)",
+                        lado, tam, efectos[k].S.ScaleX, efectos[k + 1].S.ScaleX, r.Left, r.Right, raiz.Width));
+                mouseY = double.NaN; AplicarEfecto(1);
+                bool igual = true;
+                foreach (var ef in efectos) if (ef.S.ScaleX != 1 || ef.T.Y != 0) igual = false;
+                ok(igual, "muelle " + lado + " " + tam + " px: al salir el mouse todo vuelve a su tamaño");
+            }
+        Cfg.Lado = "derecha";
         Cfg.Tamano = 52; Aplicar();
 
         Cfg.Esconder = false; Aplicar(); Esconder(false);
@@ -569,6 +602,14 @@ partial class Barra
         while (Apps.Items.Count > 0) Apps.Quitar(0);
         Aplicar(); Esconder(false);
         ok(abierta && !franja && panel.Children.Count == 1, "sin apps no se esconde y muestra «Suelta aquí tus apps»");
+    }
+
+    // Para las vistas: el efecto muelle como si el mouse estuviera sobre el elemento "indice".
+    public void EfectoEn(int indice)
+    {
+        var el = efectos[indice].El;
+        mouseY = el.TranslatePoint(new Point(0, el.ActualHeight / 2), panel).Y;
+        AplicarEfecto(1);
     }
 
     // La ventana de Ajustes sin mostrarla: cada clic cambia la barra al momento.

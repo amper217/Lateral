@@ -121,7 +121,8 @@ partial class Barra : Window
     readonly bool vista;                    // solo para dibujar en PNG (--vista): sin eventos ni ventana real
     public const double Asoma = 9;          // px que se ven cuando está escondida
     public const double Hueco = 4;          // espacio para el brillo del borde, dentro de la caja
-    public const double MargenFuera = 18;   // espacio transparente hacia la pantalla (y arriba y abajo): para el zoom
+    public const double MargenFuera = 18;   // espacio transparente hacia la pantalla (y arriba y abajo), sin zoom
+    public const double ZoomMax = 1.8;      // efecto muelle: el ícono bajo el mouse crece a 1.8x y sus vecinos a la mitad (1.4x)
     public const double MargenBorde = 5;    // espacio entre la caja y el borde del monitor
     static readonly Brush Casi = Congelado(new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));   // invisible pero recibe el mouse
 
@@ -130,6 +131,8 @@ partial class Barra : Window
     public Grid Caja;
     Canvas decor, capa;
     StackPanel panel;
+    TranslateTransform desliza;             // el desplazamiento cuando no caben todas las apps (rueda del mouse)
+    double desborde;                        // cuánto no cabe (0 = caben todas)
     Border marca;
     readonly TranslateTransform mover = new TranslateTransform();
     public readonly TranslateTransform Flujo = new TranslateTransform();
@@ -146,6 +149,10 @@ partial class Barra : Window
         tRevisar = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
 
     static T Congelado<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
+    // Margen transparente alrededor de la caja: con zoom, lo bastante ancho para que el ícono crecido quepa al sobresalir.
+    // Es transparente del todo (alfa 0), así que los clics pasan a lo que hay detrás.
+    public double Fuera { get { return Cfg.Zoom ? Math.Max(MargenFuera, Math.Ceiling((ZoomMax - 1) * (Cfg.Tamano + 32)) + 6) : MargenFuera; } }
 
     public Barra(Config cfg, Lista apps, bool vista)
     {
@@ -185,7 +192,7 @@ partial class Barra : Window
         MouseLeave += (s, e) => { tMostrar.Stop(); PedirEsconder(); };
         MouseRightButtonUp += (s, e) => { if (!e.Handled) { e.Handled = true; MenuGeneral(); } };
         AllowDrop = true;
-        DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { tEsconder.Stop(); tMostrar.Stop(); Mostrar(true); } };
+        DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { tEsconder.Stop(); tMostrar.Stop(); QuitarEfecto(); Mostrar(true); } };
         DragOver += (s, e) =>
         {
             bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
@@ -266,35 +273,56 @@ partial class Barra : Window
         Pal = Estilos.Hacer(Cfg, Flujo);
         bool izq = Cfg.Lado == "izquierda";
         imagenes.Clear();
-        panel = new StackPanel { Background = Brushes.Transparent };
+        // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
+        panel = new StackPanel { Background = Casi };
+        efectos.Clear(); mouseY = double.NaN; estiradoArriba = estiradoAbajo = 0;
         foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
         if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
-        // El ScrollViewer recorta lo que se sale de él: con zoom, el panel lleva un margen por donde crece el ícono
-        // (y el ScrollViewer otro tanto menos, para que la barra mida lo mismo).
-        double z = Cfg.Zoom ? Math.Ceiling((Cfg.Tamano + 8) * 0.11) + 1 : 0;
-        panel.Margin = new Thickness(z, z, z, z);
-        var rollo = new ScrollViewer
+        // Sin ScrollViewer: recorta todo lo que se sale y el ícono crecido no podría sobresalir. Si no caben todas,
+        // se recorta solo de arriba y abajo y se desplaza con la rueda.
+        desliza = new TranslateTransform();
+        panel.RenderTransform = desliza;
+        var marco = new Canvas { Margin = new Thickness(Hueco + 9, Hueco + 14, Hueco + 9, Hueco + 14) };
+        marco.Children.Add(panel);
+        double maxAlto = vista ? 4000 : Math.Max(120, ElegirMonitor().Trabajo.Height - 2 * Fuera + 8);
+        panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double pw = Math.Ceiling(panel.DesiredSize.Width), ph = Math.Ceiling(panel.DesiredSize.Height);
+        marco.Width = pw;
+        marco.Height = Math.Max(20, Math.Min(ph, maxAlto - 2 * (Hueco + 14)));
+        desborde = Math.Max(0, ph - marco.Height);
+        if (desborde > 0)
         {
-            Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Focusable = false, Margin = new Thickness(Math.Max(2, Hueco + 9 - z), Math.Max(2, Hueco + 14 - z), Math.Max(2, Hueco + 9 - z), Math.Max(2, Hueco + 14 - z))
+            var clip = new RectangleGeometry(new Rect(-1000, 0, pw + 2000, marco.Height)); clip.Freeze();
+            marco.Clip = clip;
+        }
+        marco.MouseWheel += (s, ev) =>
+        {
+            if (desborde <= 0) return;
+            desliza.Y = Math.Max(-desborde, Math.Min(0, desliza.Y + ev.Delta / 3.0));
+            mouseY = ev.GetPosition(panel).Y; ActivarEfecto();
+            ev.Handled = true;
         };
+        if (!vista)
+        {
+            panel.MouseMove += (s, ev) => { if (!Cfg.Zoom || arrastrando) return; mouseY = ev.GetPosition(panel).Y; ActivarEfecto(); };
+            panel.MouseLeave += (s, ev) => { mouseY = double.NaN; ActivarEfecto(); };
+        }
         decor = new Canvas { IsHitTestVisible = false };
         capa = new Canvas { IsHitTestVisible = false };
         marca = new Border { Height = 3, Background = Pal.Borde, Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(1.5) };
         capa.Children.Add(marca);
         Caja = new Grid { RenderTransform = mover };
         Caja.Children.Add(decor);
-        Caja.Children.Add(rollo);
+        Caja.Children.Add(marco);
         Caja.Children.Add(capa);
         var cfg = Cfg; var pal = Pal; var dec = decor;
         Caja.SizeChanged += (s, e) => Estilos.Dibujar(dec, e.NewSize.Width, e.NewSize.Height, cfg, pal, izq);
         raiz.Children.Clear();
         raiz.Children.Add(pegado);
         raiz.Children.Add(Caja);
-        double maxAlto = vista ? 4000 : Math.Max(120, ElegirMonitor().Trabajo.Height - 2 * MargenFuera + 8);
-        Caja.Measure(new Size(double.PositiveInfinity, maxAlto));
+        Caja.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         cajaW = Math.Ceiling(Caja.DesiredSize.Width);
-        cajaH = Math.Ceiling(Math.Min(maxAlto, Caja.DesiredSize.Height));
+        cajaH = Math.Ceiling(Caja.DesiredSize.Height);
         Caja.Width = cajaW; Caja.Height = cajaH;
     }
 
@@ -310,7 +338,7 @@ partial class Barra : Window
         if (!Cfg.Esconder && !abierta) Mostrar(false);
     }
 
-    int Px(int t) { return (int)Math.Ceiling(t * escala * (Cfg.Zoom ? 1.22 : 1)); }
+    int Px(int t) { return (int)Math.Ceiling(t * escala * (Cfg.Zoom ? ZoomMax : 1)); }
 
     FrameworkElement Boton(Elemento e)
     {
@@ -332,38 +360,27 @@ partial class Barra : Window
                 Text = e.Nombre, FontSize = 11, Foreground = Pal.Texto, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = t + 24,
                 TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0)
             });
-        var escalaT = new ScaleTransform(1, 1);
         var b = new Border
         {
-            Child = contenido, Padding = new Thickness(4), Margin = new Thickness(0, 1, 0, 1), Background = Brushes.Transparent, Cursor = Cursors.Hand,
-            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = escalaT, CornerRadius = new CornerRadius(Cfg.Forma == "redondeada" ? 10 : 0), Tag = e
+            Child = contenido, Padding = new Thickness(4), Margin = new Thickness(0, 1, 0, 1), Background = Casi, Cursor = Cursors.Hand,
+            CornerRadius = new CornerRadius(Cfg.Forma == "redondeada" ? 10 : 0), Tag = e
         };
+        var ef = NuevoEfecto(b, true);
         if (Cfg.Nombres == "pasar")
         {
             b.ToolTip = Estilos.Globo(e.Nombre + (e.Falta ? T.X(" (ya no está)", " (missing)") : ""), Pal, Cfg.Lado == "izquierda");
-            ToolTipService.SetInitialShowDelay(b, 150);
+            ToolTipService.SetInitialShowDelay(b, Cfg.Zoom ? 260 : 150);   // con zoom, cuando el ícono ya creció
         }
         if (vista) return b;
 
-        Action<double> zoom = v =>
-        {
-            if (!Cfg.Zoom) return;
-            var a = new DoubleAnimation(v, TimeSpan.FromMilliseconds(140)) { EasingFunction = new CubicEase() };
-            escalaT.BeginAnimation(ScaleTransform.ScaleXProperty, a);
-            escalaT.BeginAnimation(ScaleTransform.ScaleYProperty, a);
-        };
-        b.MouseEnter += (s, ev) => { if (arrastrando) return; b.Background = Pal.Resalte; zoom(1.22); };
-        b.MouseLeave += (s, ev) => { b.Background = Brushes.Transparent; zoom(1.0); };
+        // Sin zoom se resalta el fondo; con zoom no (el efecto muelle ya marca cuál es).
+        b.MouseEnter += (s, ev) => { if (!arrastrando && !Cfg.Zoom) b.Background = Pal.Resalte; };
+        b.MouseLeave += (s, ev) => b.Background = Casi;
         ArrastrarYClic(b, () =>
         {
-            if (Cfg.Zoom)
-            {
-                var rebote = new DoubleAnimation(1.22, 0.9, TimeSpan.FromMilliseconds(110)) { AutoReverse = true };
-                escalaT.BeginAnimation(ScaleTransform.ScaleXProperty, rebote);
-                escalaT.BeginAnimation(ScaleTransform.ScaleYProperty, rebote);
-            }
+            if (Cfg.Zoom) { ef.S.ScaleX *= 0.82; ef.S.ScaleY = ef.S.ScaleX; ActivarEfecto(); }   // rebote al abrir
             Abrir(e, false);
-        }, () => { b.Background = Brushes.Transparent; zoom(1.0); });
+        }, () => { b.Background = Casi; QuitarEfecto(); });
         b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuApp(e); };
         return b;
     }
@@ -371,7 +388,8 @@ partial class Barra : Window
     FrameworkElement Separador(Elemento e)
     {
         var linea = new Border { Height = 2, Margin = new Thickness(8, 0, 8, 0), Background = Pal.Separador, Opacity = Pal.Brillo ? 0.55 : 1, VerticalAlignment = VerticalAlignment.Center };
-        var b = new Border { Height = 16, Background = Brushes.Transparent, Child = linea, Tag = e };
+        var b = new Border { Height = 16, Background = Casi, Child = linea, Tag = e };
+        NuevoEfecto(b, false);
         if (vista) return b;
         ArrastrarYClic(b, null, null);
         b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuSeparador(e); };
@@ -402,6 +420,126 @@ partial class Barra : Window
         }
         sp.Children.Add(boton);
         return sp;
+    }
+
+    // ================================================================ efecto muelle
+    // El ícono bajo el mouse crece a ZoomMax y sobresale hacia la pantalla; los de junto crecen la mitad y los demás
+    // se apartan para que nada se encime. Se calcula con la altura del mouse y se acerca suave cuadro a cuadro;
+    // solo corre mientras se mueve algo (CompositionTarget.Rendering se suelta al llegar).
+    class Efecto { public FrameworkElement El; public ScaleTransform S; public TranslateTransform T; public bool Icono; }
+    readonly List<Efecto> efectos = new List<Efecto>();
+    double mouseY = double.NaN;
+    bool efectoActivo;
+    double estiradoArriba, estiradoAbajo;   // cuánto se estiró el fondo para que quepan los íconos crecidos
+
+    Efecto NuevoEfecto(FrameworkElement el, bool icono)
+    {
+        var ef = new Efecto { El = el, S = new ScaleTransform(1, 1), T = new TranslateTransform(), Icono = icono };
+        var g = new TransformGroup();
+        g.Children.Add(ef.S); g.Children.Add(ef.T);
+        el.RenderTransform = g;
+        // Crece desde la orilla pegada al borde del monitor, así sobresale hacia la pantalla.
+        el.RenderTransformOrigin = new Point(Cfg.Lado == "izquierda" ? 0 : 1, 0.5);
+        efectos.Add(ef);
+        return ef;
+    }
+
+    void ActivarEfecto()
+    {
+        if (efectoActivo || vista) return;
+        efectoActivo = true;
+        CompositionTarget.Rendering += PasoEfecto;
+    }
+
+    // Vuelve todo a su tamaño al instante (al arrastrar o esconderse).
+    void QuitarEfecto()
+    {
+        mouseY = double.NaN;
+        if (efectoActivo) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; }
+        foreach (var ef in efectos) { ef.S.ScaleX = ef.S.ScaleY = 1; ef.T.Y = 0; Panel.SetZIndex(ef.El, 0); }
+        Estirar(0, 0);
+    }
+
+    // Como el muelle de Mac: mientras los íconos crecen, el fondo de la barra se alarga arriba y abajo para contenerlos.
+    void Estirar(double arriba, double abajo)
+    {
+        if (decor == null || Caja == null) return;
+        arriba = Math.Ceiling(arriba); abajo = Math.Ceiling(abajo);
+        if (arriba == estiradoArriba && abajo == estiradoAbajo) return;
+        estiradoArriba = arriba; estiradoAbajo = abajo;
+        decor.Margin = new Thickness(0, -arriba, 0, -abajo);
+        Estilos.Dibujar(decor, cajaW, cajaH + arriba + abajo, Cfg, Pal, Cfg.Lado == "izquierda");
+    }
+
+    void PasoEfecto(object s, EventArgs e) { if (AplicarEfecto(SystemParameters.ClientAreaAnimation ? 0.3 : 1)) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; } }
+
+    // Mueve cada escala y desplazamiento una fracción "paso" hacia su destino. Devuelve true si ya todo llegó.
+    public bool AplicarEfecto(double paso)
+    {
+        int n = efectos.Count;
+        if (n == 0) return true;
+        var alto = new double[n]; var arriba = new double[n];
+        double y = 0, ref1 = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var el = efectos[i].El;
+            alto[i] = el.ActualHeight + el.Margin.Top + el.Margin.Bottom;
+            arriba[i] = y; y += alto[i];
+            if (efectos[i].Icono && ref1 == 0) ref1 = alto[i];
+        }
+        if (ref1 <= 0) ref1 = 1;
+        var meta = new double[n]; var extra = new double[n];
+        bool hay = Cfg.Zoom && !double.IsNaN(mouseY);
+        for (int i = 0; i < n; i++)
+        {
+            meta[i] = 1;
+            if (hay && efectos[i].Icono)
+            {
+                double d = Math.Abs(mouseY - (arriba[i] + alto[i] / 2)) / ref1;
+                meta[i] = 1 + (ZoomMax - 1) * Math.Max(0, 1 - d / 2);   // 1.8 bajo el mouse, 1.4 a un ícono, 1 a dos
+            }
+            extra[i] = (meta[i] - 1) * alto[i];
+        }
+        // El punto bajo el mouse se queda quieto: lo de arriba sube y lo de abajo baja.
+        double ajuste = 0;
+        if (hay)
+        {
+            double antes = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (mouseY < arriba[i] + alto[i] || i == n - 1)
+                {
+                    double u = Math.Max(0, Math.Min(1, (mouseY - arriba[i]) / Math.Max(1, alto[i])));
+                    ajuste = -(antes + u * extra[i]);
+                    break;
+                }
+                antes += extra[i];
+            }
+        }
+        bool listo = true;
+        double acum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var ef = efectos[i];
+            double ty = hay ? acum + extra[i] / 2 + ajuste : 0;
+            acum += extra[i];
+            double sx = ef.S.ScaleX + (meta[i] - ef.S.ScaleX) * paso;
+            double tt = ef.T.Y + (ty - ef.T.Y) * paso;
+            if (Math.Abs(meta[i] - sx) < 0.003) sx = meta[i]; else listo = false;
+            if (Math.Abs(ty - tt) < 0.3) tt = ty; else listo = false;
+            ef.S.ScaleX = ef.S.ScaleY = sx;
+            ef.T.Y = tt;
+            Panel.SetZIndex(ef.El, (int)Math.Round(sx * 100));
+        }
+        // Hasta dónde llegan ahora el primero y el último (con el desplazamiento de la rueda): eso se estira el fondo.
+        if (desborde <= 0)
+        {
+            var a = efectos[0]; var z = efectos[n - 1];
+            double top = arriba[0] + a.T.Y - (a.S.ScaleY - 1) * alto[0] / 2;
+            double fondo = arriba[n - 1] + alto[n - 1] + z.T.Y + (z.S.ScaleY - 1) * alto[n - 1] / 2;
+            Estirar(Math.Max(0, -top), Math.Max(0, fondo - y));
+        }
+        return listo;
     }
 
     // ================================================================ arrastrar para reordenar, clic para abrir
@@ -761,7 +899,7 @@ partial class Barra : Window
 
     // Posición de la caja dentro de la ventana: abierta, escondida con la ventana completa, o en la franja (ventana chica).
     double XCerrada { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : cajaW + MargenBorde - Asoma; } }
-    double XFranja { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : -MargenFuera; } }
+    double XFranja { get { return Cfg.Lado == "izquierda" ? Asoma - cajaW - MargenBorde : -Fuera; } }
 
     public void Mostrar(bool animar)
     {
@@ -777,6 +915,7 @@ partial class Barra : Window
     {
         if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || Ajustes != null || Apps.Items.Count == 0) return;
         abierta = false;
+        QuitarEfecto();
         Ritmo();
         Deslizar(XCerrada, animar, 260, () =>
         {
@@ -814,16 +953,16 @@ partial class Barra : Window
         var m = ElegirMonitor();
         monitorH = m.H;
         bool izq = Cfg.Lado == "izquierda";
-        double fullW = cajaW + MargenFuera + MargenBorde, alto = cajaH + 2 * MargenFuera;
+        double fuera = Fuera, fullW = cajaW + fuera + MargenBorde, alto = cajaH + 2 * fuera;
         var wa = m.Trabajo;
         double top;
-        if (Cfg.Altura == "arriba") top = wa.Top - MargenFuera + 10;
-        else if (Cfg.Altura == "abajo") top = wa.Bottom - alto + MargenFuera - 10;
+        if (Cfg.Altura == "arriba") top = wa.Top - fuera + 10;
+        else if (Cfg.Altura == "abajo") top = wa.Bottom - alto + fuera - 10;
         else top = wa.Top + (wa.Height - alto) / 2;
         double w = franja ? Asoma : fullW;
         double left = izq ? wa.Left : wa.Right - w;
-        Canvas.SetLeft(Caja, izq ? MargenBorde : MargenFuera);
-        Canvas.SetTop(Caja, MargenFuera);
+        Canvas.SetLeft(Caja, izq ? MargenBorde : fuera);
+        Canvas.SetTop(Caja, fuera);
         double orilla = MargenBorde + Hueco + 1;
         pegado.Width = orilla; pegado.Height = alto;
         Canvas.SetLeft(pegado, izq ? 0 : fullW - orilla);
