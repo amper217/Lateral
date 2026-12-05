@@ -51,7 +51,7 @@ partial class Barra : Window
         if (a0 == "--prueba-iconos") return Pruebas.Iconos(a1 ?? Path.Combine(Dir, "pruebas\\iconos"));
         if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
         if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
-        if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha", args.Length > 4 ? args[4] : "punta");
+        if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha", args.Length > 4 ? args[4] : "punta", args.Length > 5 ? args[5] : "");
         if (a0 == "--buscar-actualizacion")
         {
             string r;
@@ -334,6 +334,7 @@ partial class Barra : Window
         {
             if (tGuardar.IsEnabled) GuardarAjustes();
             QuitarEfecto();
+            CerrarCarpeta();
             SeguirVidrio(false);
             QuitarVidrio();
             Todas.Remove(this);
@@ -772,6 +773,8 @@ partial class Barra : Window
                 "Lateral", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Quitar(e);
             return;
         }
+        // Una carpeta muestra sus archivos junto a la barra (a menos que en Ajustes se prefiera el Explorador).
+        if (!admin && Cfg.Carpetas == "barra" && EsCarpeta(e)) { AbrirCarpeta(e); return; }
         string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
         try
         {
@@ -891,7 +894,9 @@ partial class Barra : Window
         int i = Apps.Items.IndexOf(e);
         var ops = new List<KeyValuePair<string, Action>>();
         ops.Add(Op(T.X("Abrir", "Open"), () => Abrir(e, false)));
-        if (!e.Falta) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
+        if (EsCarpeta(e))
+            ops.Add(Op(T.X("Abrir en el Explorador", "Open in File Explorer"), () => { try { Process.Start("explorer.exe", "\"" + RutaReal(e) + "\""); } catch { } PedirEsconder(); }));
+        else if (!e.Falta) ops.Add(Op(T.X("Abrir como administrador", "Run as administrator"), () => Abrir(e, true)));
         ops.Add(Op(T.X("Abrir ubicación", "Open file location"), () => AbrirUbicacion(e)));
         ops.Add(Op(null, null));
         ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
@@ -1027,6 +1032,7 @@ partial class Barra : Window
     {
         if (!Cfg.Esconder || !abierta || menuAbierto || arrastrando || AjustesALaVista || Apps.Items.Count == 0) return;
         abierta = false;
+        CerrarCarpeta();
         QuitarEfecto();
         Ritmo();
         Deslizar(XCerrada, animar, 260, () =>

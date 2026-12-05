@@ -68,7 +68,7 @@ partial class Barra
         catch { return true; }
     }
 
-    static Comp.Compositor ElCompositor()
+    public static Comp.Compositor ElCompositor()
     {
         if (compositor != null) return compositor;
         // El compositor pide una cola de despacho en el hilo de la interfaz.
@@ -250,6 +250,64 @@ partial class Barra
     }
 
     void AlDibujarVidrio(object s, EventArgs e) { ActualizarVidrio(); }
+}
+
+// Vidrio suelto para ventanas que no son la barra (el panel de una carpeta): un rectángulo redondeado difuminado
+// justo debajo de otra ventana. Usa el mismo compositor que el vidrio de la barra.
+class VidrioSuelto
+{
+    HwndSource ventana;
+    DesktopWindowTarget destino;
+    Comp.SpriteVisual fondo;
+    Comp.CompositionRoundedRectangleGeometry forma;
+
+    public bool Crear()
+    {
+        if (ventana != null) return true;
+        if (!Barra.VidrioPosible || !Barra.TransparenciaDeWindows()) return false;
+        try
+        {
+            ventana = new HwndSource(new HwndSourceParameters("LateralVidrio")
+            {
+                WindowStyle = unchecked((int)0x80000000),
+                ExtendedWindowStyle = 0x00200000 | 0x08000000 | 0x00000080 | 0x00080000 | 0x00000020 | 0x00000008,
+                PositionX = -10000, PositionY = 0, Width = 1, Height = 1, UsesPerPixelOpacity = false
+            });
+            int si = 1;
+            Win.DwmSetWindowAttribute(ventana.Handle, 17, ref si, 4);
+            var c = Barra.ElCompositor();
+            IntPtr p;
+            Marshal.ThrowExceptionForHR(((Win.ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(ventana.Handle, false, out p));
+            try { destino = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(p); }
+            finally { Marshal.Release(p); }
+            fondo = c.CreateSpriteVisual();
+            fondo.Brush = c.CreateHostBackdropBrush();
+            forma = c.CreateRoundedRectangleGeometry();
+            fondo.Clip = c.CreateGeometricClip(forma);
+            destino.Root = fondo;
+            return true;
+        }
+        catch (Exception ex) { Barra.Log("el vidrio del panel no se pudo crear: " + ex.Message); Quitar(); return false; }
+    }
+
+    // Debajo de "encima", en el rectángulo de pantalla (píxeles) con esquinas de "radio" píxeles.
+    public void Poner(IntPtr encima, int x, int y, int w, int h, double radio)
+    {
+        if (ventana == null || w < 2 || h < 2) return;
+        fondo.Size = new Vector2(w, h);
+        forma.Size = new Vector2(w, h);
+        forma.CornerRadius = new Vector2((float)radio, (float)radio);
+        Win.SetWindowPos(ventana.Handle, encima, x, y, w, h, 0x0010 | 0x0040);
+    }
+
+    public bool Visible { get { return ventana != null && Win.IsWindowVisible(ventana.Handle); } }
+
+    public void Quitar()
+    {
+        try { if (destino != null) destino.Root = null; } catch { }
+        destino = null; fondo = null; forma = null;
+        if (ventana != null) { try { ventana.Dispose(); } catch { } ventana = null; }
+    }
 }
 
 static partial class Win

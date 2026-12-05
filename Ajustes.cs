@@ -77,6 +77,7 @@ class Config
     public bool Zoom = true;               // crecen al pasar el mouse
     public bool Difuminar = true;          // cristales: difumina lo que hay detrás (vidrio de verdad)
     public string Nombres = "pasar";       // pasar, siempre, nunca
+    public string Carpetas = "barra";      // barra (sus archivos en un panel junto a la barra) o explorador
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
     public string Altura = "centro";       // centro, arriba, abajo (en las barras de arriba y abajo: izquierda, centro, derecha)
@@ -139,6 +140,7 @@ class Config
             case "zoom": if (v == "si" || v == "no") Zoom = v == "si"; break;
             case "difuminar": if (v == "si" || v == "no") Difuminar = v == "si"; break;
             case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
+            case "carpetas": if (v == "barra" || v == "explorador") Carpetas = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
             case "altura": if (v == "centro" || v == "arriba" || v == "abajo") Altura = v; break;
@@ -172,7 +174,7 @@ class Config
             "# Ajustes de Lateral. Se cambian desde la ventana de Ajustes (clic derecho en la barra > Ajustes).",
             "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
-            "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
@@ -505,6 +507,8 @@ class VentanaAjustes : Window
         ap.Children.Add(Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v)));
         ap.Children.Add(Fila(T.X("Nombres de las apps", "App names"), Opciones(new[] { "pasar", "siempre", "nunca" },
             new[] { T.X("Al pasar el mouse", "On hover"), T.X("Siempre", "Always"), T.X("Nunca", "Never") }, cfg.Nombres, v => cfg.Nombres = v)));
+        ap.Children.Add(Fila(T.X("Al abrir una carpeta", "When opening a folder"), Opciones(new[] { "barra", "explorador" },
+            new[] { T.X("Sus archivos junto a la barra", "Its files next to the bar"), T.X("El Explorador", "File Explorer") }, cfg.Carpetas, v => cfg.Carpetas = v)));
         if (Config.Corre(cfg.Estilo))
             ap.Children.Add(Fila(T.X("Animar el borde", "Animate the border"), Opciones(new[] { "siempre", "abierta", "nunca" },
                 new[] { T.X("Siempre", "Always"), T.X("Solo abierta", "Only when open"), T.X("Nunca", "Never") }, cfg.Animar, v => cfg.Animar = v),

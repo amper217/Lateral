@@ -4,11 +4,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -388,18 +390,48 @@ static partial class Pruebas
 
     // --demo <carpeta> [estilo] [lado]: una barra de verdad en la pantalla por 8 segundos, abierta y con apps de Windows,
     // con su propia carpeta (no toca la tuya). Sirve para ver el vidrio difuminado, que solo existe en el escritorio real.
-    public static int Demo(string dir, string estilo, string lado, string forma = "punta")
+    public static int Demo(string dir, string estilo, string lado, string forma = "punta", string abrir = "")
     {
         dir = Preparar(dir);
         var apps = Muestra(dir);
+        Elemento carpeta = null;
+        if (abrir == "carpeta") { carpeta = apps.Crear(CarpetaDeMuestra(dir)); apps.Agregar(carpeta, 0); }
         var c = new Config(dir) { Estilo = estilo, Lado = lado, Forma = forma, Esconder = false, Acento = "#8E5CFF", Tamano = 40 };
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var b = new Barra(c, apps, false);
         b.Iniciar(false, false, false);
         b.Show();
+        if (carpeta != null) Barra.Despues(1200, () => b.AbrirCarpeta(carpeta));
         Barra.Despues(8000, Barra.Salir);
         app.Run();
         return 0;
+    }
+
+    // Una carpeta con fotos, documentos y una subcarpeta, para el panel de carpetas.
+    public static string CarpetaDeMuestra(string dir)
+    {
+        string c = Path.Combine(dir, "Proyectos");
+        Directory.CreateDirectory(Path.Combine(c, "Fotos"));
+        Directory.CreateDirectory(Path.Combine(c, "Facturas"));
+        var colores = new[] { Color.FromRgb(0xFF, 0x7A, 0x1A), Color.FromRgb(0x2E, 0x9B, 0xFF), Color.FromRgb(0x8E, 0x5C, 0xFF), Color.FromRgb(0x22, 0xC5, 0x7A) };
+        for (int i = 0; i < colores.Length; i++)
+        {
+            var dv = new DrawingVisual();
+            using (var g = dv.RenderOpen())
+            {
+                g.DrawRectangle(new LinearGradientBrush(colores[i], Colors.White, 45), null, new Rect(0, 0, 160, 120));
+                g.DrawEllipse(Brushes.White, null, new Point(40 + 20 * i, 40), 18, 18);
+            }
+            var bmp = new RenderTargetBitmap(160, 120, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(dv);
+            global::Iconos.GuardarPng(bmp, Path.Combine(c, "Foto " + (i + 1) + ".png"));
+        }
+        File.WriteAllText(Path.Combine(c, "Notas.txt"), "Lateral");
+        File.WriteAllText(Path.Combine(c, "Presupuesto.csv"), "a,b 1,2");
+        File.WriteAllText(Path.Combine(c, "Fotos", "Viaje.txt"), "viaje");
+        string oculto = Path.Combine(c, "oculto.txt");   // escribir encima de un oculto falla: solo la primera vez
+        if (!File.Exists(oculto)) { File.WriteAllText(oculto, ""); File.SetAttributes(oculto, FileAttributes.Hidden); }
+        return c;
     }
 
     // Unas apps de Windows para las vistas y la prueba de CPU (más una que ya no existe).
@@ -732,6 +764,40 @@ partial class Barra
     }
 
     static Lista Muestra2(string dir) { return Pruebas.MuestraPublica(dir); }
+
+    // Panel de carpetas: abre la carpeta junto a la barra, entra a una subcarpeta, regresa y se cierra.
+    public void PruebaCarpeta(Action<bool, string> ok, string dir)
+    {
+        string c = Pruebas.CarpetaDeMuestra(dir);
+        var e = Apps.Crear(c);
+        Apps.Agregar(e, 0); Aplicar(); Mostrar(false);
+        ok(EsCarpeta(e) && Cfg.Carpetas == "barra", "una carpeta en la barra se reconoce como carpeta");
+        Abrir(e, false);
+        ok(CarpetaAbierta && CarpetaActual == c, "abrirla muestra el panel con sus archivos, sin el Explorador");
+        ok(CarpetaElementos == 8, "el panel trae 2 carpetas y 6 archivos, sin los ocultos (" + CarpetaElementos + ")");
+        var primera = carpetaLista.Children.OfType<Border>().First();
+        ok((string)primera.Tag == Path.Combine(c, "Facturas"), "las carpetas van primero, por nombre");
+        ok(menuAbierto, "con el panel abierto la barra no se esconde");
+        var fotos = carpetaLista.Children.OfType<Border>().First(x => (string)x.Tag == Path.Combine(c, "Fotos"));
+        fotos.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        ok(CarpetaActual == Path.Combine(c, "Fotos") && CarpetaElementos == 1 && carpetaAtras.Visibility == Visibility.Visible, "una subcarpeta se abre dentro del panel, con «‹» para regresar");
+        carpetaAtras.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        ok(CarpetaActual == c && carpetaAtras.Visibility == Visibility.Collapsed, "«‹» regresa a la carpeta de arriba");
+        var panel = carpeta.Child as FrameworkElement;
+        panel.UpdateLayout();
+        var rp = new Rect(carpeta.HorizontalOffset, carpeta.VerticalOffset, panel.ActualWidth, panel.ActualHeight);
+        var rb = EnPantalla(Caja);
+        bool pegado = Cfg.Lado == "izquierda" ? rp.Left >= rb.Right - 1 : Cfg.Lado == "derecha" ? rp.Right <= rb.Left + 1 : Cfg.Lado == "abajo" ? rp.Bottom <= rb.Top + 1 : rp.Top >= rb.Bottom - 1;
+        ok(pegado || FueraDePantalla, "el panel va junto a la barra, sin taparla");
+        CerrarCarpeta();
+        ok(!CarpetaAbierta && !menuAbierto && CarpetaActual == null, "al cerrarse, la barra puede volver a esconderse");
+        var w = new Elemento { Nombre = "System32", Ruta = @"%WINDIR%\System32" };
+        Apps.Agregar(w, 0); Aplicar(); Mostrar(false);
+        AbrirCarpeta(w);
+        ok(CarpetaElementos == CarpetaMaximo, "una carpeta enorme muestra los primeros " + CarpetaMaximo + " y avisa del resto");
+        CerrarCarpeta();
+        Apps.Quitar(0); Apps.Quitar(Apps.Items.IndexOf(e)); Aplicar();
+    }
 }
 
 static partial class Pruebas
@@ -775,7 +841,7 @@ static partial class Pruebas
             b.Iniciar(true, false, false);
             b.Loaded += (s, e) => Barra.Despues(800, () =>
             {
-                try { b.Autoprueba(Ok, dir); b.PruebaAjustes(Ok); }
+                try { b.Autoprueba(Ok, dir); b.PruebaCarpeta(Ok, dir); b.PruebaAjustes(Ok); }
                 catch (Exception ex) { Ok(false, "excepción: " + ex); }
                 // Los ajustes se guardan solos un instante después del último cambio.
                 Barra.Despues(1200, () =>

@@ -149,7 +149,16 @@ static class Iconos
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
 
-    public static BitmapSource DeShell(string ruta)
+    // Para el panel de una carpeta: miniatura (las fotos se ven) o el ícono, al tamaño pedido.
+    public static BitmapSource Miniatura(string ruta, int px)
+    {
+        try { return DeShell(ruta, Math.Max(16, px), 0 /* miniatura o ícono, ajustado */) ?? DeShellInfo(ruta); }
+        catch { return null; }
+    }
+
+    public static BitmapSource DeShell(string ruta) { return DeShell(ruta, Lado, 0x4 | 0x1); }
+
+    static BitmapSource DeShell(string ruta, int lado, int banderas)
     {
         IShellItemImageFactory f = null;
         IntPtr hbm = IntPtr.Zero;
@@ -158,7 +167,7 @@ static class Iconos
             var iid = typeof(IShellItemImageFactory).GUID;
             if (SHCreateItemFromParsingName(ruta, IntPtr.Zero, ref iid, out f) != 0 || f == null) return null;
             // 0x4 = solo el ícono (no una miniatura del contenido), 0x1 = acepta uno más grande.
-            if (f.GetImage(new TAMANO { cx = Lado, cy = Lado }, 0x4 | 0x1, out hbm) != 0 || hbm == IntPtr.Zero) return null;
+            if (f.GetImage(new TAMANO { cx = lado, cy = lado }, banderas, out hbm) != 0 || hbm == IntPtr.Zero) return null;
             return DeHbitmap(hbm);
         }
         catch { return null; }
