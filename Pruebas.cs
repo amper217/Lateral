@@ -386,6 +386,22 @@ static partial class Pruebas
         return Terminar(dir, "vista");
     }
 
+    // --demo <carpeta> [estilo] [lado]: una barra de verdad en la pantalla por 8 segundos, abierta y con apps de Windows,
+    // con su propia carpeta (no toca la tuya). Sirve para ver el vidrio difuminado, que solo existe en el escritorio real.
+    public static int Demo(string dir, string estilo, string lado)
+    {
+        dir = Preparar(dir);
+        var apps = Muestra(dir);
+        var c = new Config(dir) { Estilo = estilo, Lado = lado, Esconder = false, Acento = "#8E5CFF" };
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var b = new Barra(c, apps, false);
+        b.Iniciar(false, false, false);
+        b.Show();
+        Barra.Despues(8000, Barra.Salir);
+        app.Run();
+        return 0;
+    }
+
     // Unas apps de Windows para las vistas y la prueba de CPU (más una que ya no existe).
     public static Lista MuestraPublica(string dir) { return Muestra(dir); }
 
@@ -666,6 +682,28 @@ partial class Barra
             foreach (var f in Config.Formas) { Cfg.Estilo = e; Cfg.Forma = f; Aplicar(); }
         ok(true, "Ajustes: todos los estilos y formas se aplican sin errores");
         Cfg.Tamano = 60; Cfg.Estilo = "cristal"; CambiarAjustes();
+
+        // Vidrio de verdad (Windows 11 con transparencia): una ventana difuminada justo detrás de la barra abierta.
+        bool puede = VidrioPosible && TransparenciaDeWindows();
+        Mostrar(false); raiz.UpdateLayout(); ActualizarVidrio();
+        ok(Pal.Vidrio == puede && VidrioVisible == puede, "Cristal: " + (puede ? "el vidrio difuminado está detrás de la barra abierta" : "en este Windows se dibuja sólido, sin vidrio"));
+        if (puede)
+        {
+            Win.RECT rb, rv; Win.GetWindowRect(hwnd, out rb); Win.GetWindowRect(vidrio.Handle, out rv);
+            ok(rb.L == rv.L && rb.T == rv.T && rb.R == rv.R && rb.B == rv.B, "el vidrio ocupa el mismo lugar que la barra");
+            foreach (var f in Config.Formas) { Cfg.Forma = f; Aplicar(); Mostrar(false); }
+            ok(VidrioVisible && vidrioFondo != null && vidrioFondo.Clip != null, "el vidrio se recorta con cada forma");
+            Ajustes = null; Esconder(false);   // con Ajustes abierto la barra no se esconde
+            ok(franja && !VidrioVisible, "escondida, el vidrio también se esconde");
+            Mostrar(false); Ajustes = v;
+            ok(VidrioVisible, "y vuelve al abrirse");
+        }
+        v.Rehacer();
+        ok(Pruebas.Buscar(v.Contenido, "Difuminar lo de atrás") != null, "Ajustes: los cristales traen «Difuminar lo de atrás»");
+        Cfg.Difuminar = false; CambiarAjustes();
+        ok(!Pal.Vidrio && !VidrioVisible, "sin «Difuminar» no hay vidrio");
+        Cfg.Difuminar = true; CambiarAjustes();
+        ok(Pal.Vidrio == puede, "y vuelve al encenderlo");
 
         // Varias barras: añadir una (va a la orilla libre, con sus propios archivos), cambiarla de lado y quitarla.
         string dir = Apps.Dir;

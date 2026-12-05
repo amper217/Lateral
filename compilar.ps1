@@ -7,7 +7,12 @@ $dir = $PSScriptRoot
 $fw  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $out = "$dir\Lateral_nueva.exe"
 $refs = @("/r:$fw\WPF\PresentationFramework.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\System.Xaml.dll",
-          "/r:$fw\System.IO.Compression.dll", "/r:$fw\System.IO.Compression.FileSystem.dll")
+          "/r:$fw\System.IO.Compression.dll", "/r:$fw\System.IO.Compression.FileSystem.dll",
+          # El vidrio usa el compositor de Windows (WinRT).
+          "/r:$fw\System.Runtime.dll", "/r:$fw\System.Runtime.WindowsRuntime.dll", "/r:$fw\System.Runtime.InteropServices.WindowsRuntime.dll",
+          "/r:$fw\System.Numerics.dll", "/r:$fw\System.Numerics.Vectors.dll",
+          "/r:$env:WINDIR\System32\WinMetadata\Windows.UI.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd",
+          "/r:$env:WINDIR\System32\WinMetadata\Windows.Graphics.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.System.winmd")
 $fuentes = Get-ChildItem "$dir\*.cs" | Where-Object Name -ne 'Instalador.cs' | ForEach-Object FullName
 
 # El ícono se dibuja con el propio programa: la primera vez se compila sin ícono para poder hacerlo.

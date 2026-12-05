@@ -75,6 +75,7 @@ class Config
     public int Opacidad = 90;              // del fondo, 30 a 100 %
     public int Tamano = 52;                // de los íconos, 32 a 72
     public bool Zoom = true;               // crecen al pasar el mouse
+    public bool Difuminar = true;          // cristales: difumina lo que hay detrás (vidrio de verdad)
     public string Nombres = "pasar";       // pasar, siempre, nunca
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
@@ -136,6 +137,7 @@ class Config
             case "opacidad": if (int.TryParse(v, out n) && n >= 30 && n <= 100) Opacidad = n; break;
             case "tamano": if (int.TryParse(v, out n) && n >= 32 && n <= 72) Tamano = n; break;
             case "zoom": if (v == "si" || v == "no") Zoom = v == "si"; break;
+            case "difuminar": if (v == "si" || v == "no") Difuminar = v == "si"; break;
             case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -170,7 +172,7 @@ class Config
             "# Ajustes de Lateral. Se cambian desde la ventana de Ajustes (clic derecho en la barra > Ajustes).",
             "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
-            "zoom=" + SiNo(Zoom), "nombres=" + Nombres, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
@@ -493,6 +495,11 @@ class VentanaAjustes : Window
         if (Config.Corre(cfg.Estilo))
             ap.Children.Add(Fila(T.X("Velocidad del degradado", "Gradient speed"), Deslizador(2, 20, 22 - cfg.Velocidad, 1,
                 v => string.Format(T.X("una vuelta en {0:0} s", "one lap in {0:0} s"), 22 - v), v => cfg.Velocidad = 22 - v)));
+        if (cfg.Estilo.StartsWith("cristal"))
+            ap.Children.Add(Fila(T.X("Difuminar lo de atrás", "Blur what's behind"), Interruptor(cfg.Difuminar, v => cfg.Difuminar = v),
+                !Barra.VidrioPosible ? T.X("Necesita Windows 11: aquí el cristal se ve sólido.", "Needs Windows 11: here the glass looks solid.")
+                : Barra.TransparenciaDeWindows() ? T.X("Vidrio de verdad: lo que hay detrás se ve borroso.", "Real glass: whatever is behind looks blurred.")
+                    : T.X("Los efectos de transparencia de Windows están apagados: se ve sólido.", "Windows transparency effects are off: it looks solid.")));
         ap.Children.Add(Fila(T.X("Opacidad del fondo", "Background opacity"), Deslizador(30, 100, cfg.Opacidad, 5, v => v + " %", v => cfg.Opacidad = (int)v)));
         ap.Children.Add(Fila(T.X("Tamaño de los íconos", "Icon size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));
         ap.Children.Add(Fila(T.X("Zoom al pasar el mouse", "Zoom on hover"), Interruptor(cfg.Zoom, v => cfg.Zoom = v)));

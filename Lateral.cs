@@ -51,6 +51,7 @@ partial class Barra : Window
         if (a0 == "--prueba-iconos") return Pruebas.Iconos(a1 ?? Path.Combine(Dir, "pruebas\\iconos"));
         if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
         if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
+        if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha");
         if (a0 == "--buscar-actualizacion")
         {
             string r;
@@ -333,6 +334,8 @@ partial class Barra : Window
         {
             if (tGuardar.IsEnabled) GuardarAjustes();
             QuitarEfecto();
+            SeguirVidrio(false);
+            QuitarVidrio();
             Todas.Remove(this);
             if (Ajustes != null && Todas.Count == 0) Ajustes.Close();
             if (prueba) return;
@@ -567,6 +570,7 @@ partial class Barra : Window
         estiradoArriba = arriba; estiradoAbajo = abajo;
         decor.Margin = new Thickness(0, -arriba, 0, -abajo);
         Estilos.Dibujar(decor, cajaW, cajaH + arriba + abajo, Cfg, Pal, OrillaIzq);
+        if (Pal != null && Pal.Vidrio) { raiz.UpdateLayout(); ActualizarVidrio(); }
     }
 
     void PasoEfecto(object s, EventArgs e) { if (AplicarEfecto(SystemParameters.ClientAreaAnimation ? 0.3 : 1)) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; } }
@@ -1031,11 +1035,14 @@ partial class Barra : Window
         {
             mover.BeginAnimation(TranslateTransform.XProperty, null);
             mover.X = destino;
+            raiz.UpdateLayout(); ActualizarVidrio();
             if (fin != null) fin();
             return;
         }
         var a = new DoubleAnimation(destino, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        a.Completed += (s, e) => { SeguirVidrio(false); ActualizarVidrio(); };
         if (fin != null) a.Completed += (s, e) => fin();
+        if (Pal != null && Pal.Vidrio) SeguirVidrio(true);
         mover.BeginAnimation(TranslateTransform.XProperty, a);
     }
 
@@ -1085,6 +1092,8 @@ partial class Barra : Window
         // Mover y cambiar de tamaño en un solo paso (en pixeles reales).
         Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, (int)Math.Round(left * escala), (int)Math.Round(top * escala),
             (int)Math.Round(w * escala), (int)Math.Round(h * escala), 0x0010 /* NOACTIVATE */);
+        raiz.UpdateLayout();
+        ActualizarVidrio();
     }
 
     // ================================================================ animación del borde
@@ -1202,7 +1211,7 @@ partial class Barra : Window
         if (pc == pantallaCompleta) return;
         pantallaCompleta = pc;
         Visibility = pc ? Visibility.Hidden : Visibility.Visible;
-        if (!pc) Colocar();
+        if (!pc) Colocar(); else OcultarVidrio();
         Ritmo();
         Log(pc ? "pantalla completa: se oculta" : "pantalla completa terminó: vuelve");
     }
@@ -1272,6 +1281,10 @@ class Paleta
     public Brush Fondo, Borde, Separador, Texto, Tenue, Resalte, TipFondo;
     public Color Acento;
     public bool Brillo, Marcas, Animado;
+    public bool Vidrio;                 // difumina lo de atrás (ventana de vidrio detrás de la barra)
+    public byte Lustre;                 // el brillo blanco que cae desde arriba (alfa), solo en los cristales
+    public byte[] Filo;                 // el filo de luz: alfa en sus esquinas y lados, como Muelle
+    public Color ColorFilo = Colors.White;
     public double Grosor = 2;
 }
 
@@ -1369,41 +1382,44 @@ static class Estilos
                 p.TipFondo = Solido(Color.FromArgb(0xFA, 0xF5, 0xF6, 0xF9));
                 break;
             case "cristal":
-                var v = new LinearGradientBrush(Alfa(Color.FromRgb(0x3A, 0x42, 0x58), 0x88 * op), Alfa(Color.FromRgb(0x14, 0x17, 0x20), 0x66 * op), 90);
-                v.Freeze();
-                p.Fondo = v;
-                p.Borde = Solido(Alfa(Colors.White, 0x70));
-                p.Separador = Solido(Alfa(Colors.White, 0x50));
-                p.Grosor = 1;
-                p.Acento = acento;
-                p.Resalte = Solido(Alfa(Colors.White, 40));
-                p.TipFondo = Solido(Color.FromArgb(0xE8, 0x20, 0x24, 0x30));
-                break;
             case "cristal_oscuro":
-                // Vidrio ahumado: casi negro y translúcido, con el filo del color de acento.
-                var ah = new LinearGradientBrush(Alfa(Color.FromRgb(0x1A, 0x1B, 0x22), 0xC8 * op), Alfa(Color.FromRgb(0x02, 0x02, 0x04), 0xA8 * op), 90);
-                ah.Freeze();
-                p.Fondo = ah;
-                p.Borde = Solido(Alfa(Mas(acento, 30), 0xB4));
-                p.Separador = Solido(Alfa(acento, 0x70));
-                p.Grosor = 1.2;
-                p.Acento = acento;
-                p.Resalte = Solido(Alfa(acento, 50));
-                p.TipFondo = Solido(Color.FromArgb(0xEE, 0x10, 0x11, 0x16));
-                break;
             case "cristal_blanco":
-                // Vidrio esmerilado blanco: lechoso y translúcido, con letras oscuras.
-                var bl = new LinearGradientBrush(Alfa(Colors.White, 0xC4 * op), Alfa(Color.FromRgb(0xE4, 0xE8, 0xF2), 0x96 * op), 90);
-                bl.Freeze();
-                p.Fondo = bl;
-                p.Borde = Solido(Alfa(Colors.White, 0xE6));
-                p.Separador = Solido(Alfa(acento, 0x90));
+                // Como el vidrio de Muelle: lo de atrás difuminado, un tinte encima, un brillo que cae desde arriba
+                // y un filo de luz más fuerte en las esquinas. Sin desenfoque (o con la transparencia de Windows
+                // apagada) el tinte es más denso para que se siga leyendo.
+                bool real = c.Difuminar && Barra.VidrioPosible && Barra.TransparenciaDeWindows();
+                p.Vidrio = real;
                 p.Grosor = 1.2;
                 p.Acento = acento;
-                p.Resalte = Solido(Alfa(acento, 60));
-                p.Texto = Solido(Color.FromRgb(0x1A, 0x1D, 0x26));
-                p.Tenue = Solido(Color.FromRgb(0x5E, 0x64, 0x74));
-                p.TipFondo = Solido(Color.FromArgb(0xF2, 0xF7, 0xF8, 0xFB));
+                if (c.Estilo == "cristal_blanco")
+                {
+                    p.Fondo = Solido(real ? Alfa(Color.FromRgb(0xFA, 0xFB, 0xFD), 205 * op) : Alfa(Color.FromRgb(0xEC, 0xEE, 0xF2), 0xF0 * op));
+                    p.Lustre = 70; p.Filo = new byte[] { 210, 70, 55, 150 };
+                    p.Borde = Solido(Alfa(Colors.White, 0xE6));
+                    p.Separador = Solido(Alfa(acento, 0x90));
+                    p.Resalte = Solido(Alfa(acento, 60));
+                    p.Texto = Solido(Color.FromRgb(0x1A, 0x1D, 0x26));
+                    p.Tenue = Solido(Color.FromRgb(0x5E, 0x64, 0x74));
+                    p.TipFondo = Solido(Color.FromArgb(0xF2, 0xF7, 0xF8, 0xFB));
+                }
+                else if (c.Estilo == "cristal_oscuro")
+                {
+                    p.Fondo = Solido(real ? Alfa(Color.FromRgb(0x08, 0x08, 0x0C), 190 * op) : Alfa(Color.FromRgb(0x10, 0x11, 0x16), 0xF0 * op));
+                    p.Lustre = 28; p.Filo = new byte[] { 200, 70, 50, 150 }; p.ColorFilo = Mas(acento, 30);
+                    p.Borde = Solido(Alfa(Mas(acento, 30), 0xB4));
+                    p.Separador = Solido(Alfa(acento, 0x70));
+                    p.Resalte = Solido(Alfa(acento, 50));
+                    p.TipFondo = Solido(Color.FromArgb(0xEE, 0x10, 0x11, 0x16));
+                }
+                else
+                {
+                    p.Fondo = Solido(real ? Alfa(Color.FromRgb(0x1C, 0x1C, 0x1E), 120 * op) : Alfa(Color.FromRgb(0x26, 0x29, 0x33), 0xE8 * op));
+                    p.Lustre = 38; p.Filo = new byte[] { 150, 40, 30, 105 };
+                    p.Borde = Solido(Alfa(Colors.White, 0x70));
+                    p.Separador = Solido(Alfa(Colors.White, 0x40));
+                    p.Resalte = Solido(Alfa(Colors.White, 40));
+                    p.TipFondo = Solido(Color.FromArgb(0xE8, 0x20, 0x24, 0x30));
+                }
                 break;
         }
         return p;
@@ -1452,6 +1468,12 @@ static class Estilos
         if (w < 30 || h < 30) return;
         double i = Barra.Hueco, cw = w - 2 * i, ch = h - 2 * i;
         var forma = Forma(c.Forma, i, i, cw, ch);
+        if (p.Filo != null)
+        {
+            DibujarCristal(decor, forma, w, h, c, p, izq);
+            decor.RenderTransform = izq ? new ScaleTransform(-1, 1, w / 2, 0) : null;
+            return;
+        }
         decor.Children.Add(new Trazo { Data = forma, Fill = p.Fondo });
         if (p.Brillo)
         {
@@ -1461,8 +1483,6 @@ static class Estilos
             decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = 2 });
         }
         else decor.Children.Add(new Trazo { Data = forma, Stroke = p.Borde, StrokeThickness = p.Grosor });
-        if (c.Estilo.StartsWith("cristal"))
-            decor.Children.Add(new Trazo { Data = Forma(c.Forma, i + 1.5, i + 1.5, cw - 3, ch - 3), Stroke = new SolidColorBrush(Color.FromArgb((byte)(c.Estilo == "cristal_blanco" ? 0x70 : 0x22), 0xFF, 0xFF, 0xFF)), StrokeThickness = 1 });
         if (p.Marcas && c.Forma == "punta")
         {
             // Tramos gruesos junto a los cortes grandes y una marca a media altura, del lado de afuera.
@@ -1477,6 +1497,30 @@ static class Estilos
             decor.Children.Add(new Trazo { Data = marcas, Stroke = p.Borde, StrokeThickness = 5, StrokeEndLineCap = PenLineCap.Flat });
         }
         decor.RenderTransform = izq ? new ScaleTransform(-1, 1, w / 2, 0) : null;
+    }
+
+    // Sombra suave, el tinte, el brillo que cae desde arriba de la pantalla y el filo de luz con degradado.
+    static void DibujarCristal(System.Windows.Controls.Canvas decor, Geometry forma, double w, double h, Config c, Paleta p, bool izq)
+    {
+        decor.Children.Add(new Trazo { Data = forma, Stroke = new SolidColorBrush(Color.FromArgb(0xFF, 0, 0, 0)), StrokeThickness = 7, Opacity = 0.07 });
+        decor.Children.Add(new Trazo { Data = forma, Stroke = new SolidColorBrush(Color.FromArgb(0xFF, 0, 0, 0)), StrokeThickness = 3.5, Opacity = 0.12 });
+        decor.Children.Add(new Trazo { Data = forma, Fill = p.Fondo });
+        // "Arriba" de la pantalla, en el espacio de la barra que se arma vertical (las de arriba y abajo se giran).
+        Point de = new Point(0, 0), a = new Point(0, 1);
+        if (c.Lado == "arriba") { de = new Point(1, 0); a = new Point(0, 0); }
+        else if (c.Lado == "abajo") { de = new Point(0, 0); a = new Point(1, 0); }
+        bool hor = c.Lado == "arriba" || c.Lado == "abajo";
+        var lustre = new LinearGradientBrush { StartPoint = de, EndPoint = a };
+        lustre.GradientStops.Add(new GradientStop(Color.FromArgb(p.Lustre, 255, 255, 255), 0));
+        // En las barras verticales (largas) el brillo solo cubre la parte de arriba, como en Muelle.
+        lustre.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), hor ? 0.55 : Math.Min(0.55, 160 / Math.Max(1, h))));
+        lustre.Freeze();
+        decor.Children.Add(new Trazo { Data = forma, Fill = lustre });
+        var filo = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1), ColorInterpolationMode = ColorInterpolationMode.ScRgbLinearInterpolation };
+        double[] en = { 0, 0.35, 0.65, 1 };
+        for (int k = 0; k < 4; k++) filo.GradientStops.Add(new GradientStop(Color.FromArgb(p.Filo[k], p.ColorFilo.R, p.ColorFilo.G, p.ColorFilo.B), en[k]));
+        filo.Freeze();
+        decor.Children.Add(new Trazo { Data = forma, Stroke = filo, StrokeThickness = p.Grosor });
     }
 
     public static ToolTip Globo(string texto, Paleta p, string lado)
@@ -1585,7 +1629,7 @@ static class Pedir
 }
 
 // ======================================================================= Win32
-static class Win
+static partial class Win
 {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
