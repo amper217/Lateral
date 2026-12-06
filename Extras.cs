@@ -295,6 +295,29 @@ static class Ventanas
     public static bool Existe(IntPtr h) { return IsWindow(h); }
     // Le pide que se cierre, como la ✕ de su ventana (la app puede preguntar si guardar).
     public static void Cerrar(IntPtr h) { PostMessage(h, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero); }
+
+    // Termina a la fuerza todos los procesos de ese .exe, como "Finalizar tarea" del Administrador de tareas
+    // (no pregunta si guardar). Nunca el Explorador ni la propia barra. Devuelve cuántos terminó.
+    public static int Finalizar(string exe)
+    {
+        if (string.IsNullOrEmpty(exe)) return 0;
+        string n = System.IO.Path.GetFileName(exe).ToLowerInvariant();
+        if (n == "explorer.exe" || n == "applicationframehost.exe") return 0;
+        int yo = Process.GetCurrentProcess().Id, r = 0;
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.Id == yo || p.Id <= 4) continue;
+                if (!string.Equals(RutaDe((uint)p.Id), exe, StringComparison.OrdinalIgnoreCase)) continue;
+                p.Kill();
+                r++;
+            }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        return r;
+    }
     public static void Activar(IntPtr h)
     {
         if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
@@ -771,7 +794,6 @@ partial class Barra
 
     void MenuSuelta(Elemento e)
     {
-        var l = VentanasDe(e);
         var ops = new List<KeyValuePair<string, Action>>();
         ops.Add(Op(T.X("Fijar en la barra", "Pin to bar"), () =>
         {
@@ -780,13 +802,27 @@ partial class Barra
             GuardarApps();
             Aplicar();
         }));
-        if (l != null)
-            ops.Add(Op(l.Count > 1 ? T.X("Cerrar todas sus ventanas", "Close all its windows") : T.X("Cerrar ventana", "Close window"), () =>
-            {
-                foreach (var h in l.ToArray()) Ventanas.Cerrar(h);
-                PedirEsconder();
-            }));
+        OpsAbierta(e, ops);
         Menu(ops);
+    }
+
+    // Si la app tiene ventanas abiertas: cerrarlas o finalizar su proceso.
+    void OpsAbierta(Elemento e, List<KeyValuePair<string, Action>> ops)
+    {
+        var l = VentanasDe(e);
+        var exe = Ventanas.ExeDe(e);
+        if (l == null || exe == null) return;
+        ops.Add(Op(null, null));
+        ops.Add(Op(l.Count > 1 ? T.X("Cerrar todas sus ventanas", "Close all its windows") : T.X("Cerrar ventana", "Close window"), () =>
+        {
+            foreach (var h in l.ToArray()) Ventanas.Cerrar(h);
+            PedirEsconder();
+        }));
+        ops.Add(Op(T.X("Finalizar proceso", "End task"), () =>
+        {
+            Barra.Log("finalizar proceso: " + System.IO.Path.GetFileName(exe) + " (" + Ventanas.Finalizar(exe) + ")");
+            PedirEsconder();
+        }));
     }
 
     static List<IntPtr> VentanasDe(Elemento e)

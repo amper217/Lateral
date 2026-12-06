@@ -1085,6 +1085,7 @@ partial class Barra : Window
                 var pila = x;
                 if (pila != e && EsPila(pila)) ops.Add(Op(string.Format(T.X("Mover a la pila «{0}»", "Move to stack \"{0}\""), pila.Nombre), () => MoverAPila(e, pila)));
             }
+        OpsAbierta(e, ops);
         ops.Add(Op(null, null));
         ops.Add(Op(T.X("Quitar de la barra", "Remove from bar"), () => Quitar(e)));
         Menu(ops);

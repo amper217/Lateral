@@ -907,6 +907,19 @@ partial class Barra
         abiertas = antesAbiertas; ordenAbiertas.Clear(); ordenAbiertas.AddRange(antesOrden); Aplicar();
         try { File.Delete(lnkPrueba); } catch { }
 
+        // Finalizar proceso: termina solo los procesos de ese .exe (una copia de ping, para no tocar nada del usuario),
+        // y nunca el Explorador.
+        string copia = Path.Combine(Path.GetTempPath(), "lateral_fin_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), copia);
+        var pp = Process.Start(new ProcessStartInfo(copia, "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false });
+        System.Threading.Thread.Sleep(300);
+        int fin = Ventanas.Finalizar(copia);
+        bool murio = pp.WaitForExit(3000);
+        ok(fin == 1 && murio, "Finalizar proceso termina los procesos de esa app");
+        ok(Ventanas.Finalizar(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) == 0, "Finalizar proceso nunca toca el Explorador");
+        if (!murio) try { pp.Kill(); } catch { }
+        for (int i = 0; i < 20; i++) { try { File.Delete(copia); break; } catch { System.Threading.Thread.Sleep(100); } }
+
         // Una app de la Tienda (shell:AppsFolder) se reconoce por el .exe de su paquete. La Calculadora viene con Windows.
         string calc = Ventanas.ExeDe(new Elemento { Nombre = "Calculadora", Ruta = @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" });
         if (calc == null) Log("aviso: no hay Calculadora de la Tienda: no se pudo probar una app de la Tienda");
