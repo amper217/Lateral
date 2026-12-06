@@ -624,6 +624,12 @@ class VentanaAjustes : Window
         Poner(sup, Fila(T.X("Cambiar audífonos y altavoz", "Switch headphones and speaker"), Interruptor(pc.SupAudio, v => pc.SupAudio = v), T.X("Un clic pasa el sonido a la otra salida; clic derecho para elegir entre todas.", "One click moves the sound to the other output; right-click to choose among all.")));
         Poner(sup, Fila(T.X("Red, volumen y batería", "Network, volume and battery"), Interruptor(pc.SupSistema, v => pc.SupSistema = v), T.X("Clic para los ajustes rápidos de Windows; la rueda del mouse sobre el volumen lo sube o lo baja.", "Click for Windows quick settings; the mouse wheel over the volume turns it up or down.")));
         Poner(sup, Fila(T.X("Fecha", "Date"), Interruptor(pc.SupFecha, v => pc.SupFecha = v), T.X("Clic en la hora para el calendario y las notificaciones.", "Click the time for the calendar and notifications.")));
+        Poner(sup, Fila(T.X("Uso de la CPU", "CPU usage"), Interruptor(pc.SupCpu, v => pc.SupCpu = v), T.X("Clic en el uso de la PC para abrir el Administrador de tareas.", "Click the PC usage to open Task Manager.")));
+        Poner(sup, Fila(T.X("RAM en uso", "RAM in use"), Interruptor(pc.SupRam, v => pc.SupRam = v)));
+        Poner(sup, Fila(T.X("Uso de la GPU", "GPU usage"), Interruptor(pc.SupGpu, v => pc.SupGpu = v)));
+        Poner(sup, Fila(T.X("Memoria de video (VRAM)", "Video memory (VRAM)"), Interruptor(pc.SupVram, v => pc.SupVram = v)));
+        Poner(sup, Fila(T.X("Velocidad de la red", "Network speed"), Interruptor(pc.SupVel, v => pc.SupVel = v), T.X("Bajada y subida en este momento.", "Download and upload right now.")));
+        Poner(sup, Fila(T.X("Espacio libre en el disco", "Free disk space"), Interruptor(pc.SupDisco, v => pc.SupDisco = v), T.X("El disco donde está Windows.", "The drive Windows is on.")));
         Poner(sup, Fila(T.X("Reloj de 24 horas", "24-hour clock"), Interruptor(pc.Sup24, v => pc.Sup24 = v)));
         Poner(sup, Fila(T.X("Segundos", "Seconds"), Interruptor(pc.SupSegundos, v => pc.SupSegundos = v)));
         var a = Grupo(pg, T.X("Actualizaciones", "Updates"));

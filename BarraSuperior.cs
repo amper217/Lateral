@@ -37,6 +37,12 @@ class BarraSuperior : Window
     TextBlock appNombre;
     Border musica, ocultos, salida, red, vol, bat, reloj;
     TextBlock musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT;
+    // Lo que gasta la PC: CPU, RAM, GPU, VRAM, red y disco (en ese orden).
+    Border recursos;
+    readonly FrameworkElement[] recPartes = new FrameworkElement[6];
+    readonly TextBlock[] recValores = new TextBlock[6], recNombres = new TextBlock[6];
+    readonly DispatcherTimer tRecursos = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+    bool leyendoRecursos;
     readonly DispatcherTimer tReloj = new DispatcherTimer(), tSistema = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
     int vueltas;
     static readonly Dictionary<string, KeyValuePair<string, ImageSource>> apps = new Dictionary<string, KeyValuePair<string, ImageSource>>(StringComparer.OrdinalIgnoreCase);
@@ -47,8 +53,12 @@ class BarraSuperior : Window
     // Para las pruebas.
     public string TextoReloj { get { return relojT.Text; } }
     public string TextoApp { get { return appNombre.Text; } }
+    public string TextoRecurso(int i) { return recValores[i].Text; }
     public bool Ve(string que)
     {
+        int ir = Array.IndexOf(new[] { "cpu", "ram", "gpu", "vram", "vel", "disco" }, que);
+        if (ir >= 0) return recursos.Visibility == Visibility.Visible && recPartes[ir].Visibility == Visibility.Visible;
+        if (que == "recursos") return recursos.Visibility == Visibility.Visible;
         FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "ocultos" ? ocultos : que == "salida" ? salida : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
         return e.Visibility == Visibility.Visible;
     }
@@ -97,12 +107,14 @@ class BarraSuperior : Window
             tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); PonerSalida(); } if (Cfg.SupMusica) PonerMusica(); };
             PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); PonerSalida(); AlCambiarVentana();
             if (Cfg.SupMusica) PonerMusica();
-            if (!prueba) tSistema.Start();
+            tRecursos.Tick += (o, a) => PonerRecursos();
+            PonerRecursos();
+            if (!prueba) { tSistema.Start(); tRecursos.Start(); }
             Barra.Log("barra superior abierta");
         };
         Closed += (s, e) =>
         {
-            tReloj.Stop(); tSistema.Stop();
+            tReloj.Stop(); tSistema.Stop(); tRecursos.Stop();
             if (vidrio != null) vidrio.Quitar();
             if (Actual == this) Actual = null;
             if (prueba) return;
@@ -148,6 +160,23 @@ class BarraSuperior : Window
         musica = Pieza(mp, () => { Musica.PausarOSeguir(); Despues(300, PonerMusica); });
         musica.Margin = new Thickness(2, 3, 10, 3);
 
+        // Lo que gasta la PC. Clic: el Administrador de tareas.
+        var rp = new StackPanel { Orientation = Orientation.Horizontal };
+        string[] nombres = { "CPU", "RAM", "GPU", "VRAM", "", "C:" };
+        double[] anchos = { 30, 62, 30, 62, 140, 44 };
+        for (int i = 0; i < 6; i++)
+        {
+            recNombres[i] = new TextBlock { Text = nombres[i], FontSize = 10.5, FontWeight = FontWeights.SemiBold, Opacity = 0.6, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            recValores[i] = new TextBlock { Text = "–", FontSize = 12, MinWidth = anchos[i], VerticalAlignment = VerticalAlignment.Center };
+            var parte = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(i == 0 ? 0 : 10, 0, 0, 0) };
+            if (nombres[i].Length > 0) parte.Children.Add(recNombres[i]);
+            parte.Children.Add(recValores[i]);
+            recPartes[i] = parte;
+            rp.Children.Add(parte);
+        }
+        recursos = Pieza(rp, () => { try { Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); } catch { } });
+        recursos.Margin = new Thickness(2, 3, 8, 3);
+
         // Los íconos ocultos de la bandeja (Discord, Steam…): abre el panel de Windows con la flecha "^".
         ocultosG = Glifo("\uE70D");
         ocultos = Pieza(ocultosG, AbrirOcultos);
@@ -169,7 +198,7 @@ class BarraSuperior : Window
         relojT = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         reloj = Pieza(relojT, () => Especial.TeclaWindows(0x4E /* N: calendario y notificaciones */));
         reloj.Margin = new Thickness(6, 3, 0, 3);
-        foreach (var p in new[] { musica, ocultos, salida, red, vol, bat, reloj }) der.Children.Add(p);
+        foreach (var p in new[] { recursos, musica, ocultos, salida, red, vol, bat, reloj }) der.Children.Add(p);
 
         var fila = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(der, Dock.Right);
@@ -212,6 +241,11 @@ class BarraSuperior : Window
         else linea.Background = new SolidColorBrush(Color.FromArgb(0xC0, pal.Acento.R, pal.Acento.G, pal.Acento.B));
         foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = pal.Texto;
         foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = pal.Texto;
+        foreach (var t in recValores.Concat(recNombres)) t.Foreground = pal.Texto;
+        var quiere = RecursosElegidos();
+        for (int i = 0; i < 6; i++) recPartes[i].Visibility = quiere[i] ? Visibility.Visible : Visibility.Collapsed;
+        recursos.Visibility = quiere.Any(x => x) ? Visibility.Visible : Visibility.Collapsed;
+        PonerRecursos();
 
         appNombre.Visibility = appIcono.Visibility = Cfg.SupApp ? Visibility.Visible : Visibility.Collapsed;
         var sis = Cfg.SupSistema ? Visibility.Visible : Visibility.Collapsed;
@@ -464,6 +498,32 @@ class BarraSuperior : Window
     }
 
     // ---------------------------------------------------------------- salida de audio
+    bool[] RecursosElegidos() { return new[] { Cfg.SupCpu, Cfg.SupRam, Cfg.SupGpu, Cfg.SupVram, Cfg.SupVel, Cfg.SupDisco }; }
+
+    // Cada segundo, fuera de la ventana (los contadores de la GPU tardan un poco); nada si está escondida.
+    async void PonerRecursos()
+    {
+        var q = RecursosElegidos();
+        if (leyendoRecursos || !q.Any(x => x) || (enPantallaCompleta && !prueba)) return;
+        leyendoRecursos = true;
+        try
+        {
+            var l = await Task.Run(() => Recursos.Leer(q[0], q[1], q[2], q[3], q[4], q[5]));
+            recValores[0].Text = Recursos.Porcentaje(l.Cpu);
+            recValores[1].Text = Recursos.Memoria(l.RamUsada, l.RamTotal);
+            recValores[2].Text = Recursos.Porcentaje(l.Gpu);
+            recValores[3].Text = Recursos.Memoria(l.VramUsada, l.VramTotal);
+            recValores[4].Text = "\u2193 " + Recursos.Velocidad(l.Bajada) + "  \u2191 " + Recursos.Velocidad(l.Subida);
+            recNombres[5].Text = l.Disco;
+            recValores[5].Text = l.DiscoTotal == 0 ? "–" : Recursos.Libre(l.DiscoLibre);
+            recursos.ToolTip = T.X("Uso de la PC. Clic para abrir el Administrador de tareas.", "PC usage. Click to open Task Manager.")
+                + (l.RamTotal > 0 ? "\n" + T.X("RAM en uso: ", "RAM in use: ") + Math.Round(l.RamUsada * 100.0 / l.RamTotal) + "%" : "")
+                + (l.DiscoTotal > 0 ? "\n" + l.Disco + " " + T.X("libre: ", "free: ") + Recursos.Libre(l.DiscoLibre) + T.X(" de ", " of ") + Recursos.Libre(l.DiscoTotal) : "");
+        }
+        catch (Exception ex) { Barra.Log("recursos: " + ex.Message); }
+        finally { leyendoRecursos = false; }
+    }
+
     void PonerSalida()
     {
         if (salida == null) return;

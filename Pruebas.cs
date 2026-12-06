@@ -1,4 +1,4 @@
-// Pruebas sin ventanas (como las de Pixbeast). Cada una trabaja en la carpeta que le digas, la vacía primero,
+﻿// Pruebas sin ventanas (como las de Pixbeast). Cada una trabaja en la carpeta que le digas, la vacía primero,
 // escribe resultado.txt ahí mismo y sale con código 1 si algo falló. Nunca usar una carpeta dentro de AppData.
 using System;
 using System.Collections.Generic;
@@ -913,6 +913,22 @@ partial class Barra
         Cfg.SupOcultos = false; Cfg.SupAudio = false; sup.Aplicar();
         ok(!sup.Ve("ocultos") && !sup.Ve("salida"), "los íconos ocultos y el botón de audio se pueden apagar");
         Cfg.SupOcultos = true; Cfg.SupAudio = true; sup.Aplicar();
+        ok(!sup.Ve("recursos"), "el uso de la PC viene apagado");
+        Cfg.SupCpu = Cfg.SupRam = Cfg.SupGpu = Cfg.SupVram = Cfg.SupVel = Cfg.SupDisco = true; sup.Aplicar();
+        ok(sup.Ve("cpu") && sup.Ve("ram") && sup.Ve("gpu") && sup.Ve("vram") && sup.Ve("vel") && sup.Ve("disco"), "CPU, RAM, GPU, VRAM, red y disco se encienden");
+        Cfg.SupGpu = false; Cfg.SupVel = false; sup.Aplicar();
+        ok(sup.Ve("cpu") && !sup.Ve("gpu") && !sup.Ve("vel") && sup.Ve("disco"), "y cada uno se apaga por separado");
+        Cfg.SupGpu = true; Cfg.SupVel = true; sup.Aplicar();
+        Recursos.Leer(true, true, true, true, true, true);
+        System.Threading.Thread.Sleep(1100);
+        var rec = Recursos.Leer(true, true, true, true, true, true);
+        ok(rec.Cpu >= 0 && rec.Cpu <= 100 && rec.RamTotal > 0 && rec.RamUsada > 0 && rec.RamUsada <= rec.RamTotal && rec.DiscoTotal > 0 && rec.DiscoLibre <= rec.DiscoTotal
+            && rec.Bajada >= 0 && rec.Subida >= 0 && rec.Gpu <= 100 && (rec.VramTotal == 0 || rec.VramUsada <= rec.VramTotal),
+            "el uso de la PC se lee (CPU " + Recursos.Porcentaje(rec.Cpu) + ", RAM " + Recursos.Memoria(rec.RamUsada, rec.RamTotal) + ", GPU " + Recursos.Porcentaje(rec.Gpu)
+            + ", VRAM " + Recursos.Memoria(rec.VramUsada, rec.VramTotal) + ", red " + Recursos.Velocidad(rec.Bajada) + "/" + Recursos.Velocidad(rec.Subida) + ", " + rec.Disco + " " + Recursos.Libre(rec.DiscoLibre) + ")");
+        ok(Recursos.Velocidad(2048) == "2 KB/s" && Recursos.Velocidad(3.2 * 1024 * 1024) == "3.2 MB/s" && Recursos.Velocidad(250.0 * 1024 * 1024) == "250 MB/s"
+            && Recursos.Memoria((ulong)(9.8 * 1073741824.0), 17045651456UL) == "9.8/16 GB" && Recursos.Porcentaje(-1) == "–" && Recursos.Porcentaje(12.4) == "12%",
+            "el uso de la PC se escribe corto");
         string fotoSup = Environment.GetEnvironmentVariable("LATERAL_FOTO_SUPERIOR");
         if (!string.IsNullOrEmpty(fotoSup))
         {
@@ -928,11 +944,12 @@ partial class Barra
         sup.Close();
         Cfg.Superior = cfgSup.Superior; Cfg.SupApp = cfgSup.SupApp; Cfg.SupMusica = cfgSup.SupMusica; Cfg.SupSistema = cfgSup.SupSistema;
         Cfg.SupFecha = cfgSup.SupFecha; Cfg.Sup24 = cfgSup.Sup24; Cfg.SupSegundos = cfgSup.SupSegundos; Cfg.SupOcultos = cfgSup.SupOcultos; Cfg.SupAudio = cfgSup.SupAudio;
+        Cfg.SupCpu = cfgSup.SupCpu; Cfg.SupRam = cfgSup.SupRam; Cfg.SupGpu = cfgSup.SupGpu; Cfg.SupVram = cfgSup.SupVram; Cfg.SupVel = cfgSup.SupVel; Cfg.SupDisco = cfgSup.SupDisco;
         string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dirSup);
-        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.Guardar();
+        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Guardar();
         var cl = Config.Cargar(dirSup, 1);
-        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha, "los ajustes de la barra superior se guardan");
+        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu, "los ajustes de la barra superior se guardan");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
 
