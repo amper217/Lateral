@@ -1095,6 +1095,42 @@ static partial class Pruebas
         return null;
     }
 
+    // La barra superior de verdad (reserva su espacio arriba) por 3 segundos, sin abrir nada más.
+    public static int SuperiorReal(string dirArg)
+    {
+        string dir = null;
+        try
+        {
+            dir = Preparar(dirArg);
+            var c = new Config(dir) { Superior = true };
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var b = new Barra(c, Muestra(dir), false);
+            b.Iniciar(true, false, false);
+            b.Loaded += (s, e) =>
+            {
+                try
+                {
+                    var sup = new BarraSuperior(b, false);
+                    bool cargada = false;
+                    sup.Loaded += (o, a) => cargada = true;
+                    sup.Show();
+                    Barra.Despues(3000, () =>
+                    {
+                        var h = new System.Windows.Interop.WindowInteropHelper(sup).Handle;
+                        Ok(h != IntPtr.Zero && Ventanas.Existe(h), "la barra superior de verdad crea su ventana");
+                        Ok(cargada, "y termina de abrirse (visible: " + sup.IsVisible + ", " + sup.Left + "," + sup.Top + " " + sup.Width + "x" + sup.Height + ")");
+                        sup.Close();
+                        app.Shutdown();
+                    });
+                }
+                catch (Exception ex) { Ok(false, "excepción: " + ex); app.Shutdown(); }
+            };
+            app.Run(b);
+        }
+        catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-superior", ex); }
+        return Terminar(dir, "prueba-superior");
+    }
+
     public static int BarraViva(string dirArg)
     {
         string dir = null;

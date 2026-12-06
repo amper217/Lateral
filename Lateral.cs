@@ -52,6 +52,7 @@ partial class Barra : Window
         if (a0 == "--prueba-cpu") return Pruebas.Cpu(a1 ?? Path.Combine(Dir, "pruebas\\cpu"));
         if (a0 == "--ventana-falsa") { VentanaFalsa.Sola(a1); return 0; }   // para las pruebas (una ventana de otro proceso)
         if (a0 == "--prueba-barra") return Pruebas.BarraViva(a1 ?? Path.Combine(Dir, "pruebas\\barra"));
+        if (a0 == "--prueba-superior") return Pruebas.SuperiorReal(a1 ?? Path.Combine(Dir, "pruebas\\superior"));
         if (a0 == "--demo") return Pruebas.Demo(a1 ?? Path.Combine(Dir, "pruebas\\demo"), args.Length > 2 ? args[2] : "cristal", args.Length > 3 ? args[3] : "derecha", args.Length > 4 ? args[4] : "punta", args.Length > 5 ? args[5] : "");
         if (a0 == "--buscar-actualizacion")
         {

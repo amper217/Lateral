@@ -66,6 +66,7 @@ class BarraSuperior : Window
     // La abre, la cierra o la actualiza según los ajustes de la barra 1.
     public static void Sincronizar(Barra principal)
     {
+        Barra.Log("barra superior: sincronizar (superior=" + principal.Cfg.Superior + ", abierta=" + (Actual != null) + ")");
         if (principal.Cfg.Superior && Actual == null) { var s = new BarraSuperior(principal, false); s.Show(); }
         else if (!principal.Cfg.Superior && Actual != null) Actual.Close();
         else if (Actual != null) Actual.Aplicar();
@@ -96,6 +97,7 @@ class BarraSuperior : Window
             d.uCallbackMessage = msgAppBar;
             Win.SHAppBarMessage(0 /* ABM_NEW */, ref d);
             Colocar();
+            Barra.Log("barra superior: lista en la pantalla");
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
             NetworkChange.NetworkAddressChanged += AlCambiarRed;
             NetworkChange.NetworkAvailabilityChanged += AlCambiarRed;
@@ -301,6 +303,7 @@ class BarraSuperior : Window
             {
                 // Un juego o un video en pantalla completa: se quita del camino y vuelve al terminar.
                 enPantallaCompleta = l != IntPtr.Zero;
+                Barra.Log("barra superior: pantalla completa " + (enPantallaCompleta ? "sí" : "no"));
                 Visibility = enPantallaCompleta && !Ventanas.EsMenuDeWindows(Win.GetForegroundWindow()) ? Visibility.Hidden : Visibility.Visible;
                 if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
             }
