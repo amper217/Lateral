@@ -899,6 +899,10 @@ partial class Barra
         string h24 = BarraSuperior.Hora(t0, cs);
         cs.SupSegundos = true; string hSeg = BarraSuperior.Hora(t0, cs);
         cs.Sup24 = false; cs.SupSegundos = false; cs.SupFecha = false; string h12 = BarraSuperior.Hora(t0, cs);
+        cs.SupFecha = true; cs.Sup24 = true; cs.CenitFecha = "numero"; string hNum = BarraSuperior.Hora(t0, cs);
+        cs.CenitFecha = "larga"; string hLarga = BarraSuperior.Hora(t0, cs);
+        cs.CenitFecha = "dia"; cs.SupFecha = false; cs.Sup24 = false;
+        ok(hNum.StartsWith(T.Ingles ? t0.ToString("MM/dd") : t0.ToString("dd/MM")) && hLarga.Length > hNum.Length, "Cenit: la fecha en números o larga (" + hNum + " · " + hLarga + ")");
         ok(h24.EndsWith("19:05") && h24.StartsWith("Sáb 5 dic") && hSeg.EndsWith("19:05:09") && h12 == "7:05 p. m.", "la barra superior da la fecha y la hora como se eligió (" + h24 + ")");
         T.Idioma = idiomaAntes;
         ok(BarraSuperior.GlifoVolumen(0.5f, true) == "\uE74F" && BarraSuperior.GlifoVolumen(0.2f, false) == "\uE993" && BarraSuperior.GlifoVolumen(0.9f, false) == "\uE995"
@@ -948,6 +952,41 @@ partial class Barra
         pb = sup.PincelTexto as SolidColorBrush;
         ok(pb != null && pb.Color == Color.FromRgb(0xFF, 0, 0), "Cenit: el color de las letras se elige");
         Cfg.CenitTexto = ""; Cfg.CenitEstilo = "barra"; sup.Aplicar();
+        // Forma, letra, línea y esconderse sola.
+        Cfg.CenitIsla = true; Cfg.CenitRadio = 12; Cfg.CenitAlto = 36; Cfg.CenitLetra = 15; Cfg.CenitNegritas = true; Cfg.CenitLineaGrosor = 0; sup.Aplicar();
+        ok(sup.Forma(), "Cenit flotante: esquinas, sombra, letra grande en negritas y sin línea");
+        Cfg.CenitIsla = false; Cfg.CenitAlto = 30; Cfg.CenitLetra = 12; Cfg.CenitNegritas = false; Cfg.CenitLineaGrosor = 2; sup.Aplicar();
+        ok(sup.FormaNormal(), "Cenit vuelve a su forma de siempre");
+        Cfg.CenitEsconder = true; sup.Aplicar();
+        ok(sup.Escondida, "Cenit: con esconderse sola queda escondida si el mouse no está encima");
+        Cfg.CenitEsconder = false; sup.Aplicar();
+        ok(!sup.Escondida, "Cenit: y sin esconderse sola se queda a la vista");
+        // Temas: guardar, copiar para otra PC, pegar y borrar.
+        string dirTemas = Path.Combine(Path.GetTempPath(), "lateral_temas_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dirTemas);
+        TemasCenit.Carpeta = dirTemas;
+        var ct = new Config(dirTemas, 1) { CenitEstilo = "neon", CenitIsla = true, CenitFuente = "Cascadia Mono", CenitLetra = 14, SupApp = false };
+        string datosTema = ct.TemaCenit();
+        TemasCenit.Guardar("Mío|raro", datosTema);
+        var pr = TemasCenit.Propios();
+        string nT, dT;
+        bool pegado = TemasCenit.DeTexto(TemasCenit.ParaCopiar("Mío", datosTema), out nT, out dT);
+        var otra = new Config(dirTemas, 1);
+        otra.PonerTemaCenit(datosTema);
+        ok(pr.Count == 1 && pr[0].Key == "Mío raro" && pegado && nT == "Mío" && dT == datosTema && datosTema.IndexOf("supApp", StringComparison.Ordinal) < 0
+            && otra.CenitEstilo == "neon" && otra.CenitIsla && otra.CenitFuente == "Cascadia Mono" && otra.CenitLetra == 14 && otra.SupApp,
+            "Cenit: un tema se guarda, se copia para otra PC y se pone (solo el aspecto)");
+        TemasCenit.Borrar("Mío raro");
+        string n2, d2;
+        ok(TemasCenit.Propios().Count == 0 && !TemasCenit.DeTexto("hola", out n2, out d2) && TemasCenit.Incluidos.Length == 3, "Cenit: los temas se borran y un texto cualquiera no se pega");
+        foreach (var inc in TemasCenit.Incluidos)
+        {
+            var ci = new Config(dirTemas, 1); ci.PonerTemaCenit(inc.Value);
+            var tiene = new List<string>(ci.TemaCenit().Split(';'));
+            ok(inc.Value.Split(';').All(x => tiene.Contains(x)) && inc.Value.Split(';').Length == Config.ClavesTema.Length, "Cenit: el tema " + inc.Key + " se pone completo");
+        }
+        TemasCenit.Carpeta = null;
+        try { Directory.Delete(dirTemas, true); } catch { }
         Recursos.Leer(true, true, true, true, true, true);
         System.Threading.Thread.Sleep(1100);
         var rec = Recursos.Leer(true, true, true, true, true, true);

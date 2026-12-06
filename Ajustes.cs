@@ -98,6 +98,15 @@ class Config
     // ("barra", de antes, se vuelve el estilo de la barra al cargar.)
     public string CenitEstilo = "rgb", CenitFondo = "", CenitLinea = "", CenitTexto = "";   // CenitTexto "" = automático
     public int CenitTransparencia;
+    // Forma y letra de Cenit.
+    public bool CenitIsla, CenitNegritas, CenitEsconder;            // flotante con esquinas; letras en negritas; se esconde sola
+    public int CenitRadio = 10, CenitAlto = 30, CenitLetra = 12, CenitLineaGrosor = 2;
+    public string CenitFuente = "Segoe UI", CenitLineaLugar = "abajo", CenitFecha = "dia";
+    public static readonly string[] Fuentes = { "Segoe UI", "Segoe UI Variable Display", "Bahnschrift", "Cascadia Mono", "Consolas", "Georgia" };
+    public static readonly string[] FormatosFecha = { "dia", "numero", "larga" };
+    // Lo que guarda un tema de Cenit (su aspecto, no lo que muestra).
+    public static readonly string[] ClavesTema = { "cenitEstilo", "cenitFondo", "cenitLinea", "cenitTexto", "cenitTransparencia", "cenitIsla", "cenitRadio",
+        "cenitAlto", "cenitFuente", "cenitLetra", "cenitNegritas", "cenitLineaGrosor", "cenitLineaLugar" };
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
@@ -201,6 +210,16 @@ class Config
             case "cenitLinea": if (v == "" || EsColor(v)) CenitLinea = v.ToUpperInvariant(); break;
             case "cenitTexto": if (v == "" || EsColor(v)) CenitTexto = v.ToUpperInvariant(); break;
             case "cenitTransparencia": if (int.TryParse(v, out n) && n >= 0 && n <= 90) CenitTransparencia = n; break;
+            case "cenitIsla": if (v == "si" || v == "no") CenitIsla = v == "si"; break;
+            case "cenitNegritas": if (v == "si" || v == "no") CenitNegritas = v == "si"; break;
+            case "cenitEsconder": if (v == "si" || v == "no") CenitEsconder = v == "si"; break;
+            case "cenitRadio": if (int.TryParse(v, out n) && n >= 0 && n <= 16) CenitRadio = n; break;
+            case "cenitAlto": if (int.TryParse(v, out n) && n >= 22 && n <= 44) CenitAlto = n; break;
+            case "cenitLetra": if (int.TryParse(v, out n) && n >= 10 && n <= 16) CenitLetra = n; break;
+            case "cenitLineaGrosor": if (int.TryParse(v, out n) && n >= 0 && n <= 4) CenitLineaGrosor = n; break;
+            case "cenitFuente": if (Array.IndexOf(Fuentes, v) >= 0) CenitFuente = v; break;
+            case "cenitLineaLugar": if (v == "abajo" || v == "arriba") CenitLineaLugar = v; break;
+            case "cenitFecha": if (Array.IndexOf(FormatosFecha, v) >= 0) CenitFecha = v; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -229,6 +248,27 @@ class Config
 
     static string SiNo(bool b) { return b ? "si" : "no"; }
 
+    // El aspecto de Cenit en una sola línea ("clave=valor;clave=valor"), para los temas.
+    public string TemaCenit()
+    {
+        var r = new List<string>();
+        foreach (var l in Lineas())
+        {
+            int i = l.IndexOf('=');
+            if (i > 0 && Array.IndexOf(ClavesTema, l.Substring(0, i)) >= 0) r.Add(l);
+        }
+        return string.Join(";", r.ToArray());
+    }
+
+    public void PonerTemaCenit(string tema)
+    {
+        foreach (var p in (tema ?? "").Split(';'))
+        {
+            int i = p.IndexOf('=');
+            if (i > 0 && Array.IndexOf(ClavesTema, p.Substring(0, i).Trim()) >= 0) Linea(p);
+        }
+    }
+
     public string[] Lineas()
     {
         return new[]
@@ -239,7 +279,9 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
+            "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
+            "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
@@ -487,5 +529,76 @@ static class ConWindows
             if (File.Exists(off)) File.Delete(off);
             File.Move(Acceso, off);
         }
+    }
+}
+
+// Los temas de Cenit: tres que vienen con Lateral y los que guardes (temas_cenit.txt, junto al .exe).
+// Para pasarlos a otra PC se copian como texto: "Cenit|nombre|clave=valor;…".
+static class TemasCenit
+{
+    public static string Carpeta;   // las pruebas usan otra
+    static string Ruta { get { return Path.Combine(Carpeta ?? Barra.Dir, "temas_cenit.txt"); } }
+
+    public static readonly KeyValuePair<string, string>[] Incluidos =
+    {
+        new KeyValuePair<string, string>("Medianoche", "cenitEstilo=cristal_oscuro;cenitFondo=#000000;cenitTexto=;cenitLinea=#8E5CFF;cenitTransparencia=20;cenitIsla=si;cenitRadio=12;cenitAlto=32;cenitFuente=Segoe UI;cenitLetra=12;cenitNegritas=no;cenitLineaGrosor=0;cenitLineaLugar=abajo"),
+        new KeyValuePair<string, string>("Papel", "cenitEstilo=claro;cenitFondo=#FFFFFF;cenitTexto=;cenitLinea=#000000;cenitTransparencia=0;cenitIsla=no;cenitRadio=10;cenitAlto=28;cenitFuente=Segoe UI Variable Display;cenitLetra=12;cenitNegritas=no;cenitLineaGrosor=1;cenitLineaLugar=abajo"),
+        new KeyValuePair<string, string>("Arcade", "cenitEstilo=rgb;cenitFondo=#000000;cenitTexto=#00F5A0;cenitLinea=;cenitTransparencia=10;cenitIsla=si;cenitRadio=6;cenitAlto=30;cenitFuente=Cascadia Mono;cenitLetra=12;cenitNegritas=si;cenitLineaGrosor=2;cenitLineaLugar=abajo")
+    };
+
+    public static List<KeyValuePair<string, string>> Propios()
+    {
+        var r = new List<KeyValuePair<string, string>>();
+        string[] l = null;
+        try { if (File.Exists(Ruta)) l = Archivo.Leer(Ruta); } catch { }
+        if (l == null) return r;
+        foreach (var x in l)
+        {
+            int i = x.IndexOf('|');
+            if (i > 0 && !x.StartsWith("#")) r.Add(new KeyValuePair<string, string>(x.Substring(0, i), x.Substring(i + 1)));
+        }
+        return r;
+    }
+
+    static void Escribir(List<KeyValuePair<string, string>> l)
+    {
+        var lineas = new List<string>();
+        foreach (var x in l) lineas.Add(x.Key + "|" + x.Value);
+        Archivo.Escribir(Ruta, lineas);
+    }
+
+    public static string Limpiar(string nombre)
+    {
+        nombre = (nombre ?? "").Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim();
+        return nombre.Length > 30 ? nombre.Substring(0, 30) : nombre;
+    }
+
+    public static void Guardar(string nombre, string datos)
+    {
+        nombre = Limpiar(nombre);
+        if (nombre.Length == 0) return;
+        var l = Propios();
+        l.RemoveAll(x => string.Equals(x.Key, nombre, StringComparison.OrdinalIgnoreCase));
+        l.Add(new KeyValuePair<string, string>(nombre, datos));
+        Escribir(l);
+    }
+
+    public static void Borrar(string nombre)
+    {
+        var l = Propios();
+        if (l.RemoveAll(x => x.Key == nombre) > 0) Escribir(l);
+    }
+
+    public static string ParaCopiar(string nombre, string datos) { return "Cenit|" + Limpiar(nombre) + "|" + datos; }
+
+    public static bool DeTexto(string t, out string nombre, out string datos)
+    {
+        nombre = datos = null;
+        t = (t ?? "").Trim();
+        if (!t.StartsWith("Cenit|")) return false;
+        var p = t.Split(new[] { '|' }, 3);
+        if (p.Length < 3 || Limpiar(p[1]).Length == 0 || p[2].IndexOf('=') < 0) return false;
+        nombre = Limpiar(p[1]); datos = p[2];
+        return true;
     }
 }

@@ -375,6 +375,66 @@ class VentanaAjustes : Window
         Poner(g, Fila(T.X("Mostrar Cenit", "Show Cenit"), Interruptor(pc.Superior, v => pc.Superior = v),
             T.X("Arriba de la pantalla, en el monitor principal. Aparta su espacio y se esconde con los juegos en pantalla completa (la tecla Windows la trae).",
                 "At the top of the main display. It reserves its space and hides with full-screen games (the Windows key brings it back).")));
+        Poner(g, Fila(T.X("Esconderse sola", "Auto-hide"), Interruptor(pc.CenitEsconder, v => pc.CenitEsconder = v),
+            T.X("Queda una franja finita arriba; sale al llevar el mouse a la orilla. Así no aparta espacio.", "Leaves a thin strip at the top; it slides out when the mouse reaches the edge. It doesn't reserve space then.")));
+
+        // Temas: los que vienen y los tuyos. Clic para ponerlo; la × borra uno tuyo.
+        var te = Grupo(pg, T.X("Temas", "Themes"));
+        var fichas = new WrapPanel { Margin = new Thickness(16, 14, 6, 4) };
+        var todosTemas = new List<KeyValuePair<string, string>>(TemasCenit.Incluidos);
+        var propios = TemasCenit.Propios();
+        todosTemas.AddRange(propios);
+        foreach (var tm in todosTemas)
+        {
+            var tema = tm;
+            bool mio = propios.Contains(tema);
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(new TextBlock { Text = tema.Key, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+            var chip = new Border
+            {
+                Padding = new Thickness(12, 6, mio ? 6 : 12, 6), Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand,
+                Background = new SolidColorBrush(CBoton), BorderBrush = new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1), Child = sp,
+                ToolTip = T.X("Ponerle este tema a Cenit", "Apply this theme to Cenit")
+            };
+            chip.MouseEnter += (o, e) => chip.BorderBrush = Pincel(A);
+            chip.MouseLeave += (o, e) => chip.BorderBrush = new SolidColorBrush(CTrazo);
+            chip.MouseLeftButtonUp += (o, e) => { if (e.Handled) return; pc.PonerTemaCenit(tema.Value); Cambio(); Rehacer(); };
+            if (mio)
+            {
+                var x = new TextBlock { Text = "  ×", FontSize = 13, Foreground = Tenue, VerticalAlignment = VerticalAlignment.Center, ToolTip = T.X("Borrar este tema", "Delete this theme") };
+                x.MouseLeftButtonUp += (o, e) => { e.Handled = true; TemasCenit.Borrar(tema.Key); Rehacer(); };
+                sp.Children.Add(x);
+            }
+            fichas.Children.Add(chip);
+        }
+        te.Children.Add(fichas);
+        var nombreTema = new TextBox
+        {
+            Width = 170, Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(6, 4, 6, 4), VerticalContentAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(CFondo), Foreground = new SolidColorBrush(CTexto), BorderBrush = new SolidColorBrush(CTrazo), CaretBrush = Brushes.White,
+            ToolTip = T.X("Nombre del tema", "Theme name")
+        };
+        var acciones = new WrapPanel();
+        acciones.Children.Add(nombreTema);
+        acciones.Children.Add(Boton(T.X("Guardar como tema", "Save as theme"), () =>
+        {
+            if (TemasCenit.Limpiar(nombreTema.Text).Length == 0) { nombreTema.Focus(); return; }
+            TemasCenit.Guardar(nombreTema.Text, pc.TemaCenit()); Rehacer();
+        }));
+        acciones.Children.Add(Boton(T.X("Copiar para otra PC", "Copy for another PC"), () =>
+        {
+            string n = TemasCenit.Limpiar(nombreTema.Text);
+            try { Clipboard.SetText(TemasCenit.ParaCopiar(n.Length > 0 ? n : T.X("Mi Cenit", "My Cenit"), pc.TemaCenit())); } catch { }
+        }));
+        acciones.Children.Add(Boton(T.X("Pegar tema", "Paste theme"), () =>
+        {
+            string n, datos;
+            string t = null;
+            try { if (Clipboard.ContainsText()) t = Clipboard.GetText(); } catch { }
+            if (!TemasCenit.DeTexto(t, out n, out datos)) { MessageBox.Show(T.X("No hay un tema de Cenit copiado.", "There's no Cenit theme copied."), "Lateral"); return; }
+            TemasCenit.Guardar(n, datos); pc.PonerTemaCenit(datos); Cambio(); Rehacer();
+        }));
+        Poner(te, Bloque(T.X("Tu tema", "Your theme"), acciones));
 
         var co = Grupo(pg, T.X("Colores", "Colors"));
         var estTxt = new List<string>();
@@ -384,7 +444,20 @@ class VentanaAjustes : Window
         Poner(co, Fila(T.X("Transparencia", "Transparency"), Deslizador(0, 90, pc.CenitTransparencia, 5, v => v + " %", v => pc.CenitTransparencia = (int)v),
             T.X("Con más transparencia se ve más lo de atrás.", "More transparency shows more of what's behind.")));
         Poner(co, Bloque(T.X("Color de las letras", "Text color"), SelectorColor(() => pc.CenitTexto, v => pc.CenitTexto = v, T.X("Automático", "Automatic"))));
-        Poner(co, Bloque(T.X("Color de la línea de abajo", "Bottom line color"), SelectorColor(() => pc.CenitLinea, v => pc.CenitLinea = v, T.X("Del estilo", "Style's"))));
+        Poner(co, Bloque(T.X("Color de la línea", "Line color"), SelectorColor(() => pc.CenitLinea, v => pc.CenitLinea = v, T.X("Del estilo", "Style's"))));
+
+        var fo = Grupo(pg, T.X("Forma", "Shape"));
+        Poner(fo, Fila(T.X("Flotante", "Floating"), Interruptor(pc.CenitIsla, v => pc.CenitIsla = v),
+            T.X("Separada de las orillas, con esquinas redondeadas y sombra.", "Away from the edges, with rounded corners and a shadow.")));
+        if (pc.CenitIsla) Poner(fo, Fila(T.X("Esquinas", "Corners"), Deslizador(0, 16, pc.CenitRadio, 1, v => v + " px", v => pc.CenitRadio = (int)v)));
+        Poner(fo, Fila(T.X("Alto", "Height"), Deslizador(22, 44, pc.CenitAlto, 1, v => v + " px", v => pc.CenitAlto = (int)v)));
+        Poner(fo, Fila(T.X("Grosor de la línea", "Line thickness"), Deslizador(0, 4, pc.CenitLineaGrosor, 1, v => v == 0 ? T.X("sin línea", "no line") : v + " px", v => pc.CenitLineaGrosor = (int)v)));
+        Poner(fo, Fila(T.X("Lugar de la línea", "Line position"), Opciones(new[] { "abajo", "arriba" }, new[] { T.X("Abajo", "Bottom"), T.X("Arriba", "Top") }, pc.CenitLineaLugar, v => pc.CenitLineaLugar = v)));
+
+        var le = Grupo(pg, T.X("Letra", "Text"));
+        Poner(le, Bloque(T.X("Tipo de letra", "Font"), Opciones(Config.Fuentes, new[] { "Segoe UI", "Segoe UI Variable", "Bahnschrift", "Cascadia Mono", "Consolas", "Georgia" }, pc.CenitFuente, v => pc.CenitFuente = v)));
+        Poner(le, Fila(T.X("Tamaño", "Size"), Deslizador(10, 16, pc.CenitLetra, 1, v => v + " pt", v => pc.CenitLetra = (int)v)));
+        Poner(le, Fila(T.X("Negritas", "Bold"), Interruptor(pc.CenitNegritas, v => pc.CenitNegritas = v)));
 
         var m = Grupo(pg, T.X("Qué muestra", "What it shows"));
         Poner(m, Fila(T.X("Nombre de la app de enfrente", "Name of the app in front"), Interruptor(pc.SupApp, v => pc.SupApp = v)));
@@ -393,6 +466,18 @@ class VentanaAjustes : Window
         Poner(m, Fila(T.X("Cambiar audífonos y altavoz", "Switch headphones and speaker"), Interruptor(pc.SupAudio, v => pc.SupAudio = v), T.X("Un clic pasa el sonido a la otra salida; clic derecho para elegir entre todas.", "One click moves the sound to the other output; right-click to choose among all.")));
         Poner(m, Fila(T.X("Red, volumen y batería", "Network, volume and battery"), Interruptor(pc.SupSistema, v => pc.SupSistema = v), T.X("Clic para los ajustes rápidos de Windows; la rueda del mouse sobre el volumen lo sube o lo baja.", "Click for Windows quick settings; the mouse wheel over the volume turns it up or down.")));
         Poner(m, Fila(T.X("Fecha", "Date"), Interruptor(pc.SupFecha, v => pc.SupFecha = v), T.X("Clic en la hora para el calendario y las notificaciones.", "Click the time for the calendar and notifications.")));
+        if (pc.SupFecha)
+        {
+            var hoy = DateTime.Now;
+            var fechas = new string[Config.FormatosFecha.Length];
+            for (int i = 0; i < fechas.Length; i++)
+            {
+                var cf = new Config(System.IO.Path.GetTempPath()) { SupFecha = true, CenitFecha = Config.FormatosFecha[i] };
+                string h = BarraSuperior.Hora(hoy, cf);
+                fechas[i] = h.Substring(0, h.IndexOf("   ", StringComparison.Ordinal));
+            }
+            Poner(m, Fila(T.X("Cómo se ve la fecha", "Date format"), Opciones(Config.FormatosFecha, fechas, pc.CenitFecha, v => pc.CenitFecha = v)));
+        }
         Poner(m, Fila(T.X("Reloj de 24 horas", "24-hour clock"), Interruptor(pc.Sup24, v => pc.Sup24 = v)));
         Poner(m, Fila(T.X("Segundos", "Seconds"), Interruptor(pc.SupSegundos, v => pc.SupSegundos = v)));
 

@@ -22,7 +22,26 @@ using System.Windows.Threading;
 class BarraSuperior : Window
 {
     public static BarraSuperior Actual;
-    public const double Alto = 30;
+    const double MargenIsla = 6;
+    // El alto que se eligió; flotante, con aire arriba y abajo para la sombra.
+    double AltoBarra { get { return Math.Max(22, Math.Min(44, Cfg.CenitAlto)); } }
+    double AltoTotal { get { return AltoBarra + (Cfg.CenitIsla ? MargenIsla + 4 : 0); } }
+    bool reservando = true, escondida;
+    readonly DispatcherTimer tEsconder = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+    Grid capas;
+    // Cada letra con su tamaño y grueso de siempre (para el tamaño y las negritas que se elijan).
+    readonly List<Tuple<TextBlock, double, FontWeight, bool>> letras = new List<Tuple<TextBlock, double, FontWeight, bool>>();
+    public bool Escondida { get { return escondida; } }
+    public bool Forma()
+    {
+        return fondo.CornerRadius.TopLeft == Cfg.CenitRadio && fondo.Effect != null && capas.Clip != null && relojT.FontWeight == FontWeights.Bold
+            && Math.Abs(relojT.FontSize - 12.5 * Cfg.CenitLetra / 12.0) < 0.01 && linea.Visibility == Visibility.Collapsed && Math.Abs(AltoTotal - (Cfg.CenitAlto + MargenIsla + 4)) < 0.01;
+    }
+    public bool FormaNormal()
+    {
+        return fondo.CornerRadius.TopLeft == 0 && fondo.Effect == null && capas.Clip == null && relojT.FontWeight == FontWeights.SemiBold && Math.Abs(relojT.FontSize - 12.5) < 0.01
+            && linea.Visibility == Visibility.Visible && AltoTotal == 30;
+    }
 
     readonly Barra dueño;
     readonly bool prueba;
@@ -84,7 +103,7 @@ class BarraSuperior : Window
         Title = "Lateral";
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false; Topmost = true; ShowActivated = false;
-        Left = -10000; Top = -10000; Width = 1200; Height = Alto;
+        Left = -10000; Top = -10000; Width = 1200; Height = AltoBarra;
         TextElement.SetFontFamily(this, new FontFamily("Segoe UI"));
         Construir();
 
@@ -130,6 +149,10 @@ class BarraSuperior : Window
             var d = Datos();
             Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref d);
         };
+        // Esconderse sola: queda una franja de 2 px arriba; sale al llegar con el mouse.
+        MouseEnter += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && escondida) { escondida = false; if (!prueba) Colocar(); } };
+        MouseLeave += (s, e) => { if (Cfg.CenitEsconder && !escondida) tEsconder.Start(); };
+        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver) { escondida = true; if (!prueba) Colocar(); } };
         MouseRightButtonUp += (s, e) =>
         {
             e.Handled = true;
@@ -213,11 +236,32 @@ class BarraSuperior : Window
         fila.Children.Add(pCentro);
         fila.Children.Add(pDer);
         linea = new Border { Height = 1.5, VerticalAlignment = VerticalAlignment.Bottom };
-        var capas = new Grid();
+        capas = new Grid();
         capas.Children.Add(fila);
         capas.Children.Add(linea);
+        capas.SizeChanged += (s, e) => Recortar();
         fondo = new Border { Child = capas };
         Content = fondo;
+        Recoger(fondo);
+    }
+
+    // Anota cada letra (y si es un ícono) para poder cambiarles el tamaño y el grueso.
+    void Recoger(DependencyObject o)
+    {
+        foreach (var h in LogicalTreeHelper.GetChildren(o))
+        {
+            var t = h as TextBlock;
+            if (t != null) letras.Add(Tuple.Create(t, t.FontSize, t.FontWeight, t.ReadLocalValue(TextBlock.FontFamilyProperty) != DependencyProperty.UnsetValue));
+            var d = h as DependencyObject;
+            if (d != null) Recoger(d);
+        }
+    }
+
+    // Flotante: lo de adentro (la línea) se recorta con las mismas esquinas.
+    void Recortar()
+    {
+        double r = Cfg.CenitIsla ? Cfg.CenitRadio : 0;
+        capas.Clip = r > 0 ? new RectangleGeometry(new Rect(capas.RenderSize), r, r) : null;
     }
 
     // Reparte las partes en izquierda, centro y derecha, siempre en el mismo orden.
@@ -294,6 +338,26 @@ class BarraSuperior : Window
         fc = Color.FromArgb((byte)Math.Round(fc.A * (1 - Cfg.CenitTransparencia / 100.0)), fc.R, fc.G, fc.B);
         Brush texto = LetrasPara(fc, pal, Cfg.CenitTexto);
         fondo.Background = new SolidColorBrush(fc);
+        // Flotante ("isla"): separada de las orillas, con esquinas y sombra.
+        bool isla = Cfg.CenitIsla;
+        fondo.Margin = isla ? new Thickness(MargenIsla, MargenIsla, MargenIsla, 4) : new Thickness(0);
+        fondo.CornerRadius = new CornerRadius(isla ? Cfg.CenitRadio : 0);
+        fondo.Effect = isla ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.35 } : null;
+        Recortar();
+        // La letra: tipo, tamaño (12 = el de siempre) y negritas.
+        TextElement.SetFontFamily(this, new FontFamily(Cfg.CenitFuente + ", Segoe UI"));
+        double f = Math.Max(10, Math.Min(16, Cfg.CenitLetra)) / 12.0;
+        foreach (var l in letras)
+        {
+            l.Item1.FontSize = l.Item2 * f;
+            if (!l.Item4) l.Item1.FontWeight = Cfg.CenitNegritas ? FontWeights.Bold : l.Item3;
+        }
+        // La línea: grosor (0 = sin línea), arriba o abajo.
+        linea.Height = Math.Max(1, Cfg.CenitLineaGrosor);
+        linea.Visibility = Cfg.CenitLineaGrosor > 0 ? Visibility.Visible : Visibility.Collapsed;
+        linea.VerticalAlignment = Cfg.CenitLineaLugar == "arriba" ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        if (!Cfg.CenitEsconder) { escondida = false; tEsconder.Stop(); }
+        else if (!IsMouseOver) escondida = true;
         if (estilo == "rgb" && Cfg.CenitLinea == "")
         {
             var arcoiris = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
@@ -335,22 +399,48 @@ class BarraSuperior : Window
     {
         var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
         if (!Win.GetMonitorInfo(Win.MonitorFromPoint(new Win.POINT(), 1 /* PRIMARY */), ref mi)) return;
-        int alto = (int)Math.Round(Alto * escala);
+        int alto = (int)Math.Round(AltoTotal * escala);
         var d = Datos();
         d.rc = new Win.RECT { L = mi.mon.L, T = mi.mon.T, R = mi.mon.R, B = mi.mon.T + alto };
-        Win.SHAppBarMessage(2 /* ABM_QUERYPOS */, ref d);
-        d.rc.B = d.rc.T + alto;
-        Win.SHAppBarMessage(3 /* ABM_SETPOS */, ref d);
-        Left = d.rc.L / escala; Top = d.rc.T / escala; Width = (d.rc.R - d.rc.L) / escala; Height = Alto;
-        Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, d.rc.L, d.rc.T, d.rc.R - d.rc.L, alto, 0x0010 /* NOACTIVATE */);
-        PonerVidrio(d.rc);
+        if (!Cfg.CenitEsconder)
+        {
+            if (!reservando)
+            {
+                var n = Datos(); n.uCallbackMessage = msgAppBar;
+                Win.SHAppBarMessage(0 /* ABM_NEW */, ref n);
+                reservando = true;
+            }
+            Win.SHAppBarMessage(2 /* ABM_QUERYPOS */, ref d);
+            d.rc.B = d.rc.T + alto;
+            Win.SHAppBarMessage(3 /* ABM_SETPOS */, ref d);
+        }
+        else if (reservando)
+        {
+            // Escondida sola no aparta espacio: se quita y se vuelve a anotar solo para los avisos de pantalla completa.
+            var q = Datos();
+            Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref q);
+            q.uCallbackMessage = msgAppBar;
+            Win.SHAppBarMessage(0 /* ABM_NEW */, ref q);
+            reservando = false;
+        }
+        bool franja = Cfg.CenitEsconder && escondida;
+        int h = franja ? 2 : alto;
+        // La franja casi invisible (alfa 1) para que el mouse la encuentre.
+        Background = franja ? new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) : Brushes.Transparent;
+        fondo.Visibility = franja ? Visibility.Hidden : Visibility.Visible;
+        Left = d.rc.L / escala; Top = d.rc.T / escala; Width = (d.rc.R - d.rc.L) / escala; Height = h / escala;
+        Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, d.rc.L, d.rc.T, d.rc.R - d.rc.L, h, 0x0010 /* NOACTIVATE */);
+        PonerVidrio(d.rc, franja);
     }
 
-    void PonerVidrio(Win.RECT r)
+    void PonerVidrio(Win.RECT r, bool franja)
     {
-        if (!Pal.Vidrio) { if (vidrio != null) vidrio.Quitar(); return; }
+        if (!Pal.Vidrio || franja) { if (vidrio != null) vidrio.Quitar(); return; }
         if (vidrio == null) vidrio = new VidrioSuelto();
-        if (vidrio.Crear()) vidrio.Poner(hwnd, r.L, r.T, r.R - r.L, r.B - r.T, 0);
+        if (!vidrio.Crear()) return;
+        if (!Cfg.CenitIsla) { vidrio.Poner(hwnd, r.L, r.T, r.R - r.L, (int)Math.Round(AltoBarra * escala), 0); return; }
+        int m = (int)Math.Round(MargenIsla * escala);
+        vidrio.Poner(hwnd, r.L + m, r.T + m, r.R - r.L - 2 * m, (int)Math.Round(AltoBarra * escala), Cfg.CenitRadio * escala);
     }
 
     void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); })); }
@@ -461,7 +551,10 @@ class BarraSuperior : Window
             hora += T.Ingles ? (t.Hour < 12 ? " AM" : " PM") : (t.Hour < 12 ? " a. m." : " p. m.");
         }
         if (!c.SupFecha) return hora;
-        string fecha = t.ToString("ddd d MMM", cu).Replace(".", "");
+        string fecha;
+        if (c.CenitFecha == "numero") fecha = t.ToString(T.Ingles ? "MM/dd" : "dd/MM", cu);
+        else if (c.CenitFecha == "larga") fecha = t.ToString(T.Ingles ? "dddd, MMMM d" : "dddd d 'de' MMMM", cu);
+        else fecha = t.ToString("ddd d MMM", cu).Replace(".", "");
         fecha = char.ToUpper(fecha[0], cu) + fecha.Substring(1);
         return fecha + "   " + hora;
     }
