@@ -16,9 +16,12 @@
 - **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows.
 - **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
 - **When the icons don't fit**, they shrink or the bar scrolls: your choice.
-- **Six styles:** Gamer RGB (a rainbow running along the border), Gamer GX, Neon in your color, Dark, Light and Glass. Three shapes: angled, rounded or square.
+- **Eleven styles:** Gamer RGB (a rainbow running along the border), Aurora, Sunset, Ocean, Gamer GX, Neon in your color, Dark, Light, Glass, Dark glass and White glass. Three shapes: angled, rounded or square.
 - **Settings apply instantly**, no Apply button: side (right or left), display, position, icon size, zoom, names, show and hide delays, language (Spanish or English) and start with Windows.
-- **Stays out of the way:** it hides itself with full-screen games and videos on its display.
+- **Cenit, an optional top bar:** the app in front, the music playing, the hidden tray icons, network, volume, battery, a one-click headphones/speaker switch, the date and time, and PC usage (CPU, RAM, GPU, VRAM, network and disk). Each part goes left, center or right. It has its own style, colors, transparency, font, height, floating mode, themes you save and copy to another PC, and it can auto-hide.
+- **It can reserve its space** like the taskbar, so windows don't end up under it.
+- **Stays out of the way:** it hides itself with full-screen games and videos on its display, and the Windows key brings it back.
+- **Microsoft Store apps** show their icon and open windows too.
 - **Lightweight:** no GPU, never steals focus, not in Alt+Tab. Hidden, it uses 0.02 % CPU with the rainbow and 0 % without it.
 
 | Details | Settings |

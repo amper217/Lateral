@@ -16,9 +16,12 @@
 - **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas.
 - **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
 - **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.
-- **Seis estilos:** Gamer RGB (arcoíris que corre por el borde), Gamer GX, Neón con tu color, Oscuro, Claro y Cristal. Tres formas: en punta, redondeada o recta.
+- **Once estilos:** Gamer RGB (arcoíris que corre por el borde), Aurora, Atardecer, Océano, Gamer GX, Neón con tu color, Oscuro, Claro, Cristal, Cristal oscuro y Cristal blanco. Tres formas: en punta, redondeada o recta.
 - **Ajustes que se aplican al momento**, sin botón Aplicar: lado (derecha o izquierda), monitor, altura, tamaño de los íconos, zoom, nombres, retrasos para mostrarse y esconderse, idioma (español o inglés) e iniciar con Windows.
-- **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor.
+- **Cenit, una barra arriba (opcional):** la app de enfrente, la música que suena, los íconos ocultos de la bandeja, red, volumen, batería, un botón para pasar de audífonos a altavoz con un clic, la fecha y la hora, y el uso de la PC (CPU, RAM, GPU, VRAM, red y disco). Cada cosa va a la izquierda, al centro o a la derecha. Tiene su propio estilo, colores, transparencia, letra, alto, modo flotante, temas que guardas y copias a otra PC, y puede esconderse sola.
+- **Puede apartar su espacio** como la barra de tareas, para que las ventanas no queden debajo.
+- **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor, y la tecla Windows la vuelve a mostrar.
+- **Las apps de la Tienda de Microsoft** también muestran su ícono y sus ventanas abiertas.
 - **Ligera:** sin GPU, no roba el foco, fuera de Alt+Tab. Escondida gasta 0.02 % de CPU con el arcoíris y 0 % sin él.
 
 | Detalles | Ajustes |
