@@ -940,7 +940,14 @@ partial class Barra
         var cf = sup.ColorDeFondo; var pt = sup.PincelTexto as SolidColorBrush;
         ok(cf.R == 255 && cf.G == 255 && cf.B == 255 && cf.A > 100 && cf.A < 140 && pt != null && pt.Color.R < 80, "Cenit: su color de fondo y su transparencia (fondo blanco a medias, letras oscuras)");
         Cfg.CenitEstilo = "barra"; Cfg.CenitFondo = ""; Cfg.CenitTransparencia = 0; sup.Aplicar();
-        ok(sup.ColorDeFondo.A == (Pal.Vidrio ? 0x30 : ((SolidColorBrush)Pal.Fondo).Color.A), "Cenit: sin colores propios usa los de la barra 1");
+        ok(sup.ColorDeFondo.A == ((SolidColorBrush)Pal.Fondo).Color.A, "Cenit: sin colores propios usa los de la barra 1");
+        Cfg.CenitEstilo = "cristal_blanco"; sup.Aplicar();
+        var pb = sup.PincelTexto as SolidColorBrush;
+        ok(sup.ColorDeFondo.R > 200 && pb != null && pb.Color.R < 80, "Cenit: en Cristal blanco el fondo es claro y las letras oscuras");
+        Cfg.CenitTexto = "#FF0000"; sup.Aplicar();
+        pb = sup.PincelTexto as SolidColorBrush;
+        ok(pb != null && pb.Color == Color.FromRgb(0xFF, 0, 0), "Cenit: el color de las letras se elige");
+        Cfg.CenitTexto = ""; Cfg.CenitEstilo = "barra"; sup.Aplicar();
         Recursos.Leer(true, true, true, true, true, true);
         System.Threading.Thread.Sleep(1100);
         var rec = Recursos.Leer(true, true, true, true, true, true);

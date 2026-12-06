@@ -96,7 +96,7 @@ class Config
     public static readonly string[] Lugares = { "izquierda", "centro", "derecha" };
     // Los colores de Cenit: su estilo, un color de fondo y de línea ("" = del estilo) y cuánta transparencia (0 a 90 %).
     // ("barra", de antes, se vuelve el estilo de la barra al cargar.)
-    public string CenitEstilo = "rgb", CenitFondo = "", CenitLinea = "";
+    public string CenitEstilo = "rgb", CenitFondo = "", CenitLinea = "", CenitTexto = "";   // CenitTexto "" = automático
     public int CenitTransparencia;
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
@@ -199,6 +199,7 @@ class Config
             case "cenitEstilo": if (v == "barra" || Array.IndexOf(Estilos, v) >= 0) CenitEstilo = v; break;
             case "cenitFondo": if (v == "" || EsColor(v)) CenitFondo = v.ToUpperInvariant(); break;
             case "cenitLinea": if (v == "" || EsColor(v)) CenitLinea = v.ToUpperInvariant(); break;
+            case "cenitTexto": if (v == "" || EsColor(v)) CenitTexto = v.ToUpperInvariant(); break;
             case "cenitTransparencia": if (int.TryParse(v, out n) && n >= 0 && n <= 90) CenitTransparencia = n; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
@@ -238,7 +239,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTransparencia=" + CenitTransparencia, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)

@@ -246,6 +246,15 @@ class BarraSuperior : Window
         return pIzq.Children.Contains(e) ? "izquierda" : pCentro.Children.Contains(e) ? "centro" : "derecha";
     }
 
+    // Las letras: el color elegido o, en automático, claras u oscuras según el fondo (si el fondo tapa lo de atrás).
+    public static Brush LetrasPara(Color fondo, Paleta pal, string elegido)
+    {
+        if (!string.IsNullOrEmpty(elegido)) return new SolidColorBrush(Estilos.ColorDe(elegido, Colors.White));
+        if (fondo.A < 0x70) return pal.Texto;
+        double luz = (0.299 * fondo.R + 0.587 * fondo.G + 0.114 * fondo.B) / 255;
+        return new SolidColorBrush(luz > 0.6 ? Color.FromRgb(0x1A, 0x1D, 0x26) : Color.FromRgb(0xEE, 0xF1, 0xFF));
+    }
+
     TextBlock Glifo(string g)
     {
         return new TextBlock { Text = g, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
@@ -274,18 +283,16 @@ class BarraSuperior : Window
             pal = Estilos.Hacer(cc, new TranslateTransform());
         }
         palCenit = pal;
+        // El tinte del estilo (en los cristales va encima del difuminado, como en las barras).
         var sf = pal.Fondo as SolidColorBrush;
-        Color fc = pal.Vidrio ? Color.FromArgb(0x30, 0, 0, 0) : sf != null ? sf.Color : Color.FromArgb(0xF0, 0x10, 0x11, 0x16);
-        Brush texto = pal.Texto;
+        Color fc = sf != null ? sf.Color : Color.FromArgb(0xF0, 0x10, 0x11, 0x16);
         if (Cfg.CenitFondo != "")
         {
             var cu = Estilos.ColorDe(Cfg.CenitFondo, fc);
             fc = Color.FromArgb(pal.Vidrio ? (byte)0xA0 : (byte)0xF0, cu.R, cu.G, cu.B);
-            // Sobre un fondo claro, letras oscuras.
-            if ((0.299 * cu.R + 0.587 * cu.G + 0.114 * cu.B) / 255 > 0.6) texto = new SolidColorBrush(Color.FromRgb(0x1A, 0x1D, 0x26));
-            else texto = new SolidColorBrush(Color.FromRgb(0xEE, 0xF1, 0xFF));
         }
         fc = Color.FromArgb((byte)Math.Round(fc.A * (1 - Cfg.CenitTransparencia / 100.0)), fc.R, fc.G, fc.B);
+        Brush texto = LetrasPara(fc, pal, Cfg.CenitTexto);
         fondo.Background = new SolidColorBrush(fc);
         if (estilo == "rgb" && Cfg.CenitLinea == "")
         {

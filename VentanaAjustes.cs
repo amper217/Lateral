@@ -31,7 +31,7 @@ class VentanaAjustes : Window
     static readonly string[] Colores = {
         "#6E82FF", "#3D7BFF", "#0072FF", "#20D5FF", "#00E5FF", "#28D7C4", "#00F5A0", "#30E06A", "#9BE22D", "#D4F03C", "#FFE620",
         "#FFC23D", "#FF9F0A", "#FF6A3D", "#FF3B30", "#FA1E4E", "#FF4F7B", "#FF4FA8", "#E040FB", "#C03BFF", "#8E5CFF", "#B9A6FF",
-        "#FFB3C7", "#FFD6A5", "#A8E6CF", "#A0C4FF", "#C9CED8", "#FFFFFF" };
+        "#FFB3C7", "#FFD6A5", "#A8E6CF", "#A0C4FF", "#C9CED8", "#FFFFFF", "#000000" };
 
     static readonly string[] Secciones = { "barras", "cenit", "apariencia", "posicion", "apps", "general" };
     static readonly string[] Glifos = { "", "\uE706", "", "", "", "" };
@@ -383,6 +383,7 @@ class VentanaAjustes : Window
         Poner(co, Bloque(T.X("Color de fondo", "Background color"), SelectorColor(() => pc.CenitFondo, v => pc.CenitFondo = v, T.X("Del estilo", "Style's"))));
         Poner(co, Fila(T.X("Transparencia", "Transparency"), Deslizador(0, 90, pc.CenitTransparencia, 5, v => v + " %", v => pc.CenitTransparencia = (int)v),
             T.X("Con más transparencia se ve más lo de atrás.", "More transparency shows more of what's behind.")));
+        Poner(co, Bloque(T.X("Color de las letras", "Text color"), SelectorColor(() => pc.CenitTexto, v => pc.CenitTexto = v, T.X("Automático", "Automatic"))));
         Poner(co, Bloque(T.X("Color de la línea de abajo", "Bottom line color"), SelectorColor(() => pc.CenitLinea, v => pc.CenitLinea = v, T.X("Del estilo", "Style's"))));
 
         var m = Grupo(pg, T.X("Qué muestra", "What it shows"));
@@ -970,7 +971,8 @@ class VentanaAjustes : Window
             bool sel = string.Equals(h, leer(), StringComparison.OrdinalIgnoreCase);
             var col = Estilos.ColorDe(h, Colors.Gray);
             // Rombos de color: el elegido con un marco blanco.
-            var rombo = new Rectangle { Width = 15, Height = 15, Fill = new SolidColorBrush(col), Stroke = sel ? Brushes.White : null, StrokeThickness = 2, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(45) };
+            bool oscuro = (0.299 * col.R + 0.587 * col.G + 0.114 * col.B) / 255 < 0.2;   // el negro con un filo gris para que se vea
+            var rombo = new Rectangle { Width = 15, Height = 15, Fill = new SolidColorBrush(col), Stroke = sel ? Brushes.White : oscuro ? new SolidColorBrush(Color.FromRgb(0x70, 0x76, 0x88)) : null, StrokeThickness = sel ? 2 : 1, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(45) };
             var m = new Border { Width = 26, Height = 26, Margin = new Thickness(0, 2, 4, 2), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = rombo, ToolTip = h };
             m.MouseLeftButtonUp += (s, e) => { poner(h); Cambio(); Rehacer(); };
             w.Children.Add(m);
