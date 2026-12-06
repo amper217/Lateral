@@ -376,6 +376,16 @@ class VentanaAjustes : Window
             T.X("Arriba de la pantalla, en el monitor principal. Aparta su espacio y se esconde con los juegos en pantalla completa (la tecla Windows la trae).",
                 "At the top of the main display. It reserves its space and hides with full-screen games (the Windows key brings it back).")));
 
+        var co = Grupo(pg, T.X("Colores", "Colors"));
+        var estVal = new List<string> { "barra" }; estVal.AddRange(Config.Estilos);
+        var estTxt = new List<string> { T.X("Como la barra 1", "Like bar 1") };
+        foreach (var e in Config.Estilos) estTxt.Add(NombreEstilo(e));
+        Poner(co, Bloque(T.X("Estilo", "Style"), Opciones(estVal.ToArray(), estTxt.ToArray(), pc.CenitEstilo, v => pc.CenitEstilo = v)));
+        Poner(co, Bloque(T.X("Color de fondo", "Background color"), SelectorColor(() => pc.CenitFondo, v => pc.CenitFondo = v, T.X("Del estilo", "Style's"))));
+        Poner(co, Fila(T.X("Transparencia", "Transparency"), Deslizador(0, 90, pc.CenitTransparencia, 5, v => v + " %", v => pc.CenitTransparencia = (int)v),
+            T.X("Con más transparencia se ve más lo de atrás.", "More transparency shows more of what's behind.")));
+        Poner(co, Bloque(T.X("Color de la línea de abajo", "Bottom line color"), SelectorColor(() => pc.CenitLinea, v => pc.CenitLinea = v, T.X("Del estilo", "Style's"))));
+
         var m = Grupo(pg, T.X("Qué muestra", "What it shows"));
         Poner(m, Fila(T.X("Nombre de la app de enfrente", "Name of the app in front"), Interruptor(pc.SupApp, v => pc.SupApp = v)));
         Poner(m, Fila(T.X("Música que suena", "Music playing"), Interruptor(pc.SupMusica, v => pc.SupMusica = v), T.X("Clic para pausar o seguir; la flecha pasa a la siguiente.", "Click to pause or play; the arrow skips to the next one.")));
@@ -937,23 +947,38 @@ class VentanaAjustes : Window
         return bt;
     }
 
-    FrameworkElement SelectorColor()
+    FrameworkElement SelectorColor() { return SelectorColor(() => cfg.Acento, v => cfg.Acento = v, null); }
+
+    // Rombos de colores y un cuadro para cualquier #RRGGBB. Con "delEstilo", una ficha más que deja el color del estilo ("").
+    FrameworkElement SelectorColor(Func<string> leer, Action<string> poner, string delEstilo)
     {
         var w = new WrapPanel();
+        if (delEstilo != null)
+        {
+            bool selE = leer() == "";
+            var chip = new Border
+            {
+                Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 2, 8, 2), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+                Background = selE ? Pincel(A, 0x30) : new SolidColorBrush(CBoton), BorderBrush = selE ? Pincel(A) : new SolidColorBrush(CTrazo), BorderThickness = new Thickness(1),
+                Child = new TextBlock { Text = delEstilo, FontSize = 12 }
+            };
+            chip.MouseLeftButtonUp += (s, e) => { if (leer() == "") return; poner(""); Cambio(); Rehacer(); };
+            w.Children.Add(chip);
+        }
         foreach (var hex in Colores)
         {
             string h = hex;
-            bool sel = string.Equals(h, cfg.Acento, StringComparison.OrdinalIgnoreCase);
+            bool sel = string.Equals(h, leer(), StringComparison.OrdinalIgnoreCase);
             var col = Estilos.ColorDe(h, Colors.Gray);
             // Rombos de color: el elegido con un marco blanco.
             var rombo = new Rectangle { Width = 15, Height = 15, Fill = new SolidColorBrush(col), Stroke = sel ? Brushes.White : null, StrokeThickness = 2, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(45) };
             var m = new Border { Width = 26, Height = 26, Margin = new Thickness(0, 2, 4, 2), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = rombo, ToolTip = h };
-            m.MouseLeftButtonUp += (s, e) => { cfg.Acento = h; Cambio(); Rehacer(); };
+            m.MouseLeftButtonUp += (s, e) => { poner(h); Cambio(); Rehacer(); };
             w.Children.Add(m);
         }
         var tb = new TextBox
         {
-            Text = cfg.Acento, Width = 84, Margin = new Thickness(6, 2, 0, 2), Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Mono,
+            Text = leer(), Width = 84, Margin = new Thickness(6, 2, 0, 2), Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Mono,
             Background = new SolidColorBrush(CFondo), Foreground = new SolidColorBrush(CTexto), BorderBrush = new SolidColorBrush(CTrazo), CaretBrush = Brushes.White,
             ToolTip = T.X("Cualquier color: #RRGGBB", "Any color: #RRGGBB")
         };
@@ -961,7 +986,7 @@ class VentanaAjustes : Window
         {
             string v = tb.Text.Trim();
             if (!v.StartsWith("#")) v = "#" + v;
-            if (Config.EsColor(v) && !string.Equals(v, cfg.Acento, StringComparison.OrdinalIgnoreCase)) { cfg.Acento = v.ToUpperInvariant(); Cambio(); Rehacer(); }
+            if (Config.EsColor(v) && !string.Equals(v, leer(), StringComparison.OrdinalIgnoreCase)) { poner(v.ToUpperInvariant()); Cambio(); Rehacer(); }
         };
         tb.KeyDown += (s, e) => { if (e.Key == Key.Enter) aplicar(); };
         tb.LostFocus += (s, e) => aplicar();

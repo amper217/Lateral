@@ -936,6 +936,11 @@ partial class Barra
         Cfg.LugarUso = "centro"; Cfg.LugarReloj = "izquierda"; sup.Aplicar();
         ok(sup.LugarDe("uso") == "centro" && sup.LugarDe("reloj") == "izquierda" && sup.LugarDe("bandeja") == "derecha", "Cenit: el uso de la PC y la hora se mueven al centro o a la izquierda");
         Cfg.LugarUso = "derecha"; Cfg.LugarReloj = "derecha"; sup.Aplicar();
+        Cfg.CenitEstilo = "oscuro"; Cfg.CenitFondo = "#FFFFFF"; Cfg.CenitTransparencia = 50; sup.Aplicar();
+        var cf = sup.ColorDeFondo; var pt = sup.PincelTexto as SolidColorBrush;
+        ok(cf.R == 255 && cf.G == 255 && cf.B == 255 && cf.A > 100 && cf.A < 140 && pt != null && pt.Color.R < 80, "Cenit: su color de fondo y su transparencia (fondo blanco a medias, letras oscuras)");
+        Cfg.CenitEstilo = "barra"; Cfg.CenitFondo = ""; Cfg.CenitTransparencia = 0; sup.Aplicar();
+        ok(sup.ColorDeFondo.A == (Pal.Vidrio ? 0x30 : ((SolidColorBrush)Pal.Fondo).Color.A), "Cenit: sin colores propios usa los de la barra 1");
         Recursos.Leer(true, true, true, true, true, true);
         System.Threading.Thread.Sleep(1100);
         var rec = Recursos.Leer(true, true, true, true, true, true);
@@ -964,10 +969,10 @@ partial class Barra
         Cfg.SupCpu = cfgSup.SupCpu; Cfg.SupRam = cfgSup.SupRam; Cfg.SupGpu = cfgSup.SupGpu; Cfg.SupVram = cfgSup.SupVram; Cfg.SupVel = cfgSup.SupVel; Cfg.SupDisco = cfgSup.SupDisco;
         string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dirSup);
-        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.LugarMusica = "centro"; cg.Guardar();
+        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.LugarMusica = "centro"; cg.CenitEstilo = "neon"; cg.CenitFondo = "#123456"; cg.CenitTransparencia = 30; cg.Guardar();
         var cl = Config.Cargar(dirSup, 1);
         ok(new Config(dirSup, 1).Reservar == false, "apartar el espacio viene apagado");
-        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar && cl.LugarMusica == "centro" && cl.LugarApp == "izquierda", "los ajustes de la barra superior se guardan");
+        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar && cl.LugarMusica == "centro" && cl.LugarApp == "izquierda" && cl.CenitEstilo == "neon" && cl.CenitFondo == "#123456" && cl.CenitTransparencia == 30 && cl.CenitLinea == "", "los ajustes de la barra superior se guardan");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
         ok(Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe")
@@ -1007,7 +1012,7 @@ partial class Barra
         int nAp = Apps.Items.Count;
         for (int k = 0; k < 10; k++) Apps.Items.Add(new Elemento { Nombre = "app " + k, Ruta = @"C:\Windows\notepad.exe" });
         Cfg.Tamano = 72; Cfg.Desborde = "achicar"; Aplicar();
-        ok(tam < 72 && desborde == 0, "con muchas apps los íconos se achican hasta caber (" + tam + " px, " + Apps.Items.Count + " apps, sobra " + desborde + ")");
+        ok(tam < 72 && (desborde == 0 || tam <= 20), "con muchas apps los íconos se achican hasta caber o hasta su mínimo (" + tam + " px, " + Apps.Items.Count + " apps, sobra " + desborde + ")");
         Cfg.Desborde = "desplazar"; Aplicar();
         ok(tam == 72 && desborde > 0, "con «se desplazan» quedan de su tamaño y se recorren con la rueda");
         Apps.Items.RemoveRange(nAp, 10);

@@ -94,6 +94,10 @@ class Config
     // Dónde va cada parte de Cenit: izquierda, centro o derecha.
     public string LugarApp = "izquierda", LugarUso = "derecha", LugarMusica = "derecha", LugarBandeja = "derecha", LugarReloj = "derecha";
     public static readonly string[] Lugares = { "izquierda", "centro", "derecha" };
+    // Los colores de Cenit: un estilo propio ("barra" = el de la barra 1), un color de fondo y de línea ("" = del estilo)
+    // y cuánta transparencia (0 a 90 %).
+    public string CenitEstilo = "barra", CenitFondo = "", CenitLinea = "";
+    public int CenitTransparencia;
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
@@ -191,6 +195,10 @@ class Config
             case "lugarMusica": if (Array.IndexOf(Lugares, v) >= 0) LugarMusica = v; break;
             case "lugarBandeja": if (Array.IndexOf(Lugares, v) >= 0) LugarBandeja = v; break;
             case "lugarReloj": if (Array.IndexOf(Lugares, v) >= 0) LugarReloj = v; break;
+            case "cenitEstilo": if (v == "barra" || Array.IndexOf(Estilos, v) >= 0) CenitEstilo = v; break;
+            case "cenitFondo": if (v == "" || EsColor(v)) CenitFondo = v.ToUpperInvariant(); break;
+            case "cenitLinea": if (v == "" || EsColor(v)) CenitLinea = v.ToUpperInvariant(); break;
+            case "cenitTransparencia": if (int.TryParse(v, out n) && n >= 0 && n <= 90) CenitTransparencia = n; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -229,7 +237,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTransparencia=" + CenitTransparencia, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)

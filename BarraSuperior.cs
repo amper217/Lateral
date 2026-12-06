@@ -49,7 +49,10 @@ class BarraSuperior : Window
     static readonly Dictionary<string, KeyValuePair<string, ImageSource>> apps = new Dictionary<string, KeyValuePair<string, ImageSource>>(StringComparer.OrdinalIgnoreCase);
 
     Config Cfg { get { return dueño.Cfg; } }
-    Paleta Pal { get { return dueño.Pal; } }
+    Paleta palCenit;
+    Paleta Pal { get { return palCenit ?? dueño.Pal; } }
+    public Color ColorDeFondo { get { var s = fondo.Background as SolidColorBrush; return s != null ? s.Color : Colors.Transparent; } }
+    public Brush PincelTexto { get { return appNombre.Foreground; } }
 
     // Para las pruebas.
     public string TextoReloj { get { return relojT.Text; } }
@@ -260,9 +263,31 @@ class BarraSuperior : Window
     // Colores del estilo y piezas encendidas o apagadas según los ajustes.
     public void Aplicar()
     {
-        var pal = Pal;
-        fondo.Background = pal.Vidrio ? (Brush)new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)) : pal.Fondo;
-        if (Cfg.Estilo == "rgb")
+        // Sus propios colores (Ajustes > Cenit > Colores) o los de la barra 1.
+        var pal = dueño.Pal;
+        string estilo = Cfg.CenitEstilo == "barra" ? Cfg.Estilo : Cfg.CenitEstilo;
+        if (Cfg.CenitEstilo != "barra" || Cfg.CenitLinea != "")
+        {
+            var cc = Cfg.Copia();
+            if (Cfg.CenitEstilo != "barra") { cc.Estilo = Cfg.CenitEstilo; cc.Opacidad = 100; }
+            if (Cfg.CenitLinea != "") cc.Acento = Cfg.CenitLinea;
+            pal = Estilos.Hacer(cc, new TranslateTransform());
+        }
+        palCenit = pal;
+        var sf = pal.Fondo as SolidColorBrush;
+        Color fc = pal.Vidrio ? Color.FromArgb(0x30, 0, 0, 0) : sf != null ? sf.Color : Color.FromArgb(0xF0, 0x10, 0x11, 0x16);
+        Brush texto = pal.Texto;
+        if (Cfg.CenitFondo != "")
+        {
+            var cu = Estilos.ColorDe(Cfg.CenitFondo, fc);
+            fc = Color.FromArgb(pal.Vidrio ? (byte)0xA0 : (byte)0xF0, cu.R, cu.G, cu.B);
+            // Sobre un fondo claro, letras oscuras.
+            if ((0.299 * cu.R + 0.587 * cu.G + 0.114 * cu.B) / 255 > 0.6) texto = new SolidColorBrush(Color.FromRgb(0x1A, 0x1D, 0x26));
+            else texto = new SolidColorBrush(Color.FromRgb(0xEE, 0xF1, 0xFF));
+        }
+        fc = Color.FromArgb((byte)Math.Round(fc.A * (1 - Cfg.CenitTransparencia / 100.0)), fc.R, fc.G, fc.B);
+        fondo.Background = new SolidColorBrush(fc);
+        if (estilo == "rgb" && Cfg.CenitLinea == "")
         {
             var arcoiris = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
             var tonos = new[] { "#FF3B3B", "#FFB13B", "#F5FF3B", "#3BFF6E", "#3BD8FF", "#5A6BFF", "#C23BFF", "#FF3B9D" };
@@ -270,9 +295,9 @@ class BarraSuperior : Window
             linea.Background = arcoiris;
         }
         else linea.Background = new SolidColorBrush(Color.FromArgb(0xC0, pal.Acento.R, pal.Acento.G, pal.Acento.B));
-        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = pal.Texto;
-        foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = pal.Texto;
-        foreach (var t in recValores.Concat(recNombres)) t.Foreground = pal.Texto;
+        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = texto;
+        foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = texto;
+        foreach (var t in recValores.Concat(recNombres)) t.Foreground = texto;
         var quiere = RecursosElegidos();
         for (int i = 0; i < 6; i++) recPartes[i].Visibility = quiere[i] ? Visibility.Visible : Visibility.Collapsed;
         recursos.Visibility = quiere.Any(x => x) ? Visibility.Visible : Visibility.Collapsed;
@@ -289,6 +314,7 @@ class BarraSuperior : Window
         else PonerMusica();
         PonerHora();
         if (hwnd != IntPtr.Zero && !prueba) Colocar();
+        else if (vidrio != null && !Pal.Vidrio) vidrio.Quitar();
     }
 
     // ---------------------------------------------------------------- lugar en la pantalla
