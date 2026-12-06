@@ -94,9 +94,9 @@ class Config
     // Dónde va cada parte de Cenit: izquierda, centro o derecha.
     public string LugarApp = "izquierda", LugarUso = "derecha", LugarMusica = "derecha", LugarBandeja = "derecha", LugarReloj = "derecha";
     public static readonly string[] Lugares = { "izquierda", "centro", "derecha" };
-    // Los colores de Cenit: un estilo propio ("barra" = el de la barra 1), un color de fondo y de línea ("" = del estilo)
-    // y cuánta transparencia (0 a 90 %).
-    public string CenitEstilo = "barra", CenitFondo = "", CenitLinea = "";
+    // Los colores de Cenit: su estilo, un color de fondo y de línea ("" = del estilo) y cuánta transparencia (0 a 90 %).
+    // ("barra", de antes, se vuelve el estilo de la barra al cargar.)
+    public string CenitEstilo = "rgb", CenitFondo = "", CenitLinea = "";
     public int CenitTransparencia;
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
@@ -143,6 +143,7 @@ class Config
         var c = new Config(dir, numero);
         var lineas = Archivo.Leer(c.ruta);
         if (lineas != null) foreach (var l in lineas) c.Linea(l);
+        if (c.CenitEstilo == "barra") c.CenitEstilo = c.Estilo;
         return c;
     }
 

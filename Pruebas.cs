@@ -973,6 +973,8 @@ partial class Barra
         var cl = Config.Cargar(dirSup, 1);
         ok(new Config(dirSup, 1).Reservar == false, "apartar el espacio viene apagado");
         ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar && cl.LugarMusica == "centro" && cl.LugarApp == "izquierda" && cl.CenitEstilo == "neon" && cl.CenitFondo == "#123456" && cl.CenitTransparencia == 30 && cl.CenitLinea == "", "los ajustes de la barra superior se guardan");
+        File.WriteAllLines(Path.Combine(dirSup, "ajustes.txt"), new[] { "estilo=aurora", "cenitEstilo=barra", "# fin" });
+        ok(Config.Cargar(dirSup, 1).CenitEstilo == "aurora" && new Config(dirSup, 1).CenitEstilo == "rgb", "Cenit: el estilo «como la barra 1» de antes se vuelve el estilo de la barra");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
         ok(Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe")
