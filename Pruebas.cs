@@ -380,6 +380,15 @@ static partial class Pruebas
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
             }
+            {
+                // La página de Cenit, entera.
+                T.Idioma = "es";
+                var v = new VentanaAjustes(new Barra(new Config(apps.Dir) { Estilo = "rgb", Idioma = "es" }, apps, true));
+                var cont = v.Captura("cenit");
+                var marco = new Border { Background = v.Background, Width = 860, Height = 1500, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_cenit.png"));
+            }
             T.Idioma = "auto";
             res.Add("vistas en " + dir);
         }
@@ -706,7 +715,11 @@ partial class Barra
         int grande = ancho();
         Cfg.Tamano = 32; CambiarAjustes();
         ok(ancho() < grande, string.Format("Ajustes: el tamaño de los íconos cambia la barra ({0} → {1} px)", grande, ancho()));
+        v.IrA("cenit");
+        ok(v.Seccion == "cenit" && Pruebas.Buscar(v.Contenido, "Mostrar Cenit") != null && Pruebas.Buscar(v.Contenido, "App de enfrente") != null && Pruebas.Buscar(v.Contenido, "Uso de la GPU") != null,
+            "Ajustes: Cenit tiene su página, junto a las barras");
         v.IrA("general");
+        ok(Pruebas.Buscar(v.Contenido, "Mostrar Cenit") == null, "Ajustes: Cenit ya no está en General");
         ok(Pruebas.Clic(v.Contenido, "English") && T.Ingles && v.Title == "Lateral — Settings", "Ajustes: cambia a inglés al momento");
         ok(Pruebas.Clic(v.Contenido, "Español") && !T.Ingles, "Ajustes: y de regreso a español");
         v.IrA("barras");
@@ -919,6 +932,10 @@ partial class Barra
         Cfg.SupGpu = false; Cfg.SupVel = false; sup.Aplicar();
         ok(sup.Ve("cpu") && !sup.Ve("gpu") && !sup.Ve("vel") && sup.Ve("disco"), "y cada uno se apaga por separado");
         Cfg.SupGpu = true; Cfg.SupVel = true; sup.Aplicar();
+        ok(sup.LugarDe("app") == "izquierda" && sup.LugarDe("reloj") == "derecha" && sup.LugarDe("uso") == "derecha", "Cenit: cada parte en su lugar de siempre");
+        Cfg.LugarUso = "centro"; Cfg.LugarReloj = "izquierda"; sup.Aplicar();
+        ok(sup.LugarDe("uso") == "centro" && sup.LugarDe("reloj") == "izquierda" && sup.LugarDe("bandeja") == "derecha", "Cenit: el uso de la PC y la hora se mueven al centro o a la izquierda");
+        Cfg.LugarUso = "derecha"; Cfg.LugarReloj = "derecha"; sup.Aplicar();
         Recursos.Leer(true, true, true, true, true, true);
         System.Threading.Thread.Sleep(1100);
         var rec = Recursos.Leer(true, true, true, true, true, true);
@@ -947,10 +964,10 @@ partial class Barra
         Cfg.SupCpu = cfgSup.SupCpu; Cfg.SupRam = cfgSup.SupRam; Cfg.SupGpu = cfgSup.SupGpu; Cfg.SupVram = cfgSup.SupVram; Cfg.SupVel = cfgSup.SupVel; Cfg.SupDisco = cfgSup.SupDisco;
         string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dirSup);
-        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.Guardar();
+        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.LugarMusica = "centro"; cg.Guardar();
         var cl = Config.Cargar(dirSup, 1);
         ok(new Config(dirSup, 1).Reservar == false, "apartar el espacio viene apagado");
-        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar, "los ajustes de la barra superior se guardan");
+        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar && cl.LugarMusica == "centro" && cl.LugarApp == "izquierda", "los ajustes de la barra superior se guardan");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
         ok(Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe")

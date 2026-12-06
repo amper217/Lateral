@@ -33,6 +33,7 @@ class BarraSuperior : Window
     VidrioSuelto vidrio;
 
     Border fondo, linea;
+    StackPanel pIzq, pCentro, pDer, appPieza;
     Image appIcono;
     TextBlock appNombre;
     Border musica, ocultos, salida, red, vol, bat, reloj;
@@ -131,8 +132,8 @@ class BarraSuperior : Window
             e.Handled = true;
             dueño.Menu(new List<KeyValuePair<string, Action>>
             {
-                new KeyValuePair<string, Action>(T.X("Ajustes…", "Settings…"), dueño.AbrirAjustes),
-                new KeyValuePair<string, Action>(T.X("Ocultar la barra superior", "Hide the top bar"), () => { Cfg.Superior = false; dueño.CambiarAjustes(); })
+                new KeyValuePair<string, Action>(T.X("Ajustes de Cenit…", "Cenit settings…"), () => { dueño.AbrirAjustes(); if (Barra.Ajustes != null) Barra.Ajustes.IrA("cenit"); }),
+                new KeyValuePair<string, Action>(T.X("Ocultar Cenit", "Hide Cenit"), () => { Cfg.Superior = false; dueño.CambiarAjustes(); })
             });
         };
     }
@@ -143,11 +144,13 @@ class BarraSuperior : Window
         appIcono = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(appIcono, BitmapScalingMode.HighQuality);
         appNombre = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 };
-        var izq = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        izq.Children.Add(appIcono);
-        izq.Children.Add(appNombre);
-
-        var der = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
+        appPieza = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        appPieza.Children.Add(appIcono);
+        appPieza.Children.Add(appNombre);
+        // Tres lugares; cada parte va en el que se eligió en Ajustes > Cenit.
+        pIzq = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 0, 0, 0) };
+        pCentro = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        pDer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
         // Música: lo que suena; clic en el texto pausa o sigue, la flecha pasa a la siguiente.
         musicaTexto = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280 };
         musicaPausa = Glifo("");
@@ -200,18 +203,44 @@ class BarraSuperior : Window
         relojT = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         reloj = Pieza(relojT, () => Especial.TeclaWindows(0x4E /* N: calendario y notificaciones */));
         reloj.Margin = new Thickness(6, 3, 0, 3);
-        foreach (var p in new[] { recursos, musica, ocultos, salida, red, vol, bat, reloj }) der.Children.Add(p);
+        Acomodar(null);
 
-        var fila = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(der, Dock.Right);
-        fila.Children.Add(der);
-        fila.Children.Add(izq);
+        var fila = new Grid();
+        fila.Children.Add(pIzq);
+        fila.Children.Add(pCentro);
+        fila.Children.Add(pDer);
         linea = new Border { Height = 1.5, VerticalAlignment = VerticalAlignment.Bottom };
         var capas = new Grid();
         capas.Children.Add(fila);
         capas.Children.Add(linea);
         fondo = new Border { Child = capas };
         Content = fondo;
+    }
+
+    // Reparte las partes en izquierda, centro y derecha, siempre en el mismo orden.
+    void Acomodar(Config c)
+    {
+        foreach (var p in new[] { pIzq, pCentro, pDer }) p.Children.Clear();
+        var partes = new List<KeyValuePair<string, UIElement[]>>
+        {
+            new KeyValuePair<string, UIElement[]>(c == null ? "izquierda" : c.LugarApp, new UIElement[] { appPieza }),
+            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarUso, new UIElement[] { recursos }),
+            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarMusica, new UIElement[] { musica }),
+            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarBandeja, new UIElement[] { ocultos, salida, red, vol, bat }),
+            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarReloj, new UIElement[] { reloj })
+        };
+        foreach (var p in partes)
+        {
+            var panel = p.Key == "izquierda" ? pIzq : p.Key == "centro" ? pCentro : pDer;
+            foreach (var e in p.Value) panel.Children.Add(e);
+        }
+    }
+
+    // Para las pruebas: en qué lugar quedó una parte.
+    public string LugarDe(string que)
+    {
+        UIElement e = que == "app" ? appPieza : que == "uso" ? recursos : que == "musica" ? musica : que == "bandeja" ? (UIElement)red : reloj;
+        return pIzq.Children.Contains(e) ? "izquierda" : pCentro.Children.Contains(e) ? "centro" : "derecha";
     }
 
     TextBlock Glifo(string g)
@@ -249,6 +278,7 @@ class BarraSuperior : Window
         recursos.Visibility = quiere.Any(x => x) ? Visibility.Visible : Visibility.Collapsed;
         PonerRecursos();
 
+        Acomodar(Cfg);
         appNombre.Visibility = appIcono.Visibility = Cfg.SupApp ? Visibility.Visible : Visibility.Collapsed;
         var sis = Cfg.SupSistema ? Visibility.Visible : Visibility.Collapsed;
         red.Visibility = vol.Visibility = sis;

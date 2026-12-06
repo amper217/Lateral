@@ -91,6 +91,9 @@ class Config
     public bool Superior;                  // la barra de arriba: app de enfrente, música, red, volumen, batería, fecha y hora
     public bool SupApp = true, SupMusica = true, SupSistema = true, SupFecha = true, Sup24 = true, SupSegundos, SupOcultos = true, SupAudio = true;
     public bool SupCpu, SupRam, SupGpu, SupVram, SupVel, SupDisco;
+    // Dónde va cada parte de Cenit: izquierda, centro o derecha.
+    public string LugarApp = "izquierda", LugarUso = "derecha", LugarMusica = "derecha", LugarBandeja = "derecha", LugarReloj = "derecha";
+    public static readonly string[] Lugares = { "izquierda", "centro", "derecha" };
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
@@ -183,6 +186,11 @@ class Config
             case "supVram": if (v == "si" || v == "no") SupVram = v == "si"; break;
             case "supVel": if (v == "si" || v == "no") SupVel = v == "si"; break;
             case "supDisco": if (v == "si" || v == "no") SupDisco = v == "si"; break;
+            case "lugarApp": if (Array.IndexOf(Lugares, v) >= 0) LugarApp = v; break;
+            case "lugarUso": if (Array.IndexOf(Lugares, v) >= 0) LugarUso = v; break;
+            case "lugarMusica": if (Array.IndexOf(Lugares, v) >= 0) LugarMusica = v; break;
+            case "lugarBandeja": if (Array.IndexOf(Lugares, v) >= 0) LugarBandeja = v; break;
+            case "lugarReloj": if (Array.IndexOf(Lugares, v) >= 0) LugarReloj = v; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -221,7 +229,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)

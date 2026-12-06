@@ -1,4 +1,4 @@
-// La ventana de Ajustes, con la cara de Lateral: un riel a la izquierda con la forma de la barra (sus esquinas en
+﻿// La ventana de Ajustes, con la cara de Lateral: un riel a la izquierda con la forma de la barra (sus esquinas en
 // punta), las opciones a la derecha en tarjetas cortadas igual.
 // El color de los detalles es el acento de la barra que se ajusta. Cada cambio se aplica al momento.
 using System;
@@ -33,8 +33,8 @@ class VentanaAjustes : Window
         "#FFC23D", "#FF9F0A", "#FF6A3D", "#FF3B30", "#FA1E4E", "#FF4F7B", "#FF4FA8", "#E040FB", "#C03BFF", "#8E5CFF", "#B9A6FF",
         "#FFB3C7", "#FFD6A5", "#A8E6CF", "#A0C4FF", "#C9CED8", "#FFFFFF" };
 
-    static readonly string[] Secciones = { "barras", "apariencia", "posicion", "apps", "general" };
-    static readonly string[] Glifos = { "", "", "", "", "" };
+    static readonly string[] Secciones = { "barras", "cenit", "apariencia", "posicion", "apps", "general" };
+    static readonly string[] Glifos = { "", "\uE706", "", "", "", "" };
 
     public VentanaAjustes(Barra barra)
     {
@@ -91,6 +91,7 @@ class VentanaAjustes : Window
         switch (s)
         {
             case "barras": return T.X("Barras", "Bars");
+            case "cenit": return "Cenit";
             case "apariencia": return T.X("Apariencia", "Look");
             case "posicion": return T.X("Posición", "Position");
             case "apps": return "Apps";
@@ -104,6 +105,7 @@ class VentanaAjustes : Window
         switch (s)
         {
             case "barras": sub = T.X("Hasta cuatro, una por orilla. Cada una con sus apps.", "Up to four, one per edge. Each with its own apps."); return T.X("Tus barras", "Your bars");
+            case "cenit": sub = T.X("Una sola, arriba de la pantalla: la app de enfrente, el uso de la PC, la música y la hora.", "Just one, at the top of the screen: the app in front, PC usage, music and the time."); return "Cenit";
             case "posicion": sub = T.X("En qué orilla vive, en qué monitor y cuándo se esconde.", "Which edge it lives on, which display and when it hides."); return T.X("Dónde vive", "Where it lives");
             case "apps": sub = T.X("Lo que lleva y cómo se abren las carpetas.", "What it carries and how folders open."); return T.X("Qué lleva", "What it carries");
             case "general": sub = T.X("Idioma, arranque y actualizaciones de todo Lateral.", "Language, startup and updates for all of Lateral."); return T.X("Todo Lateral", "All of Lateral");
@@ -153,7 +155,7 @@ class VentanaAjustes : Window
         cabeza.Children.Add(new TextBlock { Text = sub, Foreground = Tenue, FontSize = 13 });
         // Con varias barras, aquí se elige cuál se ajusta.
         var todas = Ordenadas();
-        if (todas.Count > 1 && seccion != "general")
+        if (todas.Count > 1 && seccion != "general" && seccion != "cenit")
         {
             var w = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
             foreach (var x in todas)
@@ -176,6 +178,7 @@ class VentanaAjustes : Window
         switch (seccion)
         {
             case "barras": PaginaBarras(pagina); break;
+            case "cenit": PaginaCenit(pagina); break;
             case "posicion": PaginaPosicion(pagina); break;
             case "apps": PaginaApps(pagina); break;
             case "general": PaginaGeneral(pagina); break;
@@ -364,7 +367,45 @@ class VentanaAjustes : Window
                 }), T.X("Se borran esta barra y sus apps.", "This bar and its apps are deleted.")));
     }
 
-    // ---------------------------------------------------------------- 02 Apariencia
+    // ---------------------------------------------------------------- 02 Cenit (la barra de arriba; hay una sola)
+    void PaginaCenit(StackPanel pg)
+    {
+        var pc = Primera.Cfg;
+        var g = Grupo(pg, "Cenit");
+        Poner(g, Fila(T.X("Mostrar Cenit", "Show Cenit"), Interruptor(pc.Superior, v => pc.Superior = v),
+            T.X("Arriba de la pantalla, en el monitor principal. Aparta su espacio y se esconde con los juegos en pantalla completa (la tecla Windows la trae).",
+                "At the top of the main display. It reserves its space and hides with full-screen games (the Windows key brings it back).")));
+
+        var m = Grupo(pg, T.X("Qué muestra", "What it shows"));
+        Poner(m, Fila(T.X("Nombre de la app de enfrente", "Name of the app in front"), Interruptor(pc.SupApp, v => pc.SupApp = v)));
+        Poner(m, Fila(T.X("Música que suena", "Music playing"), Interruptor(pc.SupMusica, v => pc.SupMusica = v), T.X("Clic para pausar o seguir; la flecha pasa a la siguiente.", "Click to pause or play; the arrow skips to the next one.")));
+        Poner(m, Fila(T.X("Íconos ocultos", "Hidden icons"), Interruptor(pc.SupOcultos, v => pc.SupOcultos = v), T.X("La flecha abre los íconos de la bandeja de Windows (Discord, Steam…).", "The arrow opens the Windows tray icons (Discord, Steam…).")));
+        Poner(m, Fila(T.X("Cambiar audífonos y altavoz", "Switch headphones and speaker"), Interruptor(pc.SupAudio, v => pc.SupAudio = v), T.X("Un clic pasa el sonido a la otra salida; clic derecho para elegir entre todas.", "One click moves the sound to the other output; right-click to choose among all.")));
+        Poner(m, Fila(T.X("Red, volumen y batería", "Network, volume and battery"), Interruptor(pc.SupSistema, v => pc.SupSistema = v), T.X("Clic para los ajustes rápidos de Windows; la rueda del mouse sobre el volumen lo sube o lo baja.", "Click for Windows quick settings; the mouse wheel over the volume turns it up or down.")));
+        Poner(m, Fila(T.X("Fecha", "Date"), Interruptor(pc.SupFecha, v => pc.SupFecha = v), T.X("Clic en la hora para el calendario y las notificaciones.", "Click the time for the calendar and notifications.")));
+        Poner(m, Fila(T.X("Reloj de 24 horas", "24-hour clock"), Interruptor(pc.Sup24, v => pc.Sup24 = v)));
+        Poner(m, Fila(T.X("Segundos", "Seconds"), Interruptor(pc.SupSegundos, v => pc.SupSegundos = v)));
+
+        var u = Grupo(pg, T.X("Uso de la PC", "PC usage"));
+        Poner(u, Fila(T.X("Uso de la CPU", "CPU usage"), Interruptor(pc.SupCpu, v => pc.SupCpu = v), T.X("Clic en el uso de la PC para abrir el Administrador de tareas.", "Click the PC usage to open Task Manager.")));
+        Poner(u, Fila(T.X("RAM en uso", "RAM in use"), Interruptor(pc.SupRam, v => pc.SupRam = v)));
+        Poner(u, Fila(T.X("Uso de la GPU", "GPU usage"), Interruptor(pc.SupGpu, v => pc.SupGpu = v)));
+        Poner(u, Fila(T.X("Memoria de video (VRAM)", "Video memory (VRAM)"), Interruptor(pc.SupVram, v => pc.SupVram = v)));
+        Poner(u, Fila(T.X("Velocidad de la red", "Network speed"), Interruptor(pc.SupVel, v => pc.SupVel = v), T.X("Bajada y subida en este momento.", "Download and upload right now.")));
+        Poner(u, Fila(T.X("Espacio libre en el disco", "Free disk space"), Interruptor(pc.SupDisco, v => pc.SupDisco = v), T.X("El disco donde está Windows.", "The drive Windows is on.")));
+
+        var d = Grupo(pg, T.X("Dónde va cada cosa", "Where each part goes"));
+        var lug = new[] { T.X("Izquierda", "Left"), T.X("Centro", "Center"), T.X("Derecha", "Right") };
+        Poner(d, Fila(T.X("App de enfrente", "App in front"), Opciones(Config.Lugares, lug, pc.LugarApp, v => pc.LugarApp = v)));
+        Poner(d, Fila(T.X("Uso de la PC", "PC usage"), Opciones(Config.Lugares, lug, pc.LugarUso, v => pc.LugarUso = v)));
+        Poner(d, Fila(T.X("Música", "Music"), Opciones(Config.Lugares, lug, pc.LugarMusica, v => pc.LugarMusica = v)));
+        Poner(d, Fila(T.X("Íconos, audio, red y batería", "Icons, audio, network and battery"), Opciones(Config.Lugares, lug, pc.LugarBandeja, v => pc.LugarBandeja = v)));
+        Poner(d, Fila(T.X("Fecha y hora", "Date and time"), Opciones(Config.Lugares, lug, pc.LugarReloj, v => pc.LugarReloj = v)));
+        Nota(pg, T.X("Si algo choca con otra app que dibuja en la esquina (como las estadísticas de NVIDIA), muévelo al centro.",
+            "If something clashes with another app drawing in the corner (like NVIDIA's statistics), move it to the center."));
+    }
+
+    // ---------------------------------------------------------------- 03 Apariencia
     void PaginaApariencia(StackPanel pg)
     {
         var g = Grupo(pg, T.X("Estilo", "Style"));
@@ -618,23 +659,6 @@ class VentanaAjustes : Window
         })));
         Poner(g, Fila(T.X("Ocultar la barra de tareas de Windows", "Hide the Windows taskbar"), Interruptor(pc.OcultarTareas, v => pc.OcultarTareas = v),
             T.X("Mientras Lateral esté abierta. Al salir vuelve como estaba.", "While Lateral is open. It comes back as it was when you quit.")));
-        var sup = Grupo(pg, T.X("Barra superior", "Top bar"));
-        Poner(sup, Fila(T.X("Mostrar la barra superior", "Show the top bar"), Interruptor(pc.Superior, v => pc.Superior = v),
-            T.X("Arriba de la pantalla: la app de enfrente, la música, la red, el volumen, la batería y la fecha y la hora. Útil si escondes la barra de tareas.", "At the top of the screen: the app in front, music, network, volume, battery and the date and time. Handy if you hide the taskbar.")));
-        Poner(sup, Fila(T.X("Nombre de la app de enfrente", "Name of the app in front"), Interruptor(pc.SupApp, v => pc.SupApp = v)));
-        Poner(sup, Fila(T.X("Música que suena", "Music playing"), Interruptor(pc.SupMusica, v => pc.SupMusica = v), T.X("Clic para pausar o seguir; la flecha pasa a la siguiente.", "Click to pause or play; the arrow skips to the next one.")));
-        Poner(sup, Fila(T.X("Íconos ocultos", "Hidden icons"), Interruptor(pc.SupOcultos, v => pc.SupOcultos = v), T.X("La flecha abre los íconos de la bandeja de Windows (Discord, Steam…).", "The arrow opens the Windows tray icons (Discord, Steam…).")));
-        Poner(sup, Fila(T.X("Cambiar audífonos y altavoz", "Switch headphones and speaker"), Interruptor(pc.SupAudio, v => pc.SupAudio = v), T.X("Un clic pasa el sonido a la otra salida; clic derecho para elegir entre todas.", "One click moves the sound to the other output; right-click to choose among all.")));
-        Poner(sup, Fila(T.X("Red, volumen y batería", "Network, volume and battery"), Interruptor(pc.SupSistema, v => pc.SupSistema = v), T.X("Clic para los ajustes rápidos de Windows; la rueda del mouse sobre el volumen lo sube o lo baja.", "Click for Windows quick settings; the mouse wheel over the volume turns it up or down.")));
-        Poner(sup, Fila(T.X("Fecha", "Date"), Interruptor(pc.SupFecha, v => pc.SupFecha = v), T.X("Clic en la hora para el calendario y las notificaciones.", "Click the time for the calendar and notifications.")));
-        Poner(sup, Fila(T.X("Uso de la CPU", "CPU usage"), Interruptor(pc.SupCpu, v => pc.SupCpu = v), T.X("Clic en el uso de la PC para abrir el Administrador de tareas.", "Click the PC usage to open Task Manager.")));
-        Poner(sup, Fila(T.X("RAM en uso", "RAM in use"), Interruptor(pc.SupRam, v => pc.SupRam = v)));
-        Poner(sup, Fila(T.X("Uso de la GPU", "GPU usage"), Interruptor(pc.SupGpu, v => pc.SupGpu = v)));
-        Poner(sup, Fila(T.X("Memoria de video (VRAM)", "Video memory (VRAM)"), Interruptor(pc.SupVram, v => pc.SupVram = v)));
-        Poner(sup, Fila(T.X("Velocidad de la red", "Network speed"), Interruptor(pc.SupVel, v => pc.SupVel = v), T.X("Bajada y subida en este momento.", "Download and upload right now.")));
-        Poner(sup, Fila(T.X("Espacio libre en el disco", "Free disk space"), Interruptor(pc.SupDisco, v => pc.SupDisco = v), T.X("El disco donde está Windows.", "The drive Windows is on.")));
-        Poner(sup, Fila(T.X("Reloj de 24 horas", "24-hour clock"), Interruptor(pc.Sup24, v => pc.Sup24 = v)));
-        Poner(sup, Fila(T.X("Segundos", "Seconds"), Interruptor(pc.SupSegundos, v => pc.SupSegundos = v)));
         var a = Grupo(pg, T.X("Actualizaciones", "Updates"));
         Poner(a, Fila(T.X("Actualizar sola", "Update automatically"), Interruptor(pc.Actualizar, v =>
         {
