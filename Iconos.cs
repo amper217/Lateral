@@ -78,6 +78,7 @@ static class Iconos
             if (archivo != null) b = DeArchivo(archivo, indice);
         }
         if (b == null && (File.Exists(ruta) || Directory.Exists(ruta))) b = DeShell(ruta) ?? DeShellInfo(ruta);
+        else if (b == null && ruta.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) b = DeShell(ruta);   // apps de la Tienda (shell:AppsFolder\...)
         return b == null ? null : Recortar(b);
     }
 

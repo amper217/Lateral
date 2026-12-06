@@ -160,6 +160,7 @@ static class Ventanas
             string ext = System.IO.Path.GetExtension(ruta).ToLowerInvariant();
             if (ext == ".exe") exe = ruta;
             else if (ext == ".lnk") { var d = Accesos.Destino(ruta); if (d != null && d.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = d; }
+            else if (ruta.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)) exe = Paquetes.ExeDe(ruta.Substring(17));
             if (exe != null && string.Equals(System.IO.Path.GetFileName(exe), "explorer.exe", StringComparison.OrdinalIgnoreCase)) exe = null;
             if (exe != null) exe = System.IO.Path.GetFullPath(exe);
         }
@@ -203,6 +204,62 @@ static class Ventanas
         }
         if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
         SetForegroundWindow(h);
+    }
+}
+
+// ======================================================================= apps de la Tienda
+// Una app de la Tienda (shell:AppsFolder\Familia!App, como WhatsApp o Claude) es un .exe dentro de su paquete:
+// se busca la carpeta del paquete y su AppxManifest.xml dice cuál, para reconocer sus ventanas abiertas.
+static class Paquetes
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackagesByPackageFamily(string familia, ref uint cuantos, IntPtr[] nombres, ref uint largo, IntPtr buffer);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackagePathByFullName(string nombre, ref uint largo, StringBuilder ruta);
+
+    public static string ExeDe(string aumid)
+    {
+        int i = aumid.IndexOf('!');
+        if (i <= 0 || i == aumid.Length - 1) return null;
+        string familia = aumid.Substring(0, i), app = aumid.Substring(i + 1);
+        uint n = 0, largo = 0;
+        GetPackagesByPackageFamily(familia, ref n, null, ref largo, IntPtr.Zero);
+        if (n == 0 || largo == 0) return null;
+        var nombres = new IntPtr[n];
+        IntPtr buf = Marshal.AllocHGlobal((int)largo * 2);
+        try
+        {
+            if (GetPackagesByPackageFamily(familia, ref n, nombres, ref largo, buf) != 0) return null;
+            for (int k = 0; k < n; k++)
+            {
+                string completo = Marshal.PtrToStringUni(nombres[k]);
+                uint l2 = 0;
+                GetPackagePathByFullName(completo, ref l2, null);
+                if (l2 == 0) continue;
+                var sb = new StringBuilder((int)l2);
+                if (GetPackagePathByFullName(completo, ref l2, sb) != 0) continue;
+                string exe = ExeDelManifiesto(sb.ToString(), app);
+                if (exe != null) return exe;
+            }
+        }
+        catch { }
+        finally { Marshal.FreeHGlobal(buf); }
+        return null;
+    }
+
+    static string ExeDelManifiesto(string carpeta, string app)
+    {
+        string manifiesto = System.IO.Path.Combine(carpeta, "AppxManifest.xml");
+        if (!File.Exists(manifiesto)) return null;
+        var doc = new System.Xml.XmlDocument();
+        doc.Load(manifiesto);
+        foreach (System.Xml.XmlElement a in doc.GetElementsByTagName("*"))
+        {
+            if (a.LocalName != "Application" || a.GetAttribute("Id") != app) continue;
+            string rel = a.GetAttribute("Executable");
+            if (string.IsNullOrEmpty(rel)) return null;
+            string exe = System.IO.Path.GetFullPath(System.IO.Path.Combine(carpeta, rel));
+            return File.Exists(exe) ? exe : null;
+        }
+        return null;
     }
 }
 

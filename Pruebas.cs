@@ -833,6 +833,13 @@ partial class Barra
         Apps.Quitar(0); Aplicar();
         try { File.Delete(lnkPrueba); } catch { }
 
+        // Una app de la Tienda (shell:AppsFolder) se reconoce por el .exe de su paquete. La Calculadora viene con Windows.
+        string calc = Ventanas.ExeDe(new Elemento { Nombre = "Calculadora", Ruta = @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" });
+        if (calc == null) Log("aviso: no hay Calculadora de la Tienda: no se pudo probar una app de la Tienda");
+        else ok(calc.EndsWith("CalculatorApp.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(calc), "una app de la Tienda se reconoce por el .exe de su paquete");
+        if (calc != null) ok(Iconos.Extraer(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App") != null, "una app de la Tienda tiene su ícono");
+        ok(Ventanas.ExeDe(new Elemento { Nombre = "x", Ruta = @"shell:AppsFolder\NoExiste_123!App" }) == null, "una app de la Tienda que no está instalada no rompe nada");
+
         // El selector de ventanas: una ventana de mentira de otro proceso (el mismo .exe que estas pruebas).
         var hv = VentanaFalsa.Crear(true);
         var eSel = new Elemento { Nombre = "Prueba", Ruta = System.Reflection.Assembly.GetExecutingAssembly().Location };
