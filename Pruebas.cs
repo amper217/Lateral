@@ -952,6 +952,13 @@ partial class Barra
         ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu, "los ajustes de la barra superior se guardan");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
+        ok(Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe")
+            && Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe")
+            && Ventanas.EsMenuDeWindows("Shell_TrayWnd", @"C:\Windows\explorer.exe")
+            && !Ventanas.EsMenuDeWindows("UnrealWindow", @"C:\Juegos\FortniteClient-Win64-Shipping.exe")
+            && !Ventanas.EsMenuDeWindows("Chrome_WidgetWin_1", @"C:\Program Files\Google\Chrome\Application\chrome.exe")
+            && !Ventanas.EsMenuDeWindows("", null),
+            "con un juego en pantalla completa, la tecla Windows (Inicio, búsqueda) trae las barras");
 
         // Separación, grosor del borde y el atajo que muestra u oculta.
         Cfg.Separacion = 10; Aplicar();

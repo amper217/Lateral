@@ -1393,6 +1393,7 @@ partial class Barra : Window
         Win.GetClassName(fg, cls, 64);
         var c = cls.ToString();
         if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return false;
+        if (Ventanas.EsMenuDeWindows(fg)) return false;   // la tecla Windows sobre un juego: la barra vuelve mientras Inicio esté abierto
         var mon = Win.MonitorFromWindow(fg, 2);
         if (mon != monitorH) return false;   // pantalla completa en otro monitor: no estorba
         int quns;

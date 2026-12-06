@@ -301,7 +301,7 @@ class BarraSuperior : Window
             {
                 // Un juego o un video en pantalla completa: se quita del camino y vuelve al terminar.
                 enPantallaCompleta = l != IntPtr.Zero;
-                Visibility = enPantallaCompleta ? Visibility.Hidden : Visibility.Visible;
+                Visibility = enPantallaCompleta && !Ventanas.EsMenuDeWindows(Win.GetForegroundWindow()) ? Visibility.Hidden : Visibility.Visible;
                 if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
             }
         }
@@ -313,6 +313,14 @@ class BarraSuperior : Window
     // ---------------------------------------------------------------- la app de enfrente
     public void AlCambiarVentana()
     {
+        // Con un juego en pantalla completa sigue escondida, salvo mientras esté abierto el menú Inicio
+        // (tecla Windows), la búsqueda o los ajustes rápidos.
+        if (enPantallaCompleta && !prueba)
+        {
+            bool menu = Ventanas.EsMenuDeWindows(Win.GetForegroundWindow());
+            Visibility = menu ? Visibility.Visible : Visibility.Hidden;
+            if (menu) { Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, 0, 0, 0, 0, 0x0013 /* NOSIZE|NOMOVE|NOACTIVATE */); PonerRecursos(); }
+        }
         if (!Cfg.SupApp) return;
         var fg = Win.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == hwnd) return;
@@ -504,7 +512,7 @@ class BarraSuperior : Window
     async void PonerRecursos()
     {
         var q = RecursosElegidos();
-        if (leyendoRecursos || !q.Any(x => x) || (enPantallaCompleta && !prueba)) return;
+        if (leyendoRecursos || !q.Any(x => x) || (!prueba && Visibility != Visibility.Visible)) return;
         leyendoRecursos = true;
         try
         {

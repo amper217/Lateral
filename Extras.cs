@@ -173,6 +173,24 @@ static class Ventanas
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
 
+    // El menú Inicio, la búsqueda, los ajustes rápidos o las notificaciones: con un juego en pantalla completa
+    // las barras vuelven mientras estén abiertos, como la barra de tareas de Windows.
+    public static bool EsMenuDeWindows(IntPtr h)
+    {
+        if (h == IntPtr.Zero) return false;
+        var cls = new System.Text.StringBuilder(64);
+        Win.GetClassName(h, cls, 64);
+        return EsMenuDeWindows(cls.ToString(), RutaDeVentana(h));
+    }
+
+    public static bool EsMenuDeWindows(string clase, string exe)
+    {
+        if (clase == "Shell_TrayWnd" || clase == "Shell_SecondaryTrayWnd" || clase == "XamlExplorerHostIslandWindow"
+            || clase == "TopLevelWindowForOverflowXamlIsland" || clase == "NotifyIconOverflowWindow") return true;
+        string n = string.IsNullOrEmpty(exe) ? "" : System.IO.Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
+        return n == "startmenuexperiencehost" || n == "searchhost" || n == "searchapp" || n == "shellexperiencehost" || n == "shellhost";
+    }
+
     public static string RutaDeVentana(IntPtr h)
     {
         uint pid;
