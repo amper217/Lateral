@@ -83,12 +83,13 @@ class Config
     public bool PanelOcultos;              // muestra los archivos ocultos en el panel
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
+    public bool Abiertas;                  // las apps abiertas que no están fijadas salen al final, como en la barra de tareas
     public bool VistaVentanas = true;      // al pasar el mouse por una app abierta, una vista de cada ventana
     public string AlClic = "traer";        // clic en una app abierta: traer (su ventana) o nueva (abre otra)
     public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
     public int Separacion = 2;             // px entre íconos (0 a 20)
     public double Borde;                   // grosor del borde (0 = el del estilo; 1 a 6)
-    public bool Superior;                  // la barra de arriba: app de enfrente, música, red, volumen, batería, fecha y hora
+    public bool Superior = true;           // la barra de arriba (viene encendida): app de enfrente, música, red, volumen, batería, fecha y hora
     public bool SupApp = true, SupMusica = true, SupSistema = true, SupFecha = true, Sup24 = true, SupSegundos, SupOcultos = true, SupAudio = true;
     public bool SupCpu, SupRam, SupGpu, SupVram, SupVel, SupDisco;
     // Dónde va cada parte de Cenit: izquierda, centro o derecha.
@@ -179,6 +180,7 @@ class Config
             case "panelOcultos": if (v == "si" || v == "no") PanelOcultos = v == "si"; break;
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
+            case "abiertas": if (v == "si" || v == "no") Abiertas = v == "si"; break;
             case "alClic": if (v == "traer" || v == "nueva") AlClic = v; break;
             case "vistaVentanas": if (v == "si" || v == "no") VistaVentanas = v == "si"; break;
             case "animacion": if (v == "rebote" || v == "brillo" || v == "nada") Animacion = v; break;
@@ -278,7 +280,7 @@ class Config
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
-            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
+            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
@@ -307,6 +309,7 @@ class Elemento
     public const string Papelera = "lateral:papelera";
     public string Nombre = "", Icono = "", Ruta = "";
     public bool Separador, Admin;
+    public string Suelta;   // una app abierta que no está fijada: la ruta de su .exe (no se guarda)
     public bool EsPapelera { get { return Ruta == Papelera; } }
 
     public static Elemento Sep() { return new Elemento { Separador = true }; }

@@ -118,6 +118,10 @@ static class Ventanas
                 if ((ex & 0x80 /* TOOLWINDOW */) != 0) return true;
                 int oculta;
                 if (DwmGetWindowAttribute(h, 14 /* CLOAKED */, out oculta, 4) == 0 && oculta != 0) return true;
+                var cls = new StringBuilder(32);
+                Win.GetClassName(h, cls, 32);
+                string c = cls.ToString();
+                if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return true;   // el escritorio y la barra de tareas
                 uint pid;
                 GetWindowThreadProcessId(h, out pid);
                 if (pid == yo) return true;
@@ -151,6 +155,7 @@ static class Ventanas
     public static string ExeDe(Elemento e)
     {
         if (e == null || e.Separador || e.Ruta.StartsWith("lateral:")) return null;
+        if (e.Suelta != null) return e.Suelta;
         string ruta = Environment.ExpandEnvironmentVariables(e.Ruta);
         string exe;
         if (exeDe.TryGetValue(ruta, out exe)) return exe;
@@ -577,6 +582,7 @@ partial class Barra
 
     // ---------------------------------------------------------------- apps abiertas
     static Dictionary<string, List<IntPtr>> abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase);
+    static readonly List<string> ordenAbiertas = new List<string>();   // en el orden en que se abrieron (las nuevas al final)
     static string firmaAbiertas = "";
     static DispatcherTimer tAbiertas;
     readonly List<KeyValuePair<Elemento, FrameworkElement>> puntos = new List<KeyValuePair<Elemento, FrameworkElement>>();
@@ -593,17 +599,99 @@ partial class Barra
     public static void RevisarAbiertas()
     {
         bool alguna = false;
-        foreach (var x in Todas) if (x.Cfg.Indicador) alguna = true;
+        foreach (var x in Todas) if (x.Cfg.Indicador || x.Cfg.Abiertas) alguna = true;
         if (!alguna) return;
         Dictionary<string, List<IntPtr>> nuevas;
         try { nuevas = Ventanas.Abiertas(); } catch { return; }
         var claves = new List<string>(nuevas.Keys);
         claves.Sort(StringComparer.OrdinalIgnoreCase);
         abiertas = nuevas;
+        ordenAbiertas.RemoveAll(k => !nuevas.ContainsKey(k));
+        foreach (var k in nuevas.Keys) if (!ordenAbiertas.Contains(k)) ordenAbiertas.Add(k);
         string firma = string.Join("|", claves);
         if (firma == firmaAbiertas) return;
         firmaAbiertas = firma;
-        foreach (var x in Todas.ToArray()) x.PintarPuntos();
+        foreach (var x in Todas.ToArray())
+        {
+            if (x.Cfg.Abiertas && string.Join("|", x.ExesSueltas()) != x.firmaSueltas)
+            {
+                // Cambiaron las apps sueltas: se rehace la barra, salvo si estás moviendo algo o en un menú (se reintenta).
+                if (x.arrastrando || x.menuAbierto || x.SelectorAbierto) firmaAbiertas = "";
+                else x.Aplicar();
+            }
+            else x.PintarPuntos();
+        }
+    }
+
+    // ---------------------------------------------------------------- apps abiertas que no están fijadas
+    string firmaSueltas = "";
+    readonly Dictionary<string, Elemento> sueltas = new Dictionary<string, Elemento>(StringComparer.OrdinalIgnoreCase);
+
+    // Los programas abiertos que no tienen ícono en esta barra, en el orden en que se abrieron.
+    List<string> ExesSueltas()
+    {
+        var r = new List<string>();
+        if (!Cfg.Abiertas || vista) return r;
+        var fijas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in Apps.Items) { var x = Ventanas.ExeDe(e); if (x != null) fijas.Add(x); }
+        foreach (var k in ordenAbiertas)
+        {
+            if (fijas.Contains(k) || !abiertas.ContainsKey(k)) continue;
+            string n = System.IO.Path.GetFileName(k).ToLowerInvariant();
+            // Las apps de la Tienda viven dentro de ApplicationFrameHost (no tiene ícono propio); lo demás es de Windows.
+            if (n == "applicationframehost.exe" || n == "textinputhost.exe" || Ventanas.EsMenuDeWindows("", k)) continue;
+            r.Add(k);
+        }
+        return r;
+    }
+
+    List<Elemento> Sueltas()
+    {
+        var r = new List<Elemento>();
+        var exes = ExesSueltas();
+        firmaSueltas = string.Join("|", exes);
+        foreach (var exe in exes)
+        {
+            Elemento e;
+            if (!sueltas.TryGetValue(exe, out e))
+            {
+                string nombre = null;
+                try { nombre = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { }
+                if (string.IsNullOrWhiteSpace(nombre)) nombre = System.IO.Path.GetFileNameWithoutExtension(exe);
+                e = new Elemento { Nombre = nombre.Trim(), Ruta = exe, Suelta = exe, Icono = Iconos.Guardar(exe, Apps.CarpetaIconos) ?? "" };
+                sueltas[exe] = e;
+            }
+            r.Add(e);
+        }
+        return r;
+    }
+
+    // La rayita que separa las apps fijas de las abiertas.
+    FrameworkElement DivisionSueltas()
+    {
+        var linea = new Border { Height = 2, Margin = new Thickness(8, 0, 8, 0), Background = Pal.Separador, Opacity = Pal.Brillo ? 0.55 : 1, VerticalAlignment = VerticalAlignment.Center };
+        var b = new Border { Height = 16, Background = Casi, Child = linea };
+        NuevoEfecto(b, false);
+        return b;
+    }
+
+    void MenuSuelta(Elemento e)
+    {
+        var l = VentanasDe(e);
+        var ops = new List<KeyValuePair<string, Action>>();
+        ops.Add(Op(T.X("Fijar en la barra", "Pin to bar"), () =>
+        {
+            Apps.Agregar(Apps.Crear(e.Suelta), Apps.Items.Count);
+            GuardarApps();
+            Aplicar();
+        }));
+        if (l != null)
+            ops.Add(Op(l.Count > 1 ? T.X("Cerrar todas sus ventanas", "Close all its windows") : T.X("Cerrar ventana", "Close window"), () =>
+            {
+                foreach (var h in l.ToArray()) Ventanas.Cerrar(h);
+                PedirEsconder();
+            }));
+        Menu(ops);
     }
 
     static List<IntPtr> VentanasDe(Elemento e)

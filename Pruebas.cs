@@ -868,6 +868,22 @@ partial class Barra
         ok(visto && oculto, "el puntito sale en las apps abiertas y se apaga desde Ajustes");
         abiertas = antesAbiertas; Cfg.Indicador = true;
         Apps.Quitar(0); Aplicar();
+
+        // Apps abiertas sin fijar: salen al final (como la barra de tareas), y no se repiten si ya están fijadas.
+        var antesOrden = new List<string>(ordenAbiertas);
+        string suelto = Path.Combine(Environment.SystemDirectory, "charmap.exe");   // uno que la barra de prueba no tiene
+        abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase) { { suelto, new List<IntPtr> { new IntPtr(1) } } };
+        ordenAbiertas.Clear(); ordenAbiertas.Add(suelto);
+        Cfg.Abiertas = true; Aplicar();
+        var ultimo = panel.Children[panel.Children.Count - 1] as FrameworkElement;
+        bool sale = ExesSueltas().Count == 1 && ultimo != null && ultimo.Tag is Elemento && ((Elemento)ultimo.Tag).Suelta != null;
+        Apps.Agregar(new Elemento { Nombre = "Mapa", Ruta = suelto }, 0); Aplicar();
+        bool noRepite = ExesSueltas().Count == 0;
+        Apps.Quitar(0);
+        Cfg.Abiertas = false; Aplicar();
+        bool apagada = ExesSueltas().Count == 0;
+        ok(sale && noRepite && apagada, "las apps abiertas sin fijar salen al final y no repiten las fijas");
+        abiertas = antesAbiertas; ordenAbiertas.Clear(); ordenAbiertas.AddRange(antesOrden); Aplicar();
         try { File.Delete(lnkPrueba); } catch { }
 
         // Una app de la Tienda (shell:AppsFolder) se reconoce por el .exe de su paquete. La Calculadora viene con Windows.
@@ -1036,6 +1052,7 @@ partial class Barra
         var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.LugarMusica = "centro"; cg.CenitEstilo = "neon"; cg.CenitFondo = "#123456"; cg.CenitTransparencia = 30; cg.Guardar();
         var cl = Config.Cargar(dirSup, 1);
         ok(new Config(dirSup, 1).Reservar == false, "apartar el espacio viene apagado");
+        ok(new Config(dirSup, 1).Superior && !new Config(dirSup, 1).Abiertas, "Cenit viene encendida y las apps sueltas apagadas");
         ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar && cl.LugarMusica == "centro" && cl.LugarApp == "izquierda" && cl.CenitEstilo == "neon" && cl.CenitFondo == "#123456" && cl.CenitTransparencia == 30 && cl.CenitLinea == "", "los ajustes de la barra superior se guardan");
         File.WriteAllLines(Path.Combine(dirSup, "ajustes.txt"), new[] { "estilo=aurora", "cenitEstilo=barra", "# fin" });
         ok(Config.Cargar(dirSup, 1).CenitEstilo == "aurora" && new Config(dirSup, 1).CenitEstilo == "rgb", "Cenit: el estilo «como la barra 1» de antes se vuelve el estilo de la barra");

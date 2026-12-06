@@ -620,6 +620,8 @@ class VentanaAjustes : Window
 
         var ab = Grupo(pg, T.X("Apps abiertas", "Open apps"));
         Poner(ab, Fila(T.X("Puntito en las apps abiertas", "Dot on open apps"), Interruptor(cfg.Indicador, v => cfg.Indicador = v), T.X("Como en un dock: sabes qué está abierto.", "Like a dock: you see what's open.")));
+        Poner(ab, Fila(T.X("Mostrar las que no están en la barra", "Show the ones not on the bar"), Interruptor(cfg.Abiertas, v => cfg.Abiertas = v),
+            T.X("Como la barra de tareas: cada programa abierto sale al final con su ícono. Clic derecho para fijarlo.", "Like the taskbar: every open program shows up at the end with its icon. Right-click to pin it.")));
         Poner(ab, Fila(T.X("Vista de sus ventanas", "Preview its windows"), Interruptor(cfg.VistaVentanas, v => cfg.VistaVentanas = v),
             T.X("Al pasar el mouse por una app abierta, una vista en vivo de cada ventana: clic para ir a ella, ✕ para cerrarla.", "Hover an open app to see a live preview of each window: click to go to it, ✕ to close it.")));
         Poner(ab, Fila(T.X("Clic en una app abierta", "Click on an open app"), Opciones(new[] { "traer", "nueva" },

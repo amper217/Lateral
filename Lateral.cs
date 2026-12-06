@@ -401,6 +401,7 @@ partial class Barra : Window
         double cabe = maxAlto - 2 * (Hueco + 14);
         // Si no caben y así se eligió, los íconos se achican hasta caber (hasta 20 px); si no, se desplazan con la rueda.
         tam = Cfg.Tamano;
+        var sueltasAhora = vista ? new List<Elemento>() : Sueltas();
         for (int vuelta = 0; ; vuelta++)
         {
             imagenes.Clear();
@@ -411,6 +412,11 @@ partial class Barra : Window
             efectos.Clear(); mouseY = double.NaN; estiradoArriba = estiradoAbajo = 0;
             foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
             if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
+            if (sueltasAhora.Count > 0)
+            {
+                panel.Children.Add(DivisionSueltas());
+                foreach (var e in sueltasAhora) panel.Children.Add(Boton(e));
+            }
             if (vista || Cfg.Desborde != "achicar" || vuelta >= 5 || tam <= 20) break;
             panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double alto = panel.DesiredSize.Height;
@@ -418,7 +424,7 @@ partial class Barra : Window
             // Cada ícono crece igual que su tamaño: se le quita a cada uno lo que sobra repartido.
             int iconos = 0;
             foreach (var x in Apps.Items) if (!x.Separador) iconos++;
-            iconos = Math.Max(1, iconos);
+            iconos = Math.Max(1, iconos + sueltasAhora.Count);
             int nuevo = tam - (int)Math.Ceiling((alto - cabe) / iconos);
             tam = Math.Max(20, Math.Min(tam - 1, nuevo));
         }
@@ -566,6 +572,14 @@ partial class Barra : Window
         b.MouseEnter += (s, ev) => { if (!arrastrando && !Cfg.Zoom) b.Background = Pal.Resalte; };
         b.MouseLeave += (s, ev) => b.Background = Casi;
         SelectorEnIcono(b, e);
+        if (e.Suelta != null)
+        {
+            // Una app abierta sin fijar: no se arrastra; clic trae su ventana, clic derecho para fijarla o cerrarla.
+            b.MouseLeftButtonDown += (s, ev) => ev.Handled = true;
+            b.MouseLeftButtonUp += (s, ev) => { ev.Handled = true; if (!b.IsMouseOver) return; AnimarAbrir(b, ef); Abrir(e, false); };
+            b.MouseRightButtonUp += (s, ev) => { ev.Handled = true; MenuSuelta(e); };
+            return b;
+        }
         ArrastrarYClic(b, () =>
         {
             AnimarAbrir(b, ef);
@@ -803,13 +817,15 @@ partial class Barra : Window
     int Indice(double y)
     {
         if (Apps.Items.Count == 0) return 0;
-        for (int i = 0; i < panel.Children.Count; i++)
+        // Las apps abiertas sin fijar van después de las fijas: lo que se suelta ahí queda al final de las fijas.
+        int n = Math.Min(panel.Children.Count, Apps.Items.Count);
+        for (int i = 0; i < n; i++)
         {
             var c = (FrameworkElement)panel.Children[i];
             double arriba = c.TranslatePoint(new Point(0, 0), panel).Y;
             if (y < arriba + c.ActualHeight / 2) return i;
         }
-        return panel.Children.Count;
+        return n;
     }
 
     void MostrarMarca(double y)
@@ -879,6 +895,7 @@ partial class Barra : Window
             return;
         }
         if (e.Ruta.StartsWith("lateral:")) { Especial.Hacer(e.Ruta, this); PedirEsconder(); return; }
+        if (e.Suelta != null) { Ventanas.Traer(VentanasDe(e)); PedirEsconder(); return; }
         if (!admin && EsPila(e)) { AbrirCarpeta(e); return; }   // las pilas siempre en su panel
         if (e.Admin) admin = true;
         if (TraerSiAbierta(e, admin)) return;
