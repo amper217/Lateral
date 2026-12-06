@@ -1447,8 +1447,14 @@ partial class Barra : Window
 
     bool HayPantallaCompleta()
     {
-        var fg = Win.GetForegroundWindow();
-        if (fg == IntPtr.Zero || fg == hwnd) return false;
+        return CubrePantalla(Win.GetForegroundWindow(), monitorH);
+    }
+
+    // ¿La ventana de enfrente es un juego o un video en pantalla completa en ese monitor?
+    // Una ventana maximizada no cuenta aunque tape todo el monitor (Codex y otras apps con su propio marco lo hacen).
+    public static bool CubrePantalla(IntPtr fg, IntPtr monitorH)
+    {
+        if (fg == IntPtr.Zero) return false;
         uint pid;
         Win.GetWindowThreadProcessId(fg, out pid);
         if (pid == (uint)Process.GetCurrentProcess().Id) return false;
@@ -1461,6 +1467,7 @@ partial class Barra : Window
         if (mon != monitorH) return false;   // pantalla completa en otro monitor: no estorba
         int quns;
         if (Win.SHQueryUserNotificationState(out quns) == 0 && quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */) return true;
+        if (Win.IsZoomed(fg)) return false;   // maximizada: es una app normal, no pantalla completa
         if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
         Win.RECT r;
         if (!Win.GetWindowRect(fg, out r)) return false;
@@ -1982,6 +1989,7 @@ static partial class Win
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint f);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFOEX mi);

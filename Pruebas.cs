@@ -869,6 +869,11 @@ partial class Barra
         abiertas = antesAbiertas; Cfg.Indicador = true;
         Apps.Quitar(0); Aplicar();
 
+        // Las apps de la Tienda dentro de un marco (Calculadora, Configuración) se ven como su propio programa.
+        var marcos = Ventanas.Abiertas().Keys.Where(k => k.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)).ToList();
+        ok(marcos.Count == 0, "las apps de la Tienda no se juntan todas en ApplicationFrameHost");
+        Log("apps de la Tienda halladas: " + string.Join(", ", Ventanas.AumidDe.Select(kv => System.IO.Path.GetFileName(kv.Key) + "=" + kv.Value)));
+
         // Apps abiertas sin fijar: salen al final (como la barra de tareas), y no se repiten si ya están fijadas.
         var antesOrden = new List<string>(ordenAbiertas);
         string suelto = Path.Combine(Environment.SystemDirectory, "charmap.exe");   // uno que la barra de prueba no tiene

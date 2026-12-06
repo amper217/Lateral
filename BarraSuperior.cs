@@ -455,11 +455,10 @@ class BarraSuperior : Window
             if (n == 1 /* ABN_POSCHANGED */) Dispatcher.BeginInvoke((Action)Colocar);
             else if (n == 2 /* ABN_FULLSCREENAPP */)
             {
-                // Un juego o un video en pantalla completa: se quita del camino y vuelve al terminar.
-                enPantallaCompleta = l != IntPtr.Zero;
-                Barra.Log("barra superior: pantalla completa " + (enPantallaCompleta ? "sí" : "no"));
-                Visibility = enPantallaCompleta && !Ventanas.EsMenuDeWindows(Win.GetForegroundWindow()) ? Visibility.Hidden : Visibility.Visible;
-                if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
+                // Un juego o un video en pantalla completa: se quita del camino y vuelve al terminar. Windows también
+                // avisa con apps maximizadas que tapan todo el monitor (Codex): eso lo decide CubrePantalla.
+                RevisarCompleta();
+                Despues(400, RevisarCompleta);
             }
         }
         return IntPtr.Zero;
@@ -468,8 +467,21 @@ class BarraSuperior : Window
     static void Despues(int ms, Action a) { Barra.Despues(ms, a); }
 
     // ---------------------------------------------------------------- la app de enfrente
+    void RevisarCompleta()
+    {
+        if (prueba || hwnd == IntPtr.Zero) return;
+        var fg = Win.GetForegroundWindow();
+        bool antes = enPantallaCompleta;
+        enPantallaCompleta = fg != hwnd && Barra.CubrePantalla(fg, Win.MonitorFromWindow(hwnd, 2));
+        if (antes == enPantallaCompleta) return;
+        Barra.Log("barra superior: pantalla completa " + (enPantallaCompleta ? "sí" : "no"));
+        Visibility = enPantallaCompleta && !Ventanas.EsMenuDeWindows(fg) ? Visibility.Hidden : Visibility.Visible;
+        if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
+    }
+
     public void AlCambiarVentana()
     {
+        if (!prueba) RevisarCompleta();
         // Con un juego en pantalla completa sigue escondida, salvo mientras esté abierto el menú Inicio
         // (tecla Windows), la búsqueda o los ajustes rápidos.
         if (enPantallaCompleta && !prueba)

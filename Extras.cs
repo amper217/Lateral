@@ -127,6 +127,9 @@ static class Ventanas
                 if (pid == yo) return true;
                 string ruta;
                 if (!rutas.TryGetValue(pid, out ruta)) { ruta = RutaDe(pid); rutas[pid] = ruta; }
+                // Las apps de la Tienda como la Calculadora o Configuración se muestran dentro de ApplicationFrameHost:
+                // se busca la app de verdad que va adentro.
+                if (ruta != null && ruta.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) ruta = DelMarco(h, pid);
                 if (ruta == null) return true;
                 List<IntPtr> l2;
                 if (!r.TryGetValue(ruta, out l2)) { l2 = new List<IntPtr>(); r[ruta] = l2; }
@@ -136,6 +139,85 @@ static class Ventanas
             return true;
         }, IntPtr.Zero);
         return r;
+    }
+
+    // ---------------------------------------------------------------- apps de la Tienda dentro de un marco
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr padre, EnumProc f, IntPtr l);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr proceso, ref uint largo, StringBuilder id);
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropiedades ps);
+    [StructLayout(LayoutKind.Sequential)] struct LLAVE { public Guid fmtid; public int pid; }
+    [StructLayout(LayoutKind.Explicit, Size = 24)] struct VALOR { [FieldOffset(0)] public short vt; [FieldOffset(8)] public IntPtr p; }
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref VALOR v);
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropiedades
+    {
+        [PreserveSig] int GetCount(out uint n);
+        [PreserveSig] int GetAt(uint i, out LLAVE k);
+        [PreserveSig] int GetValue(ref LLAVE k, out VALOR v);
+    }
+
+    // El identificador de app de la Tienda (shell:AppsFolder\...) de cada programa que se encontró así.
+    public static readonly Dictionary<string, string> AumidDe = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, string> exeDeAumid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    static string DelMarco(IntPtr marco, uint pidMarco)
+    {
+        // Abierta: la ventana de la app va adentro del marco y es de otro proceso.
+        uint hijo = 0;
+        EnumChildWindows(marco, (c, l) =>
+        {
+            uint p;
+            GetWindowThreadProcessId(c, out p);
+            if (p != 0 && p != pidMarco) { hijo = p; return false; }
+            return true;
+        }, IntPtr.Zero);
+        if (hijo != 0)
+        {
+            string exe = RutaDe(hijo);
+            if (exe != null && !AumidDe.ContainsKey(exe)) { string a = AumidDeProceso(hijo); if (a != null) AumidDe[exe] = a; }
+            return exe;
+        }
+        // Minimizada: Windows la saca del marco; el marco todavía dice de qué app es.
+        string aumid = AumidDeVentana(marco);
+        if (aumid == null) return null;
+        string r;
+        if (!exeDeAumid.TryGetValue(aumid, out r)) { r = Paquetes.ExeDe(aumid); exeDeAumid[aumid] = r; }
+        if (r != null) AumidDe[r] = aumid;
+        return r;
+    }
+
+    static string AumidDeProceso(uint pid)
+    {
+        IntPtr h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            uint largo = 256;
+            var sb = new StringBuilder((int)largo);
+            return GetApplicationUserModelId(h, ref largo, sb) == 0 ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    static string AumidDeVentana(IntPtr h)
+    {
+        try
+        {
+            var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+            IPropiedades ps;
+            if (SHGetPropertyStoreForWindow(h, ref iid, out ps) != 0 || ps == null) return null;
+            try
+            {
+                var k = new LLAVE { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };   // PKEY_AppUserModel_ID
+                VALOR v;
+                if (ps.GetValue(ref k, out v) != 0) return null;
+                string s = v.vt == 31 /* VT_LPWSTR */ ? Marshal.PtrToStringUni(v.p) : null;
+                PropVariantClear(ref v);
+                return string.IsNullOrEmpty(s) ? null : s;
+            }
+            finally { Marshal.ReleaseComObject(ps); }
+        }
+        catch { return null; }
     }
 
     static string RutaDe(uint pid)
@@ -639,7 +721,7 @@ partial class Barra
             if (fijas.Contains(k) || !abiertas.ContainsKey(k)) continue;
             string n = System.IO.Path.GetFileName(k).ToLowerInvariant();
             // Las apps de la Tienda viven dentro de ApplicationFrameHost (no tiene ícono propio); lo demás es de Windows.
-            if (n == "applicationframehost.exe" || n == "textinputhost.exe" || Ventanas.EsMenuDeWindows("", k)) continue;
+            if (n == "applicationframehost.exe" || n == "textinputhost.exe" || Ventanas.EsMenuDeWindows("", k)) continue;   // por si no se halló la app del marco
             r.Add(k);
         }
         return r;
@@ -655,10 +737,22 @@ partial class Barra
             Elemento e;
             if (!sueltas.TryGetValue(exe, out e))
             {
-                string nombre = null;
-                try { nombre = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { }
-                if (string.IsNullOrWhiteSpace(nombre)) nombre = System.IO.Path.GetFileNameWithoutExtension(exe);
-                e = new Elemento { Nombre = nombre.Trim(), Ruta = exe, Suelta = exe, Icono = Iconos.Guardar(exe, Apps.CarpetaIconos) ?? "" };
+                string nombre = null, aumid;
+                List<IntPtr> vs;
+                if (Ventanas.AumidDe.TryGetValue(exe, out aumid))
+                {
+                    // App de la Tienda: su ícono y su nombre como en el menú Inicio (el título de su ventana).
+                    string ruta = @"shell:AppsFolder\" + aumid;
+                    if (abiertas.TryGetValue(exe, out vs) && vs.Count > 0) nombre = Ventanas.Titulo(vs[0]);
+                    if (string.IsNullOrWhiteSpace(nombre)) nombre = System.IO.Path.GetFileNameWithoutExtension(exe);
+                    e = new Elemento { Nombre = nombre.Trim(), Ruta = ruta, Suelta = exe, Icono = Iconos.Guardar(ruta, Apps.CarpetaIconos) ?? Iconos.Guardar(exe, Apps.CarpetaIconos) ?? "" };
+                }
+                else
+                {
+                    try { nombre = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { }
+                    if (string.IsNullOrWhiteSpace(nombre)) nombre = System.IO.Path.GetFileNameWithoutExtension(exe);
+                    e = new Elemento { Nombre = nombre.Trim(), Ruta = exe, Suelta = exe, Icono = Iconos.Guardar(exe, Apps.CarpetaIconos) ?? "" };
+                }
                 sueltas[exe] = e;
             }
             r.Add(e);
@@ -681,7 +775,8 @@ partial class Barra
         var ops = new List<KeyValuePair<string, Action>>();
         ops.Add(Op(T.X("Fijar en la barra", "Pin to bar"), () =>
         {
-            Apps.Agregar(Apps.Crear(e.Suelta), Apps.Items.Count);
+            // Se fija con el mismo nombre e ícono que tenía (las de la Tienda, por su shell:AppsFolder).
+            Apps.Agregar(new Elemento { Nombre = e.Nombre, Ruta = e.Ruta, Icono = e.Icono }, Apps.Items.Count);
             GuardarApps();
             Aplicar();
         }));
