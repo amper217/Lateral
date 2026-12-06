@@ -439,7 +439,11 @@ class VentanaAjustes : Window
         var co = Grupo(pg, T.X("Colores", "Colors"));
         var estTxt = new List<string>();
         foreach (var e in Config.Estilos) estTxt.Add(NombreEstilo(e));
-        Poner(co, Bloque(T.X("Estilo", "Style"), Opciones(Config.Estilos, estTxt.ToArray(), pc.CenitEstilo == "barra" ? pc.Estilo : pc.CenitEstilo, v => pc.CenitEstilo = v)));
+        Poner(co, Bloque(T.X("Estilo", "Style"), Opciones(Config.Estilos, estTxt.ToArray(), pc.CenitEstilo == "barra" ? pc.Estilo : pc.CenitEstilo, v =>
+        {
+            // Un estilo nuevo se ve completo: el fondo, las letras y la línea vuelven a los suyos.
+            pc.CenitEstilo = v; pc.CenitFondo = ""; pc.CenitTexto = ""; pc.CenitLinea = "";
+        })));
         Poner(co, Bloque(T.X("Color de fondo", "Background color"), SelectorColor(() => pc.CenitFondo, v => pc.CenitFondo = v, T.X("Del estilo", "Style's"))));
         Poner(co, Fila(T.X("Transparencia", "Transparency"), Deslizador(0, 90, pc.CenitTransparencia, 5, v => v + " %", v => pc.CenitTransparencia = (int)v),
             T.X("Con más transparencia se ve más lo de atrás.", "More transparency shows more of what's behind.")));

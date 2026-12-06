@@ -719,6 +719,11 @@ partial class Barra
         ok(v.Seccion == "cenit" && Pruebas.Buscar(v.Contenido, "Mostrar Cenit") != null && Pruebas.Buscar(v.Contenido, "App de enfrente") != null && Pruebas.Buscar(v.Contenido, "Uso de la GPU") != null,
             "Ajustes: Cenit tiene su página, junto a las barras");
         v.IrA("general");
+        v.IrA("cenit");
+        Cfg.CenitLinea = "#000000"; Cfg.CenitFondo = "#FFFFFF"; Cfg.CenitEstilo = "claro";
+        ok(Pruebas.Clic(v.Contenido, "Aurora") && Cfg.CenitEstilo == "aurora" && Cfg.CenitLinea == "" && Cfg.CenitFondo == "", "Ajustes: elegir un estilo de Cenit quita los colores sueltos para que se vea");
+        Cfg.CenitEstilo = "rgb";
+        v.IrA("general");
         ok(Pruebas.Buscar(v.Contenido, "Mostrar Cenit") == null, "Ajustes: Cenit ya no está en General");
         ok(Pruebas.Clic(v.Contenido, "English") && T.Ingles && v.Title == "Lateral — Settings", "Ajustes: cambia a inglés al momento");
         ok(Pruebas.Clic(v.Contenido, "Español") && !T.Ingles, "Ajustes: y de regreso a español");
