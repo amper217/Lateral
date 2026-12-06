@@ -35,8 +35,8 @@ class BarraSuperior : Window
     Border fondo, linea;
     Image appIcono;
     TextBlock appNombre;
-    Border musica, red, vol, bat, reloj;
-    TextBlock musicaTexto, musicaPausa, redG, volG, batG, batT, relojT;
+    Border musica, ocultos, salida, red, vol, bat, reloj;
+    TextBlock musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT;
     readonly DispatcherTimer tReloj = new DispatcherTimer(), tSistema = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
     int vueltas;
     static readonly Dictionary<string, KeyValuePair<string, ImageSource>> apps = new Dictionary<string, KeyValuePair<string, ImageSource>>(StringComparer.OrdinalIgnoreCase);
@@ -49,7 +49,7 @@ class BarraSuperior : Window
     public string TextoApp { get { return appNombre.Text; } }
     public bool Ve(string que)
     {
-        FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
+        FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "ocultos" ? ocultos : que == "salida" ? salida : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
         return e.Visibility == Visibility.Visible;
     }
 
@@ -94,8 +94,8 @@ class BarraSuperior : Window
         {
             Aplicar();
             tReloj.Tick += (o, a) => PonerHora();
-            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); } if (Cfg.SupMusica) PonerMusica(); };
-            PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); AlCambiarVentana();
+            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); PonerSalida(); } if (Cfg.SupMusica) PonerMusica(); };
+            PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); PonerSalida(); AlCambiarVentana();
             if (Cfg.SupMusica) PonerMusica();
             if (!prueba) tSistema.Start();
             Barra.Log("barra superior abierta");
@@ -148,6 +148,14 @@ class BarraSuperior : Window
         musica = Pieza(mp, () => { Musica.PausarOSeguir(); Despues(300, PonerMusica); });
         musica.Margin = new Thickness(2, 3, 10, 3);
 
+        // Los íconos ocultos de la bandeja (Discord, Steam…): abre el panel de Windows con la flecha "^".
+        ocultosG = Glifo("\uE70D");
+        ocultos = Pieza(ocultosG, AbrirOcultos);
+        ocultos.ToolTip = T.X("Íconos ocultos (Discord, Steam…)", "Hidden icons (Discord, Steam…)");
+        // La salida de audio: un clic pasa de los audífonos al altavoz (y al revés); clic derecho, la lista.
+        salidaG = Glifo("\uE7F5");
+        salida = Pieza(salidaG, CambiarSalida);
+        salida.MouseRightButtonUp += (s, e) => { e.Handled = true; MenuSalidas(); };
         redG = Glifo("");
         red = Pieza(redG, () => Especial.TeclaWindows(0x41 /* A: ajustes rápidos */));
         volG = Glifo("");
@@ -161,7 +169,7 @@ class BarraSuperior : Window
         relojT = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         reloj = Pieza(relojT, () => Especial.TeclaWindows(0x4E /* N: calendario y notificaciones */));
         reloj.Margin = new Thickness(6, 3, 0, 3);
-        foreach (var p in new[] { musica, red, vol, bat, reloj }) der.Children.Add(p);
+        foreach (var p in new[] { musica, ocultos, salida, red, vol, bat, reloj }) der.Children.Add(p);
 
         var fila = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(der, Dock.Right);
@@ -202,12 +210,14 @@ class BarraSuperior : Window
             linea.Background = arcoiris;
         }
         else linea.Background = new SolidColorBrush(Color.FromArgb(0xC0, pal.Acento.R, pal.Acento.G, pal.Acento.B));
-        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, redG, volG, batG, batT, relojT }) t.Foreground = pal.Texto;
+        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = pal.Texto;
         foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = pal.Texto;
 
         appNombre.Visibility = appIcono.Visibility = Cfg.SupApp ? Visibility.Visible : Visibility.Collapsed;
         var sis = Cfg.SupSistema ? Visibility.Visible : Visibility.Collapsed;
         red.Visibility = vol.Visibility = sis;
+        ocultos.Visibility = Cfg.SupOcultos ? Visibility.Visible : Visibility.Collapsed;
+        PonerSalida();
         bat.Visibility = Cfg.SupSistema && Bateria.Hay ? Visibility.Visible : Visibility.Collapsed;
         if (!Cfg.SupMusica) musica.Visibility = Visibility.Collapsed;
         else PonerMusica();
@@ -389,6 +399,110 @@ class BarraSuperior : Window
         return ((char)((cargando ? 0xEBAB : 0xEBA0) + i)).ToString();
     }
 
+    // ---------------------------------------------------------------- íconos ocultos de la bandeja
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string clase, string nombre);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    static void Tecla(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+
+    // Win+B pone el foco en la bandeja de la barra de tareas (aunque esté escondida). Si el foco cae en la flecha
+    // de los íconos ocultos, se aprieta; si no (no hay ocultos), se suelta con Esc para no abrir otra cosa.
+    bool abriendoOcultos;
+    async void AbrirOcultos()
+    {
+        if (abriendoOcultos) return;
+        abriendoOcultos = true;
+        try
+        {
+            Especial.TeclaWindows(0x42 /* B */);
+            await Task.Delay(350);
+            bool ok = false;
+            try
+            {
+                var f = System.Windows.Automation.AutomationElement.FocusedElement;
+                if (f != null)
+                {
+                    var c = f.Current;
+                    string id = c.AutomationId ?? "", n = (c.Name ?? "").ToLowerInvariant();
+                    if (id == "SystemTrayIcon" || n.Contains("oculto") || n.Contains("hidden") || n.Contains("chevron"))
+                    {
+                        object pat;
+                        if (f.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out pat)) ((System.Windows.Automation.InvokePattern)pat).Invoke();
+                        else Tecla(0x0D /* Enter */);
+                        ok = true;
+                    }
+                    else Barra.Log("íconos ocultos: el foco quedó en «" + c.Name + "» (" + id + ")");
+                }
+            }
+            catch (Exception ex) { Barra.Log("íconos ocultos: " + ex.Message); }
+            if (!ok) { Tecla(0x1B /* Esc */); return; }
+            // El panel sale junto a la barra de tareas (abajo): se sube junto a esta barra.
+            for (int i = 0; i < 10; i++)
+            {
+                await Task.Delay(60);
+                IntPtr p = FindWindow("TopLevelWindowForOverflowXamlIsland", null);
+                if (p == IntPtr.Zero) p = FindWindow("NotifyIconOverflowWindow", null);
+                if (p == IntPtr.Zero || !IsWindowVisible(p)) continue;
+                Win.RECT r;
+                if (!Win.GetWindowRect(p, out r)) break;
+                var b = BotonEnPantalla(ocultos);
+                int x = (int)Math.Round(b.X + b.Width / 2 - (r.R - r.L) / 2.0), y = (int)Math.Round(b.Bottom + 6 * escala);
+                var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+                if (Win.GetMonitorInfo(Win.MonitorFromPoint(new Win.POINT(), 1), ref mi)) x = Math.Max(mi.mon.L + 4, Math.Min(x, mi.mon.R - (r.R - r.L) - 4));
+                Win.SetWindowPos(p, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010 /* NOSIZE | NOZORDER | NOACTIVATE */);
+                break;
+            }
+        }
+        finally { abriendoOcultos = false; }
+    }
+
+    // Un elemento de esta barra en píxeles de pantalla.
+    Rect BotonEnPantalla(FrameworkElement el)
+    {
+        try { return new Rect(el.PointToScreen(new Point(0, 0)), el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight))); }
+        catch { return new Rect(); }
+    }
+
+    // ---------------------------------------------------------------- salida de audio
+    void PonerSalida()
+    {
+        if (salida == null) return;
+        if (!Cfg.SupAudio) { salida.Visibility = Visibility.Collapsed; return; }
+        var l = Salidas.Lista();
+        var actual = l.FirstOrDefault(d => d.Predeterminada);
+        salida.Visibility = l.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (actual == null) return;
+        salidaG.Text = GlifoSalida(actual.Forma);
+        salida.ToolTip = string.Format(T.X("Sale por: {0}\nClic: cambiar a {1}\nClic derecho: elegir", "Playing on: {0}\nClick: switch to {1}\nRight-click: choose"),
+            actual.Nombre, Salidas.Siguiente(l) == null ? "—" : Salidas.Siguiente(l).Nombre);
+    }
+
+    public static string GlifoSalida(int forma)
+    {
+        // 3 = audífonos, 5 = diadema con micrófono; lo demás (altavoces, monitor, TV) es altavoz.
+        return forma == 3 || forma == 5 ? "\uE7F6" : "\uE7F5";
+    }
+
+    void CambiarSalida()
+    {
+        var l = Salidas.Lista();
+        var otra = Salidas.Siguiente(l);
+        if (otra == null) return;
+        if (!Salidas.Usar(otra.Id)) Barra.Log("no pude cambiar la salida de audio a " + otra.Nombre);
+        PonerSalida(); PonerVolumen();
+    }
+
+    void MenuSalidas()
+    {
+        var ops = new List<KeyValuePair<string, Action>>();
+        foreach (var d in Salidas.Lista())
+        {
+            var id = d.Id;
+            ops.Add(new KeyValuePair<string, Action>((d.Predeterminada ? "✓  " : "     ") + d.Nombre, () => { Salidas.Usar(id); PonerSalida(); PonerVolumen(); }));
+        }
+        if (ops.Count > 0) dueño.Menu(ops);
+    }
+
     // ---------------------------------------------------------------- música
     bool buscandoMusica;
     async void PonerMusica()
@@ -498,6 +612,170 @@ static class Bateria
         pct = e.Porcentaje;
         cargando = e.Corriente == 1;
         return true;
+    }
+}
+
+// Las salidas de audio activas y cuál es la predeterminada. Para cambiarla se usa IPolicyConfig, la interfaz
+// (sin documentar, pero estable desde Windows 7) que usa el propio panel de Sonido de Windows.
+static class Salidas
+{
+    public class Salida { public string Id, Nombre; public int Forma; public bool Predeterminada; }
+    public static string UltimoError;
+
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerador { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int flujo, int estado, out IMMDeviceCollection lista);
+        [PreserveSig] int GetDefaultAudioEndpoint(int flujo, int papel, out IMMDevice disp);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint n);
+        [PreserveSig] int Item(uint i, out IMMDevice d);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+        [PreserveSig] int OpenPropertyStore(int acceso, out IPropertyStore p);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetState(out int estado);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmtid; public int pid; }
+    [StructLayout(LayoutKind.Explicit, Size = 24)] struct PROPVARIANT { [FieldOffset(0)] public short vt; [FieldOffset(8)] public IntPtr p; [FieldOffset(8)] public int i; }
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pv);
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint n);
+        [PreserveSig] int GetAt(uint i, out PROPERTYKEY k);
+        [PreserveSig] int GetValue(ref PROPERTYKEY k, out PROPVARIANT v);
+    }
+
+    [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")] class PolicyConfigClient { }
+
+    [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPolicyConfig
+    {
+        [PreserveSig] int GetMixFormat(IntPtr a, IntPtr b);
+        [PreserveSig] int GetDeviceFormat(IntPtr a, int b, IntPtr c);
+        [PreserveSig] int ResetDeviceFormat(IntPtr a);
+        [PreserveSig] int SetDeviceFormat(IntPtr a, IntPtr b, IntPtr c);
+        [PreserveSig] int GetProcessingPeriod(IntPtr a, int b, IntPtr c, IntPtr d);
+        [PreserveSig] int SetProcessingPeriod(IntPtr a, IntPtr b);
+        [PreserveSig] int GetShareMode(IntPtr a, IntPtr b);
+        [PreserveSig] int SetShareMode(IntPtr a, IntPtr b);
+        [PreserveSig] int GetPropertyValue(IntPtr a, int b, IntPtr c, IntPtr d);
+        [PreserveSig] int SetPropertyValue(IntPtr a, int b, IntPtr c, IntPtr d);
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int papel);
+        [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string id, int visible);
+    }
+
+    static readonly Guid PkeyNombre = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");      // PKEY_Device_FriendlyName (14)
+    static readonly Guid PkeyForma = new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e");       // PKEY_AudioEndpoint_FormFactor (0)
+
+    static PROPVARIANT Leer(IPropertyStore ps, Guid g, int pid)
+    {
+        var k = new PROPERTYKEY { fmtid = g, pid = pid };
+        PROPVARIANT v;
+        if (ps.GetValue(ref k, out v) != 0) v = new PROPVARIANT();
+        return v;
+    }
+
+    public static List<Salida> Lista()
+    {
+        var r = new List<Salida>();
+        try
+        {
+            var e = (IMMDeviceEnumerator)new Enumerador();
+            try
+            {
+                string pred = null;
+                IMMDevice d0;
+                if (e.GetDefaultAudioEndpoint(0, 1, out d0) == 0 && d0 != null) { d0.GetId(out pred); Marshal.ReleaseComObject(d0); }
+                IMMDeviceCollection lista;
+                int hr = e.EnumAudioEndpoints(0 /* eRender */, 1 /* ACTIVE */, out lista);
+                if (hr != 0 || lista == null) { Barra.Log("salidas de audio: EnumAudioEndpoints " + hr.ToString("X")); return r; }
+                try
+                {
+                    uint n;
+                    lista.GetCount(out n);
+                    for (uint i = 0; i < n; i++)
+                    {
+                        IMMDevice d;
+                        if (lista.Item(i, out d) != 0 || d == null) continue;
+                        try
+                        {
+                            var s = new Salida();
+                            d.GetId(out s.Id);
+                            IPropertyStore ps;
+                            if (d.OpenPropertyStore(0 /* STGM_READ */, out ps) == 0 && ps != null)
+                            {
+                                var v = Leer(ps, PkeyNombre, 14);
+                                if (v.vt == 31 /* VT_LPWSTR */) s.Nombre = Marshal.PtrToStringUni(v.p);
+                                PropVariantClear(ref v);
+                                var f = Leer(ps, PkeyForma, 0);
+                                if (f.vt == 19 /* VT_UI4 */) s.Forma = f.i;
+                                PropVariantClear(ref f);
+                                Marshal.ReleaseComObject(ps);
+                            }
+                            if (string.IsNullOrEmpty(s.Nombre)) s.Nombre = T.X("Salida de audio", "Audio output");
+                            s.Predeterminada = s.Id == pred;
+                            r.Add(s);
+                        }
+                        finally { Marshal.ReleaseComObject(d); }
+                    }
+                }
+                finally { Marshal.ReleaseComObject(lista); }
+            }
+            finally { Marshal.ReleaseComObject(e); }
+        }
+        catch (Exception ex) { UltimoError = ex.ToString(); Barra.Log("salidas de audio: " + ex.Message); }
+        return r;
+    }
+
+    // La que sigue a la predeterminada (con dos, la otra).
+    public static Salida Siguiente(List<Salida> l)
+    {
+        if (l.Count < 2) return null;
+        int i = l.FindIndex(x => x.Predeterminada);
+        if (i < 0) return l[0];
+        Salida ahora = l[i];
+        bool audif = EsAudifono(ahora.Forma);
+        // Recuerda la última de cada tipo para volver a ella.
+        if (audif) ultimoAudifono = ahora.Id; else ultimoAltavoz = ahora.Id;
+        string quiero = audif ? ultimoAltavoz : ultimoAudifono;
+        Salida s = l.Find(x => x.Id == quiero && x.Id != ahora.Id);
+        if (s == null) s = l.Find(x => EsAudifono(x.Forma) != audif);
+        if (s == null) s = l[(i + 1) % l.Count];
+        return s;
+    }
+
+    static string ultimoAltavoz, ultimoAudifono;
+    public static bool EsAudifono(int forma) { return forma == 3 || forma == 5; }
+
+    // La hace predeterminada para todo: juegos y videos, música y llamadas.
+    public static bool Usar(string id)
+    {
+        try
+        {
+            var p = (IPolicyConfig)new PolicyConfigClient();
+            try
+            {
+                bool ok = true;
+                for (int papel = 0; papel < 3; papel++) ok &= p.SetDefaultEndpoint(id, papel) == 0;
+                return ok;
+            }
+            finally { Marshal.ReleaseComObject(p); }
+        }
+        catch (Exception ex) { Barra.Log("salida de audio: " + ex.Message); return false; }
     }
 }
 

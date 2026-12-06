@@ -897,6 +897,11 @@ partial class Barra
         ok(!hayAudio || (nivel >= 0 && nivel <= 1), "el volumen de Windows se lee bien (" + (hayAudio ? ((int)(nivel * 100)) + " %" : "sin audio") + ")");
         string tipoRed = Red.Tipo();
         ok(tipoRed == "wifi" || tipoRed == "cable" || tipoRed == "nada", "la red se reconoce (" + tipoRed + ")");
+        var salidas = Salidas.Lista();
+        ok(salidas.Count(x => x.Predeterminada) <= 1 && salidas.All(x => !string.IsNullOrEmpty(x.Id) && !string.IsNullOrEmpty(x.Nombre))
+            && (salidas.Count < 2 || Salidas.Siguiente(salidas) != salidas.First(x => x.Predeterminada)),
+            "las salidas de audio se leen sin cambiarlas (" + string.Join(", ", salidas.Select(x => x.Nombre + (x.Predeterminada ? "*" : "")).ToArray()) + ")");
+        ok(BarraSuperior.GlifoSalida(3) == "\uE7F6" && BarraSuperior.GlifoSalida(5) == "\uE7F6" && BarraSuperior.GlifoSalida(1) == "\uE7F5", "el botón de salida dibuja audífonos o altavoz");
         var cfgSup = Cfg.Copia();
         Cfg.Superior = true; Cfg.SupApp = true; Cfg.SupMusica = false; Cfg.SupSistema = false; Cfg.SupFecha = true; Cfg.Sup24 = true; Cfg.SupSegundos = false;
         var sup = new BarraSuperior(this, true);
@@ -904,7 +909,10 @@ partial class Barra
         ok(sup.TextoReloj.Length > 4 && sup.Ve("app") && !sup.Ve("musica") && !sup.Ve("red") && !sup.Ve("volumen") && !sup.Ve("bateria") && sup.Ve("reloj"),
             "la barra superior muestra solo lo que se eligió");
         Cfg.SupSistema = true; sup.Aplicar();
-        ok(sup.Ve("red") && sup.Ve("volumen") && sup.Ve("bateria") == Bateria.Hay, "y se enciende al momento desde Ajustes");
+        ok(sup.Ve("red") && sup.Ve("volumen") && sup.Ve("bateria") == Bateria.Hay && sup.Ve("ocultos") && sup.Ve("salida") == (salidas.Count >= 2), "y se enciende al momento desde Ajustes");
+        Cfg.SupOcultos = false; Cfg.SupAudio = false; sup.Aplicar();
+        ok(!sup.Ve("ocultos") && !sup.Ve("salida"), "los íconos ocultos y el botón de audio se pueden apagar");
+        Cfg.SupOcultos = true; Cfg.SupAudio = true; sup.Aplicar();
         string fotoSup = Environment.GetEnvironmentVariable("LATERAL_FOTO_SUPERIOR");
         if (!string.IsNullOrEmpty(fotoSup))
         {
@@ -919,7 +927,7 @@ partial class Barra
         }
         sup.Close();
         Cfg.Superior = cfgSup.Superior; Cfg.SupApp = cfgSup.SupApp; Cfg.SupMusica = cfgSup.SupMusica; Cfg.SupSistema = cfgSup.SupSistema;
-        Cfg.SupFecha = cfgSup.SupFecha; Cfg.Sup24 = cfgSup.Sup24; Cfg.SupSegundos = cfgSup.SupSegundos;
+        Cfg.SupFecha = cfgSup.SupFecha; Cfg.Sup24 = cfgSup.Sup24; Cfg.SupSegundos = cfgSup.SupSegundos; Cfg.SupOcultos = cfgSup.SupOcultos; Cfg.SupAudio = cfgSup.SupAudio;
         string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dirSup);
         var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.Guardar();

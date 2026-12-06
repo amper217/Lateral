@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
 $fw  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $out = "$dir\Lateral_nueva.exe"
-$refs = @("/r:$fw\WPF\PresentationFramework.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\System.Xaml.dll",
+$refs = @("/r:$fw\WPF\PresentationFramework.dll", "/r:$fw\WPF\UIAutomationClient.dll", "/r:$fw\WPF\UIAutomationTypes.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\System.Xaml.dll",
           "/r:$fw\System.IO.Compression.dll", "/r:$fw\System.IO.Compression.FileSystem.dll",
           # El vidrio usa el compositor de Windows (WinRT).
           "/r:$fw\System.Runtime.dll", "/r:$fw\System.Runtime.WindowsRuntime.dll", "/r:$fw\System.Runtime.InteropServices.WindowsRuntime.dll",
