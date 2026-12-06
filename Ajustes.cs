@@ -96,6 +96,7 @@ class Config
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
     public string Altura = "centro";       // centro, arriba, abajo (en las barras de arriba y abajo: izquierda, centro, derecha)
+    public bool Reservar;                  // fija: Windows le aparta su espacio (como la barra de tareas)
     public bool Esconder = true;           // se esconde a una franja hasta que pasas el mouse
     public int RetrasoMostrar = 150;       // ms con el mouse en la franja antes de abrirse (0 a 1000)
     public int RetrasoEsconder = 700;      // ms sin el mouse antes de esconderse (200 a 3000)
@@ -187,6 +188,7 @@ class Config
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
             case "altura": if (v == "centro" || v == "arriba" || v == "abajo") Altura = v; break;
             case "esconder": if (v == "si" || v == "no") Esconder = v == "si"; break;
+            case "reservar": if (v == "si" || v == "no") Reservar = v == "si"; break;
             case "retrasoMostrar": if (int.TryParse(v, out n) && n >= 0 && n <= 1000) RetrasoMostrar = n; break;
             case "retrasoEsconder": if (int.TryParse(v, out n) && n >= 200 && n <= 3000) RetrasoEsconder = n; break;
             case "ocultarJuegos": if (v == "si" || v == "no") OcultarJuegos = v == "si"; break;
@@ -220,7 +222,7 @@ class Config
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
-            "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
+            "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
         };

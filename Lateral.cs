@@ -1255,6 +1255,15 @@ partial class Barra : Window
         mover.X = franja ? XFranja : abierta ? 0 : XCerrada;
         if (FueraDePantalla) { left = -5000; top = 0; }
         if (hwnd == IntPtr.Zero) { Left = left; Top = top; Width = w; Height = h; return; }
+        // Fija y con "Apartar su espacio": se pega a la franja que Windows le apartó.
+        double borde;
+        if (Reservar(m, out borde))
+        {
+            if (Cfg.Lado == "abajo") top = borde - h;
+            else if (Cfg.Lado == "arriba") top = borde;
+            else if (Cfg.Lado == "izquierda") left = borde;
+            else left = borde - w;
+        }
         // Mover y cambiar de tamaño en un solo paso (en pixeles reales).
         Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, (int)Math.Round(left * escala), (int)Math.Round(top * escala),
             (int)Math.Round(w * escala), (int)Math.Round(h * escala), 0x0010 /* NOACTIVATE */);
@@ -1343,6 +1352,42 @@ partial class Barra : Window
         msgAppBar = Win.RegisterWindowMessage("LateralAppBar");
         var d = new Win.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Win.APPBARDATA)), hWnd = hwnd, uCallbackMessage = msgAppBar };
         Win.SHAppBarMessage(0 /* ABM_NEW */, ref d);
+    }
+
+    // Como la barra de tareas (o un muelle): Windows aparta la franja de la barra, las ventanas maximizadas no la tapan
+    // y lo que se para en el borde del área de trabajo (Pixbeast) queda encima de ella. Solo si no se esconde.
+    bool reservando;
+    Win.RECT reservado;
+
+    bool Reservar(Monitor m, out double borde)
+    {
+        borde = 0;
+        bool quiere = Cfg.Reservar && !Cfg.Esconder && msgAppBar != 0 && !vista && !FueraDePantalla && hwnd != IntPtr.Zero;
+        if (!quiere)
+        {
+            // Devuelve el espacio: se quita como appbar y se vuelve a anotar solo para los avisos de pantalla completa.
+            if (reservando) { reservando = false; reservado = new Win.RECT(); QuitarAppBar(); RegistrarAppBar(); }
+            return false;
+        }
+        var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+        if (!Win.GetMonitorInfo(m.H, ref mi)) return false;
+        int lado = Cfg.Lado == "izquierda" ? 0 : Cfg.Lado == "arriba" ? 1 : Cfg.Lado == "derecha" ? 2 : 3;
+        int grosor = Math.Max(1, (int)Math.Round((cajaW + MargenBorde) * escala));
+        var d = new Win.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Win.APPBARDATA)), hWnd = hwnd, uEdge = lado, rc = mi.mon };
+        Win.SHAppBarMessage(2 /* ABM_QUERYPOS: deja fuera otras barras, como la de Windows */, ref d);
+        var r = d.rc;
+        if (lado == 0) r.R = r.L + grosor; else if (lado == 1) r.B = r.T + grosor; else if (lado == 2) r.L = r.R - grosor; else r.T = r.B - grosor;
+        // Solo avisa a Windows si cambió: así no rebota con la barra superior.
+        if (!reservando || r.L != reservado.L || r.T != reservado.T || r.R != reservado.R || r.B != reservado.B)
+        {
+            d.rc = r;
+            Win.SHAppBarMessage(3 /* ABM_SETPOS */, ref d);
+            reservado = r;
+            reservando = true;
+            Log(string.Format("barra {0}: aparta {1} px en el borde ({2})", Cfg.Numero, grosor, Cfg.Lado));
+        }
+        borde = (lado == 0 ? reservado.L : lado == 1 ? reservado.T : lado == 2 ? reservado.R : reservado.B) / escala;
+        return true;
     }
 
     void QuitarAppBar()

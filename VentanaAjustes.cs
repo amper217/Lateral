@@ -441,6 +441,9 @@ class VentanaAjustes : Window
         var es = Grupo(pg, T.X("Esconderse", "Hiding"));
         Poner(es, Fila(T.X("Esconderse sola", "Auto-hide"), Interruptor(cfg.Esconder, v => cfg.Esconder = v),
             T.X("Se esconde a una franja en el borde y sale al pasar el mouse.", "Hides to a thin strip on the edge and slides out on hover.")));
+        if (!cfg.Esconder)
+            Poner(es, Fila(T.X("Apartar su espacio", "Reserve its space"), Interruptor(cfg.Reservar, v => cfg.Reservar = v),
+                T.X("Como la barra de tareas: las ventanas maximizadas no la tapan y Pixbeast camina sobre ella.", "Like the taskbar: maximized windows don't cover it and Pixbeast walks on top of it.")));
         if (cfg.Esconder)
         {
             Poner(es, Fila(T.X("Espera para mostrarse", "Delay before showing"), Deslizador(0, 1000, cfg.RetrasoMostrar, 50, v => v + " ms", v => cfg.RetrasoMostrar = (int)v),

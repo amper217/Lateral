@@ -947,9 +947,10 @@ partial class Barra
         Cfg.SupCpu = cfgSup.SupCpu; Cfg.SupRam = cfgSup.SupRam; Cfg.SupGpu = cfgSup.SupGpu; Cfg.SupVram = cfgSup.SupVram; Cfg.SupVel = cfgSup.SupVel; Cfg.SupDisco = cfgSup.SupDisco;
         string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dirSup);
-        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Guardar();
+        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.SupGpu = true; cg.Reservar = true; cg.Guardar();
         var cl = Config.Cargar(dirSup, 1);
-        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu, "los ajustes de la barra superior se guardan");
+        ok(new Config(dirSup, 1).Reservar == false, "apartar el espacio viene apagado");
+        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha && cl.SupGpu && !cl.SupCpu && cl.Reservar, "los ajustes de la barra superior se guardan");
         try { Directory.Delete(dirSup, true); } catch { }
         ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
         ok(Ventanas.EsMenuDeWindows("Windows.UI.Core.CoreWindow", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe")
