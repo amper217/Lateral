@@ -160,7 +160,10 @@ class BarraSuperior : Window
             dueño.Menu(new List<KeyValuePair<string, Action>>
             {
                 new KeyValuePair<string, Action>(T.X("Ajustes de Cenit…", "Cenit settings…"), () => { dueño.AbrirAjustes(); if (Barra.Ajustes != null) Barra.Ajustes.IrA("cenit"); }),
-                new KeyValuePair<string, Action>(T.X("Ocultar Cenit", "Hide Cenit"), () => { Cfg.Superior = false; dueño.CambiarAjustes(); })
+                new KeyValuePair<string, Action>(Cfg.CenitEsconder ? T.X("✓ Esconderse sola", "✓ Auto-hide") : T.X("Esconderse sola", "Auto-hide"), () => { Cfg.CenitEsconder = !Cfg.CenitEsconder; dueño.CambiarAjustes(); }),
+                new KeyValuePair<string, Action>(null, null),
+                // Apagarla la quita del todo: se vuelve a encender en Ajustes → Cenit → Mostrar Cenit.
+                new KeyValuePair<string, Action>(T.X("Apagar Cenit (se enciende en Ajustes)", "Turn off Cenit (turn on in Settings)"), () => { Cfg.Superior = false; dueño.CambiarAjustes(); })
             });
         };
     }
@@ -475,8 +478,17 @@ class BarraSuperior : Window
         enPantallaCompleta = fg != hwnd && Barra.CubrePantalla(fg, Win.MonitorFromWindow(hwnd, 2));
         if (antes == enPantallaCompleta) return;
         Barra.Log("barra superior: pantalla completa " + (enPantallaCompleta ? "sí" : "no"));
-        Visibility = enPantallaCompleta && !Ventanas.EsMenuDeWindows(fg) ? Visibility.Hidden : Visibility.Visible;
-        if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
+        Mostrarse(!enPantallaCompleta || Ventanas.EsMenuDeWindows(fg));
+    }
+
+    // Se quita o vuelve con un juego en pantalla completa. El vidrio (Cristal) es otra ventana: va con ella,
+    // si no se queda encima del juego como una franja difuminada.
+    void Mostrarse(bool si)
+    {
+        if (si == (Visibility == Visibility.Visible)) return;
+        Visibility = si ? Visibility.Visible : Visibility.Hidden;
+        if (!si) { if (vidrio != null) vidrio.Quitar(); }
+        else Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); }));
     }
 
     public void AlCambiarVentana()
@@ -487,7 +499,7 @@ class BarraSuperior : Window
         if (enPantallaCompleta && !prueba)
         {
             bool menu = Ventanas.EsMenuDeWindows(Win.GetForegroundWindow());
-            Visibility = menu ? Visibility.Visible : Visibility.Hidden;
+            Mostrarse(menu);
             if (menu) { Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, 0, 0, 0, 0, 0x0013 /* NOSIZE|NOMOVE|NOACTIVATE */); PonerRecursos(); }
         }
         if (!Cfg.SupApp) return;
