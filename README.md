@@ -13,14 +13,14 @@
 - **Se ordena arrastrando.** Clic derecho en un ícono para abrir como administrador, abrir su ubicación, cambiarle el nombre o el ícono, agregar un separador o quitarlo.
 - **Accesos especiales:** Inicio de Windows, Buscar, la Papelera (se vacía con clic derecho), PowerShell normal o como administrador, Terminal, Mostrar escritorio, Configuración, Panel de control, Bloquear, Reiniciar y Apagar.
 - **Carpetas y pilas:** una carpeta se abre en un panel propio, con las columnas, el orden y los archivos ocultos a tu gusto. Una pila junta varias apps en un solo ícono.
-- **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas.
+- **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas. Si quieres, las que no fijaste también salen en la barra, al final o entre tus grupos. Con clic derecho cierras sus ventanas o finalizas el proceso, como en el Administrador de tareas.
 - **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
 - **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.
 - **Once estilos:** Gamer RGB (arcoíris que corre por el borde), Aurora, Atardecer, Océano, Gamer GX, Neón con tu color, Oscuro, Claro, Cristal, Cristal oscuro y Cristal blanco. Tres formas: en punta, redondeada o recta.
 - **Ajustes que se aplican al momento**, sin botón Aplicar: lado (derecha o izquierda), monitor, altura, tamaño de los íconos, zoom, nombres, retrasos para mostrarse y esconderse, idioma (español o inglés) e iniciar con Windows.
-- **Cenit, una barra arriba (opcional):** la app de enfrente, la música que suena, los íconos ocultos de la bandeja, red, volumen, batería, un botón para pasar de audífonos a altavoz con un clic, la fecha y la hora, y el uso de la PC (CPU, RAM, GPU, VRAM, red y disco). Cada cosa va a la izquierda, al centro o a la derecha. Tiene su propio estilo, colores, transparencia, letra, alto, modo flotante, temas que guardas y copias a otra PC, y puede esconderse sola.
+- **Cenit, una barra arriba (viene encendida, se apaga en Ajustes):** la app de enfrente, la música que suena, los íconos ocultos de la bandeja, red, volumen, batería, un botón para pasar de audífonos a altavoz con un clic, la fecha y la hora, y el uso de la PC (CPU, RAM, GPU, VRAM, red y disco). Cada cosa va a la izquierda, al centro o a la derecha. Tiene su propio estilo, colores, transparencia, letra, alto, modo flotante, temas que guardas y copias a otra PC, y puede esconderse sola.
 - **Puede apartar su espacio** como la barra de tareas, para que las ventanas no queden debajo.
-- **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor, y la tecla Windows la vuelve a mostrar.
+- **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor (no con ventanas maximizadas), y la tecla Windows la vuelve a mostrar.
 - **Las apps de la Tienda de Microsoft** también muestran su ícono y sus ventanas abiertas.
 - **Ligera:** sin GPU, no roba el foco, fuera de Alt+Tab. Escondida gasta 0.02 % de CPU con el arcoíris y 0 % sin él.
 

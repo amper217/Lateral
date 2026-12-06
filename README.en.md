@@ -13,14 +13,14 @@
 - **Drag to reorder.** Right-click an icon to run it as administrator, open its location, rename it, change its icon, add a separator or remove it.
 - **Special shortcuts:** Windows Start, Search, the Recycle Bin (right-click to empty it), PowerShell normal or as administrator, Terminal, Show desktop, Settings, Control Panel, Lock, Restart and Shut down.
 - **Folders and stacks:** a folder opens in its own panel, with the columns, sort order and hidden files you choose. A stack groups several apps in a single icon.
-- **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows.
+- **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows. If you want, apps you did not pin show up too, at the end or between your groups. Right-click to close their windows or end the task, like Task Manager.
 - **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
 - **When the icons don't fit**, they shrink or the bar scrolls: your choice.
 - **Eleven styles:** Gamer RGB (a rainbow running along the border), Aurora, Sunset, Ocean, Gamer GX, Neon in your color, Dark, Light, Glass, Dark glass and White glass. Three shapes: angled, rounded or square.
 - **Settings apply instantly**, no Apply button: side (right or left), display, position, icon size, zoom, names, show and hide delays, language (Spanish or English) and start with Windows.
-- **Cenit, an optional top bar:** the app in front, the music playing, the hidden tray icons, network, volume, battery, a one-click headphones/speaker switch, the date and time, and PC usage (CPU, RAM, GPU, VRAM, network and disk). Each part goes left, center or right. It has its own style, colors, transparency, font, height, floating mode, themes you save and copy to another PC, and it can auto-hide.
+- **Cenit, a top bar (on by default, can be turned off in Settings):** the app in front, the music playing, the hidden tray icons, network, volume, battery, a one-click headphones/speaker switch, the date and time, and PC usage (CPU, RAM, GPU, VRAM, network and disk). Each part goes left, center or right. It has its own style, colors, transparency, font, height, floating mode, themes you save and copy to another PC, and it can auto-hide.
 - **It can reserve its space** like the taskbar, so windows don't end up under it.
-- **Stays out of the way:** it hides itself with full-screen games and videos on its display, and the Windows key brings it back.
+- **Stays out of the way:** it hides itself with full-screen games and videos on its display (not with maximized windows), and the Windows key brings it back.
 - **Microsoft Store apps** show their icon and open windows too.
 - **Lightweight:** no GPU, never steals focus, not in Alt+Tab. Hidden, it uses 0.02 % CPU with the rainbow and 0 % without it.
 
