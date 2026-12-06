@@ -878,6 +878,56 @@ partial class Barra
         VentanaFalsa.Destruir(hv);
         Apps.Quitar(Apps.Items.IndexOf(eSel)); Aplicar();
 
+        // La barra superior: reloj, app de enfrente, volumen y batería (sin reservar espacio en las pruebas).
+        var cs = Cfg.Copia();
+        cs.Sup24 = true; cs.SupSegundos = false; cs.SupFecha = true;
+        var t0 = new DateTime(2026, 12, 5, 19, 5, 9);
+        string idiomaAntes = T.Idioma; T.Idioma = "es";
+        string h24 = BarraSuperior.Hora(t0, cs);
+        cs.SupSegundos = true; string hSeg = BarraSuperior.Hora(t0, cs);
+        cs.Sup24 = false; cs.SupSegundos = false; cs.SupFecha = false; string h12 = BarraSuperior.Hora(t0, cs);
+        ok(h24.EndsWith("19:05") && h24.StartsWith("Sáb 5 dic") && hSeg.EndsWith("19:05:09") && h12 == "7:05 p. m.", "la barra superior da la fecha y la hora como se eligió (" + h24 + ")");
+        T.Idioma = idiomaAntes;
+        ok(BarraSuperior.GlifoVolumen(0.5f, true) == "\uE74F" && BarraSuperior.GlifoVolumen(0.2f, false) == "\uE993" && BarraSuperior.GlifoVolumen(0.9f, false) == "\uE995"
+            && BarraSuperior.GlifoBateria(50, false) == "\uEBA5" && BarraSuperior.GlifoBateria(100, true) == "\uEBB5", "los íconos de volumen y batería siguen el nivel");
+        var nb = BarraSuperior.NombreDeApp(bloc, "Sin título: Bloc de notas");
+        ok(!string.IsNullOrEmpty(nb.Key) && nb.Key.Length <= 40 && nb.Value != null, "la app de enfrente se nombra con su programa (" + nb.Key + ")");
+        float nivel; bool mudo;
+        bool hayAudio = Volumen.Leer(out nivel, out mudo);
+        ok(!hayAudio || (nivel >= 0 && nivel <= 1), "el volumen de Windows se lee bien (" + (hayAudio ? ((int)(nivel * 100)) + " %" : "sin audio") + ")");
+        string tipoRed = Red.Tipo();
+        ok(tipoRed == "wifi" || tipoRed == "cable" || tipoRed == "nada", "la red se reconoce (" + tipoRed + ")");
+        var cfgSup = Cfg.Copia();
+        Cfg.Superior = true; Cfg.SupApp = true; Cfg.SupMusica = false; Cfg.SupSistema = false; Cfg.SupFecha = true; Cfg.Sup24 = true; Cfg.SupSegundos = false;
+        var sup = new BarraSuperior(this, true);
+        sup.Show();
+        ok(sup.TextoReloj.Length > 4 && sup.Ve("app") && !sup.Ve("musica") && !sup.Ve("red") && !sup.Ve("volumen") && !sup.Ve("bateria") && sup.Ve("reloj"),
+            "la barra superior muestra solo lo que se eligió");
+        Cfg.SupSistema = true; sup.Aplicar();
+        ok(sup.Ve("red") && sup.Ve("volumen") && sup.Ve("bateria") == Bateria.Hay, "y se enciende al momento desde Ajustes");
+        string fotoSup = Environment.GetEnvironmentVariable("LATERAL_FOTO_SUPERIOR");
+        if (!string.IsNullOrEmpty(fotoSup))
+        {
+            Cfg.SupMusica = true; sup.Aplicar();
+            sup.Left = 60; sup.Top = 300; sup.Width = 1500;
+            File.WriteAllText(fotoSup, "60 300 1500 30");
+            var marcoS = new DispatcherFrame();
+            var tfs = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            tfs.Tick += (s, ev) => { tfs.Stop(); marcoS.Continue = false; };
+            tfs.Start();
+            Dispatcher.PushFrame(marcoS);
+        }
+        sup.Close();
+        Cfg.Superior = cfgSup.Superior; Cfg.SupApp = cfgSup.SupApp; Cfg.SupMusica = cfgSup.SupMusica; Cfg.SupSistema = cfgSup.SupSistema;
+        Cfg.SupFecha = cfgSup.SupFecha; Cfg.Sup24 = cfgSup.Sup24; Cfg.SupSegundos = cfgSup.SupSegundos;
+        string dirSup = Path.Combine(Path.GetTempPath(), "lateral_sup_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dirSup);
+        var cg = new Config(dirSup, 1); cg.Superior = true; cg.Sup24 = false; cg.SupMusica = false; cg.Guardar();
+        var cl = Config.Cargar(dirSup, 1);
+        ok(cl.Superior && !cl.Sup24 && !cl.SupMusica && cl.SupFecha, "los ajustes de la barra superior se guardan");
+        try { Directory.Delete(dirSup, true); } catch { }
+        ok(BarraSuperior.Actual == null, "en las pruebas la barra superior no reserva espacio en la pantalla");
+
         // Separación, grosor del borde y el atajo que muestra u oculta.
         Cfg.Separacion = 10; Aplicar();
         var primerBoton = panel.Children.OfType<Border>().FirstOrDefault(x => x.Tag is Elemento && !((Elemento)x.Tag).Separador);

@@ -317,7 +317,11 @@ partial class Barra : Window
             if (Win.gancho == IntPtr.Zero)
             {
                 // Un solo gancho para todas las barras.
-                Win.ganchoProc = (h, ev, w, o, c, hilo, t) => { foreach (var x in Todas.ToArray()) x.AlCambiarVentana(); };
+                Win.ganchoProc = (h, ev, w, o, c, hilo, t) =>
+                {
+                    foreach (var x in Todas.ToArray()) x.AlCambiarVentana();
+                    if (BarraSuperior.Actual != null) BarraSuperior.Actual.AlCambiarVentana();
+                };
                 Win.gancho = Win.SetWinEventHook(3 /* EVENT_SYSTEM_FOREGROUND */, 3, IntPtr.Zero, Win.ganchoProc, 0, 0, 0x2 /* SKIPOWNPROCESS */);
             }
         };
@@ -328,6 +332,7 @@ partial class Barra : Window
             Aplicar();
             Log(string.Format("abierta {0} (barra {5}, {1} apps, estilo {2}, {3}, escala {4})", Actualizador.Actual.ToString(3), Apps.Items.Count, Cfg.Estilo, Cfg.Lado, escala, Cfg.Numero));
             if (prueba) return;
+            if (principal) BarraSuperior.Sincronizar(this);
             RevisarPantalla();
             if (abrirAjustes) AbrirAjustes();
             Despues(3000, Adelgazar);
@@ -358,6 +363,7 @@ partial class Barra : Window
             if (prueba) return;
             QuitarAtajo();
             if (Cfg.Numero == 1 && !saliendoSesion) BarraDeTareas.Devolver();
+            if (Cfg.Numero == 1 && BarraSuperior.Actual != null) BarraSuperior.Actual.Close();
             QuitarAppBar();
             if (Todas.Count == 0 && Win.gancho != IntPtr.Zero) { Win.UnhookWinEvent(Win.gancho); Win.gancho = IntPtr.Zero; }
             SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
@@ -1066,7 +1072,7 @@ partial class Barra : Window
     static KeyValuePair<string, Action> Op(string t, Action a) { return new KeyValuePair<string, Action>(t, a); }
 
     // Menú propio (un Popup) con los colores del estilo: el de Windows no combina con los estilos oscuros.
-    void Menu(List<KeyValuePair<string, Action>> ops)
+    public void Menu(List<KeyValuePair<string, Action>> ops)
     {
         tEsconder.Stop();
         menuAbierto = true;
@@ -1129,6 +1135,7 @@ partial class Barra : Window
         {
             RegistrarAtajo();
             if (Cfg.OcultarTareas) BarraDeTareas.Esconder(); else BarraDeTareas.Devolver();
+            BarraSuperior.Sincronizar(this);
         }
         RevisarAbiertas();
         Aplicar();

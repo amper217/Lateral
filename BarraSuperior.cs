@@ -1,0 +1,590 @@
+// Lateral: la barra superior. Si se esconde la barra de tareas de Windows también se van su reloj y sus íconos:
+// esta barra los trae de vuelta arriba, con el estilo de Lateral. A la izquierda, la app que tienes enfrente;
+// a la derecha, la música que suena, la red, el volumen, la batería (si hay) y la fecha y la hora.
+// Reserva su espacio (las ventanas maximizadas no la tapan) y se quita sola con los juegos en pantalla completa.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+class BarraSuperior : Window
+{
+    public static BarraSuperior Actual;
+    public const double Alto = 30;
+
+    readonly Barra dueño;
+    readonly bool prueba;
+    IntPtr hwnd;
+    int msgAppBar;
+    double escala = 1;
+    bool enPantallaCompleta;
+    VidrioSuelto vidrio;
+
+    Border fondo, linea;
+    Image appIcono;
+    TextBlock appNombre;
+    Border musica, red, vol, bat, reloj;
+    TextBlock musicaTexto, musicaPausa, redG, volG, batG, batT, relojT;
+    readonly DispatcherTimer tReloj = new DispatcherTimer(), tSistema = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+    int vueltas;
+    static readonly Dictionary<string, KeyValuePair<string, ImageSource>> apps = new Dictionary<string, KeyValuePair<string, ImageSource>>(StringComparer.OrdinalIgnoreCase);
+
+    Config Cfg { get { return dueño.Cfg; } }
+    Paleta Pal { get { return dueño.Pal; } }
+
+    // Para las pruebas.
+    public string TextoReloj { get { return relojT.Text; } }
+    public string TextoApp { get { return appNombre.Text; } }
+    public bool Ve(string que)
+    {
+        FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
+        return e.Visibility == Visibility.Visible;
+    }
+
+    // La abre, la cierra o la actualiza según los ajustes de la barra 1.
+    public static void Sincronizar(Barra principal)
+    {
+        if (principal.Cfg.Superior && Actual == null) { var s = new BarraSuperior(principal, false); s.Show(); }
+        else if (!principal.Cfg.Superior && Actual != null) Actual.Close();
+        else if (Actual != null) Actual.Aplicar();
+    }
+
+    public BarraSuperior(Barra dueño, bool prueba)
+    {
+        this.dueño = dueño;
+        this.prueba = prueba;
+        if (!prueba) Actual = this;
+        Title = "Lateral";
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false; Topmost = true; ShowActivated = false;
+        Left = -10000; Top = -10000; Width = 1200; Height = Alto;
+        TextElement.SetFontFamily(this, new FontFamily("Segoe UI"));
+        Construir();
+
+        SourceInitialized += (s, e) =>
+        {
+            hwnd = new WindowInteropHelper(this).Handle;
+            Win.SetWindowLong(hwnd, -20, Win.GetWindowLong(hwnd, -20) | 0x08000000 | 0x00000080);   // NOACTIVATE | TOOLWINDOW
+            var src = HwndSource.FromHwnd(hwnd);
+            escala = src.CompositionTarget.TransformToDevice.M11;
+            if (prueba) return;
+            src.AddHook(Mensajes);
+            msgAppBar = Win.RegisterWindowMessage("LateralBarraSuperior");
+            var d = Datos();
+            d.uCallbackMessage = msgAppBar;
+            Win.SHAppBarMessage(0 /* ABM_NEW */, ref d);
+            Colocar();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
+            NetworkChange.NetworkAddressChanged += AlCambiarRed;
+            NetworkChange.NetworkAvailabilityChanged += AlCambiarRed;
+        };
+        Loaded += (s, e) =>
+        {
+            Aplicar();
+            tReloj.Tick += (o, a) => PonerHora();
+            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); } if (Cfg.SupMusica) PonerMusica(); };
+            PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); AlCambiarVentana();
+            if (Cfg.SupMusica) PonerMusica();
+            if (!prueba) tSistema.Start();
+            Barra.Log("barra superior abierta");
+        };
+        Closed += (s, e) =>
+        {
+            tReloj.Stop(); tSistema.Stop();
+            if (vidrio != null) vidrio.Quitar();
+            if (Actual == this) Actual = null;
+            if (prueba) return;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
+            NetworkChange.NetworkAddressChanged -= AlCambiarRed;
+            NetworkChange.NetworkAvailabilityChanged -= AlCambiarRed;
+            var d = Datos();
+            Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref d);
+        };
+        MouseRightButtonUp += (s, e) =>
+        {
+            e.Handled = true;
+            dueño.Menu(new List<KeyValuePair<string, Action>>
+            {
+                new KeyValuePair<string, Action>(T.X("Ajustes…", "Settings…"), dueño.AbrirAjustes),
+                new KeyValuePair<string, Action>(T.X("Ocultar la barra superior", "Hide the top bar"), () => { Cfg.Superior = false; dueño.CambiarAjustes(); })
+            });
+        };
+    }
+
+    // ---------------------------------------------------------------- lo que se ve
+    void Construir()
+    {
+        appIcono = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(appIcono, BitmapScalingMode.HighQuality);
+        appNombre = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 };
+        var izq = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        izq.Children.Add(appIcono);
+        izq.Children.Add(appNombre);
+
+        var der = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
+        // Música: lo que suena; clic en el texto pausa o sigue, la flecha pasa a la siguiente.
+        musicaTexto = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280 };
+        musicaPausa = Glifo("");
+        var siguiente = Glifo("");
+        siguiente.Margin = new Thickness(8, 0, 0, 0);
+        siguiente.Cursor = Cursors.Hand;
+        siguiente.MouseLeftButtonUp += (s, e) => { e.Handled = true; Musica.Siguiente(); Dispatcher.BeginInvoke((Action)PonerMusica, DispatcherPriority.Background); };
+        var nota = Glifo("");
+        nota.Margin = new Thickness(0, 0, 7, 0);
+        var mp = new StackPanel { Orientation = Orientation.Horizontal };
+        mp.Children.Add(nota); mp.Children.Add(musicaTexto); mp.Children.Add(new Border { Width = 8 }); mp.Children.Add(musicaPausa); mp.Children.Add(siguiente);
+        musica = Pieza(mp, () => { Musica.PausarOSeguir(); Despues(300, PonerMusica); });
+        musica.Margin = new Thickness(2, 3, 10, 3);
+
+        redG = Glifo("");
+        red = Pieza(redG, () => Especial.TeclaWindows(0x41 /* A: ajustes rápidos */));
+        volG = Glifo("");
+        vol = Pieza(volG, () => Especial.TeclaWindows(0x41));
+        vol.MouseWheel += (s, e) => { e.Handled = true; Volumen.Cambiar(e.Delta > 0 ? 0.02f : -0.02f); PonerVolumen(); };
+        batG = Glifo("");
+        batT = new TextBlock { FontSize = 12, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var bp = new StackPanel { Orientation = Orientation.Horizontal };
+        bp.Children.Add(batG); bp.Children.Add(batT);
+        bat = Pieza(bp, () => Especial.TeclaWindows(0x41));
+        relojT = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        reloj = Pieza(relojT, () => Especial.TeclaWindows(0x4E /* N: calendario y notificaciones */));
+        reloj.Margin = new Thickness(6, 3, 0, 3);
+        foreach (var p in new[] { musica, red, vol, bat, reloj }) der.Children.Add(p);
+
+        var fila = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(der, Dock.Right);
+        fila.Children.Add(der);
+        fila.Children.Add(izq);
+        linea = new Border { Height = 1.5, VerticalAlignment = VerticalAlignment.Bottom };
+        var capas = new Grid();
+        capas.Children.Add(fila);
+        capas.Children.Add(linea);
+        fondo = new Border { Child = capas };
+        Content = fondo;
+    }
+
+    TextBlock Glifo(string g)
+    {
+        return new TextBlock { Text = g, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    Border Pieza(UIElement hijo, Action clic)
+    {
+        var b = new Border { Child = hijo, Padding = new Thickness(9, 0, 9, 0), Margin = new Thickness(1, 3, 1, 3), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
+        b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+        b.MouseLeftButtonUp += (s, e) => { if (e.Handled) return; e.Handled = true; clic(); };
+        return b;
+    }
+
+    // Colores del estilo y piezas encendidas o apagadas según los ajustes.
+    public void Aplicar()
+    {
+        var pal = Pal;
+        fondo.Background = pal.Vidrio ? (Brush)new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)) : pal.Fondo;
+        if (Cfg.Estilo == "rgb")
+        {
+            var arcoiris = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            var tonos = new[] { "#FF3B3B", "#FFB13B", "#F5FF3B", "#3BFF6E", "#3BD8FF", "#5A6BFF", "#C23BFF", "#FF3B9D" };
+            for (int i = 0; i < tonos.Length; i++) arcoiris.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(tonos[i]), i / (double)(tonos.Length - 1)));
+            linea.Background = arcoiris;
+        }
+        else linea.Background = new SolidColorBrush(Color.FromArgb(0xC0, pal.Acento.R, pal.Acento.G, pal.Acento.B));
+        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, redG, volG, batG, batT, relojT }) t.Foreground = pal.Texto;
+        foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = pal.Texto;
+
+        appNombre.Visibility = appIcono.Visibility = Cfg.SupApp ? Visibility.Visible : Visibility.Collapsed;
+        var sis = Cfg.SupSistema ? Visibility.Visible : Visibility.Collapsed;
+        red.Visibility = vol.Visibility = sis;
+        bat.Visibility = Cfg.SupSistema && Bateria.Hay ? Visibility.Visible : Visibility.Collapsed;
+        if (!Cfg.SupMusica) musica.Visibility = Visibility.Collapsed;
+        else PonerMusica();
+        PonerHora();
+        if (hwnd != IntPtr.Zero && !prueba) Colocar();
+    }
+
+    // ---------------------------------------------------------------- lugar en la pantalla
+    Win.APPBARDATA Datos()
+    {
+        return new Win.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Win.APPBARDATA)), hWnd = hwnd, uEdge = 1 /* ABE_TOP */ };
+    }
+
+    // Arriba del monitor principal, a todo lo ancho: Windows le aparta el espacio.
+    void Colocar()
+    {
+        var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+        if (!Win.GetMonitorInfo(Win.MonitorFromPoint(new Win.POINT(), 1 /* PRIMARY */), ref mi)) return;
+        int alto = (int)Math.Round(Alto * escala);
+        var d = Datos();
+        d.rc = new Win.RECT { L = mi.mon.L, T = mi.mon.T, R = mi.mon.R, B = mi.mon.T + alto };
+        Win.SHAppBarMessage(2 /* ABM_QUERYPOS */, ref d);
+        d.rc.B = d.rc.T + alto;
+        Win.SHAppBarMessage(3 /* ABM_SETPOS */, ref d);
+        Left = d.rc.L / escala; Top = d.rc.T / escala; Width = (d.rc.R - d.rc.L) / escala; Height = Alto;
+        Win.SetWindowPos(hwnd, new IntPtr(-1) /* TOPMOST */, d.rc.L, d.rc.T, d.rc.R - d.rc.L, alto, 0x0010 /* NOACTIVATE */);
+        PonerVidrio(d.rc);
+    }
+
+    void PonerVidrio(Win.RECT r)
+    {
+        if (!Pal.Vidrio) { if (vidrio != null) vidrio.Quitar(); return; }
+        if (vidrio == null) vidrio = new VidrioSuelto();
+        if (vidrio.Crear()) vidrio.Poner(hwnd, r.L, r.T, r.R - r.L, r.B - r.T, 0);
+    }
+
+    void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); })); }
+    void AlCambiarRed(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)PonerRed); }
+
+    IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
+    {
+        if (msg == msgAppBar && msgAppBar != 0)
+        {
+            int n = w.ToInt32();
+            if (n == 1 /* ABN_POSCHANGED */) Dispatcher.BeginInvoke((Action)Colocar);
+            else if (n == 2 /* ABN_FULLSCREENAPP */)
+            {
+                // Un juego o un video en pantalla completa: se quita del camino y vuelve al terminar.
+                enPantallaCompleta = l != IntPtr.Zero;
+                Visibility = enPantallaCompleta ? Visibility.Hidden : Visibility.Visible;
+                if (!enPantallaCompleta) Dispatcher.BeginInvoke((Action)Colocar);
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    static void Despues(int ms, Action a) { Barra.Despues(ms, a); }
+
+    // ---------------------------------------------------------------- la app de enfrente
+    public void AlCambiarVentana()
+    {
+        if (!Cfg.SupApp) return;
+        var fg = Win.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == hwnd) return;
+        var cls = new System.Text.StringBuilder(64);
+        Win.GetClassName(fg, cls, 64);
+        string c = cls.ToString();
+        if (c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return;
+        string nombre; ImageSource icono = null;
+        if (c == "Progman" || c == "WorkerW") nombre = T.X("Escritorio", "Desktop");
+        else
+        {
+            string exe = Ventanas.RutaDeVentana(fg);
+            var r = NombreDeApp(exe, Ventanas.Titulo(fg));
+            nombre = r.Key; icono = r.Value;
+        }
+        appNombre.Text = nombre;
+        appIcono.Source = icono;
+        appIcono.Visibility = Cfg.SupApp && icono != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // El nombre que se lee en el programa ("Google Chrome") y su ícono; se guardan para no volver a buscarlos.
+    public static KeyValuePair<string, ImageSource> NombreDeApp(string exe, string titulo)
+    {
+        if (string.IsNullOrEmpty(exe)) return new KeyValuePair<string, ImageSource>(string.IsNullOrEmpty(titulo) ? "Windows" : titulo, null);
+        string archivo = Path.GetFileName(exe).ToLowerInvariant();
+        if (archivo == "applicationframehost.exe") return new KeyValuePair<string, ImageSource>(string.IsNullOrEmpty(titulo) ? "Windows" : titulo, null);
+        KeyValuePair<string, ImageSource> r;
+        if (apps.TryGetValue(exe, out r)) return r;
+        string nombre = null;
+        if (archivo == "explorer.exe") nombre = T.X("Explorador de archivos", "File Explorer");
+        else
+        {
+            try
+            {
+                var v = FileVersionInfo.GetVersionInfo(exe);
+                nombre = (v.FileDescription ?? "").Trim();
+                if (nombre.Length == 0 || nombre.Length > 40) nombre = (v.ProductName ?? "").Trim();
+            }
+            catch { }
+            if (string.IsNullOrEmpty(nombre)) nombre = Path.GetFileNameWithoutExtension(exe);
+            if (nombre.EndsWith(".Root", StringComparison.OrdinalIgnoreCase)) nombre = nombre.Substring(0, nombre.Length - 5);
+        }
+        ImageSource icono = null;
+        try { icono = Iconos.Extraer(exe); } catch { }
+        r = new KeyValuePair<string, ImageSource>(nombre, icono);
+        apps[exe] = r;
+        return r;
+    }
+
+    // ---------------------------------------------------------------- fecha y hora
+    void PonerHora()
+    {
+        var ahora = DateTime.Now;
+        relojT.Text = Hora(ahora, Cfg);
+        reloj.ToolTip = Cultura.TextInfo.ToTitleCase(ahora.ToString("D", Cultura));
+        // Sin segundos, despierta justo al cambiar el minuto (una vez por minuto).
+        tReloj.Stop();
+        tReloj.Interval = Cfg.SupSegundos ? TimeSpan.FromMilliseconds(1000 - ahora.Millisecond + 5) : TimeSpan.FromMilliseconds((60 - ahora.Second) * 1000 - ahora.Millisecond + 20);
+        tReloj.Start();
+    }
+
+    static CultureInfo Cultura { get { return T.Ingles ? new CultureInfo("en-US") : new CultureInfo("es-MX"); } }
+
+    public static string Hora(DateTime t, Config c)
+    {
+        var cu = Cultura;
+        string hora;
+        if (c.Sup24) hora = t.ToString(c.SupSegundos ? "HH:mm:ss" : "HH:mm", cu);
+        else
+        {
+            hora = t.ToString(c.SupSegundos ? "h:mm:ss" : "h:mm", cu);
+            hora += T.Ingles ? (t.Hour < 12 ? " AM" : " PM") : (t.Hour < 12 ? " a. m." : " p. m.");
+        }
+        if (!c.SupFecha) return hora;
+        string fecha = t.ToString("ddd d MMM", cu).Replace(".", "");
+        fecha = char.ToUpper(fecha[0], cu) + fecha.Substring(1);
+        return fecha + "   " + hora;
+    }
+
+    // ---------------------------------------------------------------- red, volumen y batería
+    void PonerRed()
+    {
+        string tipo = Red.Tipo();
+        redG.Text = tipo == "wifi" ? "" : tipo == "cable" ? "" : "";
+        red.ToolTip = tipo == "wifi" ? "Wi-Fi" : tipo == "cable" ? "Ethernet" : T.X("Sin conexión", "Not connected");
+    }
+
+    void PonerVolumen()
+    {
+        float nivel; bool mudo;
+        if (!Volumen.Leer(out nivel, out mudo)) { volG.Text = ""; vol.ToolTip = T.X("Sin sonido", "No audio device"); return; }
+        volG.Text = GlifoVolumen(nivel, mudo);
+        vol.ToolTip = mudo ? T.X("Silenciado", "Muted") : string.Format(T.X("Volumen {0} %  (rueda del mouse para cambiarlo)", "Volume {0}%  (mouse wheel to change it)"), (int)Math.Round(nivel * 100));
+    }
+
+    public static string GlifoVolumen(float nivel, bool mudo)
+    {
+        if (mudo || nivel <= 0.001f) return "";
+        if (nivel < 0.34f) return "";
+        if (nivel < 0.67f) return "";
+        return "";
+    }
+
+    void PonerBateria()
+    {
+        int pct; bool cargando;
+        bool hay = Bateria.Leer(out pct, out cargando);
+        bat.Visibility = Cfg.SupSistema && hay ? Visibility.Visible : Visibility.Collapsed;
+        if (!hay) return;
+        batG.Text = GlifoBateria(pct, cargando);
+        batT.Text = pct + " %";
+        bat.ToolTip = cargando ? T.X("Cargando", "Charging") : T.X("Con batería", "On battery");
+    }
+
+    public static string GlifoBateria(int pct, bool cargando)
+    {
+        int i = Math.Max(0, Math.Min(10, (pct + 5) / 10));
+        return ((char)((cargando ? 0xEBAB : 0xEBA0) + i)).ToString();
+    }
+
+    // ---------------------------------------------------------------- música
+    bool buscandoMusica;
+    async void PonerMusica()
+    {
+        if (!Cfg.SupMusica || buscandoMusica) return;
+        buscandoMusica = true;
+        try
+        {
+            var m = await Musica.Ahora();
+            if (m == null || string.IsNullOrEmpty(m.Titulo)) { musica.Visibility = Visibility.Collapsed; return; }
+            musicaTexto.Text = string.IsNullOrEmpty(m.Artista) ? m.Titulo : m.Artista + " — " + m.Titulo;
+            musicaPausa.Text = m.Suena ? "" : "";
+            musica.ToolTip = (m.Suena ? T.X("Clic para pausar", "Click to pause") : T.X("Clic para seguir", "Click to play"));
+            musica.Visibility = Cfg.SupMusica ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { musica.Visibility = Visibility.Collapsed; }
+        finally { buscandoMusica = false; }
+    }
+}
+
+// La música o el video que suena (lo que Windows muestra con las teclas multimedia).
+static class Musica
+{
+    public class Pista { public string Titulo, Artista; public bool Suena; }
+    static Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager gestor;
+    static bool sinSoporte;
+
+    // Espera una operación de Windows (WinRT) sin AsTask, que en .NET Framework pide el Windows.winmd completo.
+    static Task<T> Esperar<T>(Windows.Foundation.IAsyncOperation<T> op)
+    {
+        var tcs = new TaskCompletionSource<T>();
+        op.Completed = (o, estado) =>
+        {
+            try
+            {
+                if (estado == Windows.Foundation.AsyncStatus.Completed) tcs.TrySetResult(o.GetResults());
+                else tcs.TrySetException(new Exception("WinRT: " + estado));
+            }
+            catch (Exception ex) { tcs.TrySetException(ex); }
+        };
+        return tcs.Task;
+    }
+
+    static async Task<Windows.Media.Control.GlobalSystemMediaTransportControlsSession> Sesion()
+    {
+        if (sinSoporte) return null;
+        try
+        {
+            if (gestor == null) gestor = await Esperar(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+            return gestor.GetCurrentSession();
+        }
+        catch (Exception ex) { sinSoporte = true; Barra.Log("música: no disponible (" + ex.Message + ")"); return null; }
+    }
+
+    public static async Task<Pista> Ahora()
+    {
+        var s = await Sesion();
+        if (s == null) return null;
+        var p = await Esperar(s.TryGetMediaPropertiesAsync());
+        var info = s.GetPlaybackInfo();
+        return new Pista
+        {
+            Titulo = p == null ? null : p.Title, Artista = p == null ? null : p.Artist,
+            Suena = info != null && info.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+        };
+    }
+
+    public static async void PausarOSeguir() { try { var s = await Sesion(); if (s != null) await Esperar(s.TryTogglePlayPauseAsync()); } catch { } }
+    public static async void Siguiente() { try { var s = await Sesion(); if (s != null) await Esperar(s.TrySkipNextAsync()); } catch { } }
+}
+
+// Wi-Fi, cable o nada: la conexión que tiene puerta de enlace.
+static class Red
+{
+    public static string Tipo()
+    {
+        string tipo = "nada";
+        try
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up) continue;
+                if (n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                if (n.GetIPProperties().GatewayAddresses.Count == 0) continue;
+                if (n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) return "wifi";
+                tipo = "cable";
+            }
+        }
+        catch { }
+        return tipo;
+    }
+}
+
+static class Bateria
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct ESTADO { public byte Corriente, Bandera, Porcentaje, Ahorro; public int Restante, Completa; }
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out ESTADO e);
+
+    public static bool Hay { get { int p; bool c; return Leer(out p, out c); } }
+
+    public static bool Leer(out int pct, out bool cargando)
+    {
+        pct = 0; cargando = false;
+        ESTADO e;
+        if (!GetSystemPowerStatus(out e) || (e.Bandera & 128) != 0 || e.Bandera == 255 || e.Porcentaje > 100) return false;
+        pct = e.Porcentaje;
+        cargando = e.Corriente == 1;
+        return true;
+    }
+}
+
+// El volumen de la salida de audio de Windows (Core Audio).
+static class Volumen
+{
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerador { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int flujo, int estado, out IntPtr lista);
+        [PreserveSig] int GetDefaultAudioEndpoint(int flujo, int papel, out IMMDevice disp);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    }
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume
+    {
+        [PreserveSig] int RegisterControlChangeNotify(IntPtr n);
+        [PreserveSig] int UnregisterControlChangeNotify(IntPtr n);
+        [PreserveSig] int GetChannelCount(out uint n);
+        [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid ctx);
+        [PreserveSig] int SetMasterVolumeLevelScalar(float nivel, ref Guid ctx);
+        [PreserveSig] int GetMasterVolumeLevel(out float db);
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float nivel);
+        [PreserveSig] int SetChannelVolumeLevel(uint c, float db, ref Guid ctx);
+        [PreserveSig] int SetChannelVolumeLevelScalar(uint c, float nivel, ref Guid ctx);
+        [PreserveSig] int GetChannelVolumeLevel(uint c, out float db);
+        [PreserveSig] int GetChannelVolumeLevelScalar(uint c, out float nivel);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mudo, ref Guid ctx);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mudo);
+    }
+
+    static IAudioEndpointVolume Abrir()
+    {
+        var e = (IMMDeviceEnumerator)new Enumerador();
+        try
+        {
+            IMMDevice d;
+            if (e.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out d) != 0 || d == null) return null;
+            try
+            {
+                var iid = typeof(IAudioEndpointVolume).GUID;
+                object o;
+                if (d.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out o) != 0) return null;
+                return o as IAudioEndpointVolume;
+            }
+            finally { Marshal.ReleaseComObject(d); }
+        }
+        finally { Marshal.ReleaseComObject(e); }
+    }
+
+    public static bool Leer(out float nivel, out bool mudo)
+    {
+        nivel = 0; mudo = false;
+        try
+        {
+            var v = Abrir();
+            if (v == null) return false;
+            try { return v.GetMasterVolumeLevelScalar(out nivel) == 0 && v.GetMute(out mudo) == 0; }
+            finally { Marshal.ReleaseComObject(v); }
+        }
+        catch { return false; }
+    }
+
+    public static void Cambiar(float delta)
+    {
+        try
+        {
+            var v = Abrir();
+            if (v == null) return;
+            try
+            {
+                float n;
+                if (v.GetMasterVolumeLevelScalar(out n) != 0) return;
+                var g = Guid.Empty;
+                v.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, n + delta)), ref g);
+                if (delta > 0) v.SetMute(false, ref g);
+            }
+            finally { Marshal.ReleaseComObject(v); }
+        }
+        catch { }
+    }
+}

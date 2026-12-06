@@ -88,6 +88,8 @@ class Config
     public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
     public int Separacion = 2;             // px entre íconos (0 a 20)
     public double Borde;                   // grosor del borde (0 = el del estilo; 1 a 6)
+    public bool Superior;                  // la barra de arriba: app de enfrente, música, red, volumen, batería, fecha y hora
+    public bool SupApp = true, SupMusica = true, SupSistema = true, SupFecha = true, Sup24 = true, SupSegundos;
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
@@ -164,6 +166,13 @@ class Config
             case "separacion": if (int.TryParse(v, out n) && n >= 0 && n <= 20) Separacion = n; break;
             case "borde": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && (d == 0 || (d >= 1 && d <= 6))) Borde = d; break;
             case "ocultarTareas": if (v == "si" || v == "no") OcultarTareas = v == "si"; break;
+            case "superior": if (v == "si" || v == "no") Superior = v == "si"; break;
+            case "supApp": if (v == "si" || v == "no") SupApp = v == "si"; break;
+            case "supMusica": if (v == "si" || v == "no") SupMusica = v == "si"; break;
+            case "supSistema": if (v == "si" || v == "no") SupSistema = v == "si"; break;
+            case "supFecha": if (v == "si" || v == "no") SupFecha = v == "si"; break;
+            case "sup24": if (v == "si" || v == "no") Sup24 = v == "si"; break;
+            case "supSegundos": if (v == "si" || v == "no") SupSegundos = v == "si"; break;
             case "desborde": if (v == "achicar" || v == "desplazar") Desborde = v; break;
             case "lado": if (v == "derecha" || v == "izquierda" || v == "arriba" || v == "abajo") Lado = v; break;
             case "monitor": if (v.Length > 0 && v.Length < 64) Monitor = v; break;
@@ -201,7 +210,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)

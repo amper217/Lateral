@@ -173,6 +173,13 @@ static class Ventanas
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
 
+    public static string RutaDeVentana(IntPtr h)
+    {
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        return pid == 0 ? null : RutaDe(pid);
+    }
+
     public static string Titulo(IntPtr h)
     {
         var sb = new StringBuilder(Math.Max(1, GetWindowTextLength(h) + 1));
@@ -271,7 +278,7 @@ static class Especial
 
     // Pulsa la tecla Windows (sola o con otra): abre el menú Inicio o la búsqueda como lo hace el teclado,
     // aunque la barra de tareas esté escondida.
-    static void TeclaWindows(byte otra)
+    public static void TeclaWindows(byte otra)
     {
         const byte LWIN = 0x5B; const uint ARRIBA = 2;
         keybd_event(LWIN, 0, 0, UIntPtr.Zero);

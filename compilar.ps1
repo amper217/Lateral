@@ -12,7 +12,7 @@ $refs = @("/r:$fw\WPF\PresentationFramework.dll", "/r:$fw\WPF\PresentationCore.d
           "/r:$fw\System.Runtime.dll", "/r:$fw\System.Runtime.WindowsRuntime.dll", "/r:$fw\System.Runtime.InteropServices.WindowsRuntime.dll",
           "/r:$fw\System.Numerics.dll", "/r:$fw\System.Numerics.Vectors.dll",
           "/r:$env:WINDIR\System32\WinMetadata\Windows.UI.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd",
-          "/r:$env:WINDIR\System32\WinMetadata\Windows.Graphics.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.System.winmd")
+          "/r:$env:WINDIR\System32\WinMetadata\Windows.Graphics.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.System.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Media.winmd")
 $fuentes = Get-ChildItem "$dir\*.cs" | Where-Object Name -ne 'Instalador.cs' | ForEach-Object FullName
 
 # El ícono se dibuja con el propio programa: la primera vez se compila sin ícono para poder hacerlo.

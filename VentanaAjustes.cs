@@ -615,6 +615,15 @@ class VentanaAjustes : Window
         })));
         Poner(g, Fila(T.X("Ocultar la barra de tareas de Windows", "Hide the Windows taskbar"), Interruptor(pc.OcultarTareas, v => pc.OcultarTareas = v),
             T.X("Mientras Lateral esté abierta. Al salir vuelve como estaba.", "While Lateral is open. It comes back as it was when you quit.")));
+        var sup = Grupo(pg, T.X("Barra superior", "Top bar"));
+        Poner(sup, Fila(T.X("Mostrar la barra superior", "Show the top bar"), Interruptor(pc.Superior, v => pc.Superior = v),
+            T.X("Arriba de la pantalla: la app de enfrente, la música, la red, el volumen, la batería y la fecha y la hora. Útil si escondes la barra de tareas.", "At the top of the screen: the app in front, music, network, volume, battery and the date and time. Handy if you hide the taskbar.")));
+        Poner(sup, Fila(T.X("Nombre de la app de enfrente", "Name of the app in front"), Interruptor(pc.SupApp, v => pc.SupApp = v)));
+        Poner(sup, Fila(T.X("Música que suena", "Music playing"), Interruptor(pc.SupMusica, v => pc.SupMusica = v), T.X("Clic para pausar o seguir; la flecha pasa a la siguiente.", "Click to pause or play; the arrow skips to the next one.")));
+        Poner(sup, Fila(T.X("Red, volumen y batería", "Network, volume and battery"), Interruptor(pc.SupSistema, v => pc.SupSistema = v), T.X("Clic para los ajustes rápidos de Windows; la rueda del mouse sobre el volumen lo sube o lo baja.", "Click for Windows quick settings; the mouse wheel over the volume turns it up or down.")));
+        Poner(sup, Fila(T.X("Fecha", "Date"), Interruptor(pc.SupFecha, v => pc.SupFecha = v), T.X("Clic en la hora para el calendario y las notificaciones.", "Click the time for the calendar and notifications.")));
+        Poner(sup, Fila(T.X("Reloj de 24 horas", "24-hour clock"), Interruptor(pc.Sup24, v => pc.Sup24 = v)));
+        Poner(sup, Fila(T.X("Segundos", "Seconds"), Interruptor(pc.SupSegundos, v => pc.SupSegundos = v)));
         var a = Grupo(pg, T.X("Actualizaciones", "Updates"));
         Poner(a, Fila(T.X("Actualizar sola", "Update automatically"), Interruptor(pc.Actualizar, v =>
         {
