@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Lateral — Guía de instalación</title>
+<style>
+:root{--bg:#0F1116;--riel:#14171F;--card:#171A23;--ficha:#1C202A;--line:#272B38;--txt:#E8EBF2;--dim:#80889D;--acc:#6E82FF;--acc2:#B9A6FF;
+  --rgb:linear-gradient(90deg,#FF2D55,#FF9F0A,#FFE620,#30E06A,#20D5FF,#6E82FF,#C03BFF,#FF2D55)}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+@page{size:816px 1056px;margin:0}
+html,body{background:var(--bg);font-family:'Segoe UI',sans-serif;color:var(--txt);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{position:relative;width:816px;height:1056px;overflow:hidden;page-break-after:always;padding:112px 64px 90px;
+  background:radial-gradient(900px 520px at 100% 0%,rgba(110,130,255,.10),transparent 60%),radial-gradient(700px 480px at 0% 100%,rgba(192,59,255,.07),transparent 60%),var(--bg)}
+.page:last-child{page-break-after:auto}
+.page::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(180deg,#FF2D55,#FF9F0A,#FFE620,#30E06A,#20D5FF,#6E82FF,#C03BFF)}
+
+.top{position:absolute;top:40px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.brand img{height:30px}
+.sect{font-family:'Cascadia Mono',Consolas,monospace;font-size:11px;letter-spacing:1px;color:var(--acc)}
+.foot{position:absolute;bottom:34px;left:64px;right:64px;display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);border-top:1px solid var(--line);padding-top:12px}
+.foot b{color:var(--txt);font-weight:600}
+
+.kicker{font-family:'Cascadia Mono',Consolas,monospace;font-size:11.5px;letter-spacing:1px;color:var(--acc);display:flex;align-items:center;gap:10px}
+.kicker::before{content:"";width:16px;height:2px;background:var(--acc)}
+.h2{font-weight:700;font-size:36px;line-height:1.1;letter-spacing:-.5px;margin-top:10px}
+.lead{font-size:14px;line-height:1.6;color:var(--dim);margin-top:10px;max-width:620px}
+p,li{font-size:12.8px;line-height:1.6;color:#B4BACA}
+b,strong{color:var(--txt);font-weight:600}
+.path{font-weight:600;color:var(--acc2)}
+.k{display:inline-block;font-weight:600;font-size:11.5px;color:var(--txt);background:var(--ficha);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;line-height:1.55}
+.mono{font-family:'Cascadia Mono',Consolas,monospace;font-size:11.5px;color:var(--txt);background:var(--ficha);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+
+/* portada */
+.cover{display:flex;flex-direction:column;padding:70px 64px 64px 76px}
+.cover .mid{flex:1;display:flex;flex-direction:column;justify-content:center}
+.cover .icon{width:104px;height:104px;filter:drop-shadow(0 0 28px rgba(110,130,255,.45))}
+.cover .ttl{font-weight:800;font-size:88px;letter-spacing:-3px;line-height:1;margin-top:26px}
+.cover .rgb{height:5px;width:340px;border-radius:3px;background:var(--rgb);margin:22px 0 22px}
+.cover .sub{font-size:20px;line-height:1.5;color:var(--dim);max-width:560px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:30px}
+.pill{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 14px;font-weight:600;font-size:12px;color:var(--txt)}
+.pill.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.cover .bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-top:1px solid var(--line);padding-top:22px}
+.cover .bottom .l{font-family:'Cascadia Mono',Consolas,monospace;font-size:10px;letter-spacing:1px;color:var(--acc)}
+.cover .bottom .v{font-size:13.5px;font-weight:600;margin-top:5px}
+
+/* pasos */
+.step{display:grid;grid-template-columns:46px 1fr;gap:18px;margin-top:26px}
+.num{width:40px;height:40px;border-radius:11px;background:var(--card);border:1.5px solid var(--acc);color:var(--txt);font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(110,130,255,.35)}
+.step h3{font-weight:700;font-size:18px;line-height:1.25;margin:2px 0 6px}
+.step ol,.step ul{margin:8px 0 0 18px}
+.step li{margin-top:3px}
+li::marker{color:var(--acc)}
+
+.box{border:1px solid var(--line);border-radius:12px;padding:13px 17px;background:var(--card);margin-top:14px}
+.box .t{font-weight:700;font-size:12.8px;color:var(--txt);margin-bottom:3px}
+.box.tip{border-color:rgba(110,130,255,.45);background:linear-gradient(135deg,rgba(110,130,255,.14),rgba(192,59,255,.08)),var(--card)}
+
+.req{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
+.req>div{border:1px solid var(--line);border-radius:12px;padding:13px 12px;background:var(--card)}
+.req .n{font-weight:700;font-size:15px;color:var(--txt)}
+.req .l{font-size:10.8px;color:var(--dim);margin-top:4px;line-height:1.4}
+
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0B0D12;display:flex;justify-content:center}
+.shot img{display:block;max-width:100%}
+.cap{font-size:10px;color:var(--dim);margin-top:6px;text-align:center}
+.smart{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;width:420px;background:#fff}
+.smart .bar{background:#1F4E9C;color:#fff;font-weight:700;font-size:14px;padding:14px 18px}
+.smart .body{padding:14px 18px;font-size:11.5px;color:#444;line-height:1.5}
+.smart .lnk{color:#0066CC;font-weight:600;text-decoration:underline}
+.smart .btns{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 14px}
+.smart .btn{border:1.5px solid #ccc;border-radius:5px;padding:5px 14px;font-size:11px;font-weight:600;color:#222}
+.smart .btn.on{border-color:#0066CC;color:#0066CC}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:22px;align-items:start}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;margin-top:18px}
+.feat{display:flex;gap:11px;align-items:flex-start}
+.feat .ck{flex-shrink:0;width:22px;height:22px;border-radius:7px;background:var(--acc);color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.feat .t{font-weight:700;font-size:12.8px}
+.feat .d{font-size:11.6px;color:var(--dim);line-height:1.5;margin-top:1px}
+
+.faq{margin-top:14px;border-top:1px solid var(--line)}
+.faq .q{padding:11px 0;border-bottom:1px solid var(--line)}
+.faq .q .t{font-weight:700;font-size:13px}
+.faq .q p{margin-top:3px}
+
+.end{margin-top:24px;border-radius:14px;padding:2px;background:var(--rgb)}
+.end>div{background:var(--card);border-radius:12px;padding:22px 28px;display:flex;justify-content:space-between;align-items:center}
+.end .t{font-weight:700;font-size:19px}
+.end .d{color:var(--dim);font-size:12px;margin-top:4px}
+.end .lab{font-family:'Cascadia Mono',Consolas,monospace;font-size:10px;letter-spacing:1px;color:var(--acc);text-align:right}
+.end .val{font-weight:600;font-size:13px;margin-top:4px}
+</style>
+</head>
+<body>
+
+<!-- 1 · PORTADA -->
+<section class="page cover">
+  <div class="mid">
+    <img class="icon" src="img/icono_lateral.png" alt="" />
+    <div class="ttl">Lateral</div>
+    <div class="rgb"></div>
+    <div class="sub">Tu barra lateral de apps y juegos para Windows. Instálala en un minuto, sin permisos de administrador.</div>
+    <div class="pills">
+      <span class="pill on">Versión 1.2</span>
+      <span class="pill">Gratis</span>
+      <span class="pill">Sin anuncios</span>
+      <span class="pill">Sin cuentas</span>
+      <span class="pill">Windows 10 y 11</span>
+    </div>
+  </div>
+  <div class="bottom">
+    <div><div class="l">GUÍA</div><div class="v">Instalación y primeros pasos</div></div>
+    <div><div class="l">TIEMPO</div><div class="v">Unos 2 minutos</div></div>
+    <div><div class="l">DESCARGA</div><div class="v">github.com/amper217/Lateral</div></div>
+  </div>
+</section>
+
+<!-- 2 · ANTES DE EMPEZAR + DESCARGAR -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">01 / DESCARGAR</span></div>
+  <div class="kicker">ANTES DE EMPEZAR</div>
+  <div class="h2">Lo que necesitas</div>
+  <p class="lead">Lateral es un programa pequeño que se instala solo en tu usuario. No toca la configuración de Windows ni la de otras personas que usen la computadora.</p>
+  <div class="req">
+    <div><div class="n">Windows 10 / 11</div><div class="l">Con las actualizaciones normales de Windows.</div></div>
+    <div><div class="n">0.2 MB</div><div class="l">Lo que pesa el instalador. Instalada ocupa alrededor de 1 MB.</div></div>
+    <div><div class="n">Sin admin</div><div class="l">No pide contraseña de administrador.</div></div>
+    <div><div class="n">Internet</div><div class="l">Solo para bajarla. Funciona sin conexión.</div></div>
+  </div>
+
+  <div class="step">
+    <div class="num">1</div>
+    <div>
+      <h3>Baja el instalador</h3>
+      <ol>
+        <li>Abre <b>github.com/amper217/Lateral/releases/latest</b> en tu navegador.</li>
+        <li>En la sección <b>Assets</b>, haz clic en <b>Lateral-Setup.exe</b>.</li>
+        <li>Los otros dos archivos (<span class="mono">.zip</span> y <span class="mono">.zip.sig</span>) son para la actualización automática: no los necesitas.</li>
+      </ol>
+      <div class="box">
+        <div class="t">Si el navegador dice que el archivo “no se descarga con frecuencia”</div>
+        <p>Es normal en programas nuevos. En Edge abre el menú <b>⋯</b> del aviso y elige <b>Conservar</b>; en Chrome, <b>Conservar de todos modos</b>.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <div>
+      <h3>Ábrelo y pasa el aviso de Windows</h3>
+      <p>Abre <b>Lateral-Setup.exe</b> desde tus Descargas. Como Lateral es un programa nuevo y poco conocido, Windows SmartScreen puede mostrar este aviso:</p>
+      <div class="smart">
+        <div class="bar">Windows protegió su PC</div>
+        <div class="body">Microsoft Defender SmartScreen impidió el inicio de una aplicación no reconocida…<br/><span class="lnk">Más información</span></div>
+        <div class="btns"><span class="btn on">Ejecutar de todas formas</span><span class="btn">No ejecutar</span></div>
+      </div>
+      <ol style="margin-top:12px">
+        <li>Haz clic en <b>Más información</b>.</li>
+        <li>Aparece el botón <b>Ejecutar de todas formas</b>: dale clic.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="foot"><span><b>Lateral</b> · Guía de instalación</span><span>github.com/amper217/Lateral</span><span>2</span></div>
+</section>
+
+<!-- 3 · INSTALAR + PRIMEROS PASOS -->
+<section class="page" style="padding-top:100px">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">02 / INSTALAR</span></div>
+
+  <div class="step" style="margin-top:0">
+    <div class="num">3</div>
+    <div>
+      <h3>Dale “Instalar”</h3>
+      <div class="two" style="margin-top:8px;grid-template-columns:300px 1fr">
+        <div><div class="shot"><img src="img/instalador.png" alt="" /></div><div class="cap">El instalador de Lateral</div></div>
+        <div>
+          <p>Deja marcada <b>Abrirla al prender la computadora</b> si quieres que Lateral esté lista cada vez que entras a Windows. Luego da clic en <b>Instalar</b>.</p>
+          <p style="margin-top:10px">En unos segundos Lateral se abre sola en el <b>borde derecho</b> de tu pantalla, con <b>Cenit</b> arriba, y queda en el menú Inicio.</p>
+          <div class="box tip"><div class="t">¿Ya la tenías?</div><p>El botón dice <b>Actualizar</b>. Tus apps y ajustes se quedan como estaban.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" style="margin-top:18px">
+    <div class="num">4</div>
+    <div>
+      <h3>Pon tus apps y juegos</h3>
+      <div class="two" style="margin-top:8px;grid-template-columns:1fr 240px">
+        <div>
+          <ul>
+            <li><b>Suelta encima</b> cualquier programa, acceso directo, juego de Steam o Epic, carpeta o archivo. También puedes usar el botón <b>Agregar app</b>.</li>
+            <li><b>Arrastra</b> los íconos para ordenarlos.</li>
+            <li><b>Clic derecho en un ícono:</b> abrir como administrador, abrir su ubicación, cambiarle el nombre o el ícono, agregar un separador o quitarlo. Si la app está abierta, también <b>cerrar sus ventanas</b> o <b>finalizar el proceso</b>, como en el Administrador de tareas.</li>
+            <li><b>Clic derecho en la barra → Ajustes</b> para cambiar el estilo, el lado, el tamaño y todo lo demás.</li>
+            <li><span class="k">Ctrl</span> + <span class="k">Alt</span> + <span class="k">L</span> la muestra u oculta.</li>
+          </ul>
+          <div class="box" style="margin-top:10px"><div class="t">¿No ves la barra?</div><p>Se esconde sola en la orilla. Lleva el mouse al borde derecho de la pantalla y aparece.</p></div>
+          <div class="box tip" style="margin-top:10px"><div class="t">Nuevo en la 1.2: tus apps abiertas</div><p>Enciende <span class="path">Ajustes → Apps → Apps abiertas → Mostrar las que no están en la barra</span> y las apps que abras aparecen en la barra aunque no las hayas fijado, como en la barra de tareas. En <b>Dónde van</b> eliges si salen al final o entre tus grupos.</p></div>
+        </div>
+        <div><div class="shot"><img src="img/otras.png" alt="" /></div><div class="cap">Vacía la primera vez, y con tus apps</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot"><span><b>Lateral</b> · Guía de instalación</span><span>github.com/amper217/Lateral</span><span>3</span></div>
+</section>
+
+<!-- 4 · CENIT Y AJUSTES -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">03 / A TU GUSTO</span></div>
+  <div class="kicker">VIENE ENCENDIDA</div>
+  <div class="h2">Cenit, la barra de arriba</div>
+  <p class="lead">Una barra en la parte de arriba de la pantalla, con tus íconos de la bandeja y el reloj. Viene encendida; si no la quieres, apágala en <span class="path">Ajustes → Cenit → Mostrar Cenit</span>.</p>
+
+  <div class="grid2">
+    <div class="feat"><div class="ck">✓</div><div><div class="t">La app de enfrente y la música</div><div class="d">El nombre de la ventana activa y la canción que suena, con pausa y siguiente.</div></div></div>
+    <div class="feat"><div class="ck">✓</div><div><div class="t">Audífonos o altavoz en un clic</div><div class="d">Clic para cambiar; clic derecho para elegir cualquier salida de audio.</div></div></div>
+    <div class="feat"><div class="ck">✓</div><div><div class="t">Uso de la PC</div><div class="d">CPU, RAM, GPU, VRAM, velocidad de la red y espacio libre en el disco.</div></div></div>
+    <div class="feat"><div class="ck">✓</div><div><div class="t">Íconos ocultos, red, volumen y hora</div><div class="d">Lo de la bandeja de Windows, siempre a la vista.</div></div></div>
+  </div>
+
+  <div class="two" style="grid-template-columns:1.25fr 1fr;margin-top:28px">
+    <div><div class="shot"><img src="img/cenit_ajustes.png" alt="" /></div><div class="cap">Ajustes → Cenit</div></div>
+    <div>
+      <h3 style="font-size:15px;font-weight:700">Personalízala</h3>
+      <ul style="margin:8px 0 0 18px">
+        <li>Cada cosa a la <b>izquierda, al centro o a la derecha</b>.</li>
+        <li>Estilo, color de fondo, de letras y de línea, y transparencia.</li>
+        <li>Modo <b>flotante</b>, alto, tipo y tamaño de letra.</li>
+        <li><b>Temas:</b> guarda tu diseño y cópialo a otra PC.</li>
+        <li><b>Esconderse sola</b> y dejar solo una franja fina.</li>
+      </ul>
+      <div class="box tip"><div class="t">Mientras juegas</div><p>Las barras se esconden con juegos y videos en pantalla completa, no con ventanas maximizadas. La tecla <span class="k">⊞ Windows</span> las vuelve a mostrar.</p></div>
+    </div>
+  </div>
+
+  <div class="foot"><span><b>Lateral</b> · Guía de instalación</span><span>github.com/amper217/Lateral</span><span>4</span></div>
+</section>
+
+<!-- 5 · ACTUALIZAR, DESINSTALAR, DUDAS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">04 / MANTENIMIENTO</span></div>
+  <div class="kicker">DESPUÉS DE INSTALAR</div>
+  <div class="h2">Actualizar, desinstalar y dudas</div>
+
+  <div class="two">
+    <div>
+      <h3 style="font-size:15px;font-weight:700">Actualizar</h3>
+      <p style="margin-top:6px"><b>Sola:</b> enciende <span class="path">Ajustes → General → Actualizar sola</span>. Una vez al día revisa si hay versión nueva y <b>solo instala las que vienen firmadas por el autor</b>.</p>
+      <p style="margin-top:8px"><b>A mano:</b> baja el <b>Lateral-Setup.exe</b> nuevo y dale <b>Actualizar</b>. Tus apps no se pierden.</p>
+    </div>
+    <div>
+      <h3 style="font-size:15px;font-weight:700">Desinstalar</h3>
+      <p style="margin-top:6px">Ve a <span class="path">Configuración → Aplicaciones → Aplicaciones instaladas</span>, busca <b>Lateral</b>, abre su menú <b>⋯</b> y elige <b>Desinstalar</b>.</p>
+      <p style="margin-top:8px">Se borra su carpeta con tus apps y ajustes. Si piensas volver, copia antes <span class="mono">%LOCALAPPDATA%\Lateral</span>.</p>
+    </div>
+  </div>
+
+  <div class="kicker" style="margin-top:30px">PREGUNTAS FRECUENTES</div>
+  <div class="faq">
+    <div class="q"><div class="t">¿Dónde guarda mis cosas?</div><p>En <span class="mono">%LOCALAPPDATA%\Lateral</span>: tus apps en <span class="mono">lateral.txt</span>, tus ajustes en <span class="mono">ajustes.txt</span> y la caché de íconos. Siempre deja una copia <span class="mono">.bak</span> por si se va la luz.</p></div>
+    <div class="q"><div class="t">La cerré. ¿Cómo la abro otra vez?</div><p>Desde el menú Inicio, escribiendo <b>Lateral</b>. Si ya está abierta, abrirla otra vez te lleva a sus Ajustes.</p></div>
+    <div class="q"><div class="t">¿Gasta mucha memoria o hace lento mi juego?</div><p>No. Escondida usa casi 0 % de CPU y se quita sola con los juegos en pantalla completa. No usa la tarjeta de video para dibujarse.</p></div>
+    <div class="q"><div class="t">¿Me pide datos o una cuenta?</div><p>No. Lateral no tiene cuentas, anuncios ni envía tus datos a ningún lado.</p></div>
+  </div>
+
+  <div class="end"><div>
+    <div><div class="t">Siempre la versión más nueva</div><div class="d">El instalador, las novedades de cada versión y el código.</div></div>
+    <div><div class="lab">DESCARGA</div><div class="val">github.com/amper217/Lateral</div></div>
+  </div></div>
+
+  <div class="foot"><span><b>Lateral</b> · Guía de instalación</span><span>github.com/amper217/Lateral</span><span>5</span></div>
+</section>
+
+</body>
+</html>

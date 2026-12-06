@@ -619,8 +619,8 @@ class BarraSuperior : Window
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     static void Tecla(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); }
 
-    // Win+B pone el foco en la bandeja de la barra de tareas (aunque esté escondida). Si el foco cae en la flecha
-    // de los íconos ocultos, se aprieta; si no (no hay ocultos), se suelta con Esc para no abrir otra cosa.
+    // Busca la flecha "^" de los íconos ocultos en la barra de tareas y la aprieta (aunque la barra de tareas
+    // esté escondida). Si no la encuentra, prueba con Win+B, que pone el foco en la bandeja.
     bool abriendoOcultos;
     async void AbrirOcultos()
     {
@@ -628,30 +628,16 @@ class BarraSuperior : Window
         abriendoOcultos = true;
         try
         {
-            Especial.TeclaWindows(0x42 /* B */);
-            await Task.Delay(350);
-            bool ok = false;
-            try
+            string como = await Task.Run(() => ApretarFlecha());
+            if (como == null)
             {
-                var f = System.Windows.Automation.AutomationElement.FocusedElement;
-                if (f != null)
-                {
-                    var c = f.Current;
-                    string id = c.AutomationId ?? "", n = (c.Name ?? "").ToLowerInvariant();
-                    if (id == "SystemTrayIcon" || n.Contains("oculto") || n.Contains("hidden") || n.Contains("chevron"))
-                    {
-                        object pat;
-                        if (f.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out pat)) ((System.Windows.Automation.InvokePattern)pat).Invoke();
-                        else Tecla(0x0D /* Enter */);
-                        ok = true;
-                    }
-                    else Barra.Log("íconos ocultos: el foco quedó en «" + c.Name + "» (" + id + ")");
-                }
+                Especial.TeclaWindows(0x42 /* B */);
+                await Task.Delay(350);
+                como = await Task.Run(() => FlechaDesdeElFoco());
             }
-            catch (Exception ex) { Barra.Log("íconos ocultos: " + ex.Message); }
-            if (!ok) { Tecla(0x1B /* Esc */); return; }
+            if (como == null) { Tecla(0x1B /* Esc */); return; }
             // El panel sale junto a la barra de tareas (abajo): se sube junto a esta barra.
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 15; i++)
             {
                 await Task.Delay(60);
                 IntPtr p = FindWindow("TopLevelWindowForOverflowXamlIsland", null);
@@ -668,6 +654,74 @@ class BarraSuperior : Window
             }
         }
         finally { abriendoOcultos = false; }
+    }
+
+    // ¿Es la flecha de los íconos ocultos? En Windows 11 se llama SystemTrayIcon; en Windows 10 es un botón
+    // "Mostrar iconos ocultos" dentro de la bandeja.
+    static bool EsFlecha(System.Windows.Automation.AutomationElement e)
+    {
+        try
+        {
+            var c = e.Current;
+            string id = c.AutomationId ?? "", n = (c.Name ?? "").ToLowerInvariant();
+            if (id == "SystemTrayIcon") return true;
+            return (n.Contains("ocult") || n.Contains("hidden") || n.Contains("chevron")) && id != "StartButton";
+        }
+        catch { return false; }
+    }
+
+    static string Apretar(System.Windows.Automation.AutomationElement e)
+    {
+        object pat;
+        if (e.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out pat)) { ((System.Windows.Automation.InvokePattern)pat).Invoke(); return "invoke"; }
+        if (e.TryGetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern, out pat)) { ((System.Windows.Automation.TogglePattern)pat).Toggle(); return "toggle"; }
+        if (e.TryGetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern, out pat)) { ((System.Windows.Automation.ExpandCollapsePattern)pat).Expand(); return "expand"; }
+        return null;
+    }
+
+    static string ApretarFlecha()
+    {
+        try
+        {
+            var t = FindWindow("Shell_TrayWnd", null);
+            if (t == IntPtr.Zero) return null;
+            var raiz = System.Windows.Automation.AutomationElement.FromHandle(t);
+            var botones = raiz.FindAll(System.Windows.Automation.TreeScope.Descendants,
+                new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Button));
+            var vistos = new List<string>();
+            foreach (System.Windows.Automation.AutomationElement b in botones)
+            {
+                if (EsFlecha(b))
+                {
+                    string r = Apretar(b);
+                    Barra.Log("íconos ocultos: flecha «" + b.Current.Name + "» (" + b.Current.AutomationId + ") " + (r ?? "sin forma de apretarla"));
+                    if (r != null) return r;
+                }
+                else if (vistos.Count < 12) vistos.Add(b.Current.Name + " (" + b.Current.AutomationId + ")");
+            }
+            Barra.Log("íconos ocultos: no hay flecha entre " + botones.Count + " botones: " + string.Join(", ", vistos));
+        }
+        catch (Exception ex) { Barra.Log("íconos ocultos: " + ex.Message); }
+        return null;
+    }
+
+    // Respaldo: tras Win+B, la flecha es el elemento con foco o uno de sus vecinos en la bandeja.
+    static string FlechaDesdeElFoco()
+    {
+        try
+        {
+            var f = System.Windows.Automation.AutomationElement.FocusedElement;
+            if (f == null) return null;
+            if (EsFlecha(f)) { var r = Apretar(f); if (r == null) { Tecla(0x0D /* Enter */); r = "enter"; } return r; }
+            var w = System.Windows.Automation.TreeWalker.ControlViewWalker;
+            var padre = w.GetParent(f);
+            if (padre != null)
+                for (var h = w.GetFirstChild(padre); h != null; h = w.GetNextSibling(h))
+                    if (EsFlecha(h)) { var r = Apretar(h); if (r != null) return r; }
+            Barra.Log("íconos ocultos: el foco quedó en «" + f.Current.Name + "» (" + f.Current.AutomationId + ")");
+        }
+        catch (Exception ex) { Barra.Log("íconos ocultos: " + ex.Message); }
+        return null;
     }
 
     // Un elemento de esta barra en píxeles de pantalla.
