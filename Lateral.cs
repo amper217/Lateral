@@ -410,13 +410,18 @@ partial class Barra : Window
             // Fondo casi invisible (alfa 1): así el mouse no "atraviesa" la barra entre un ícono y otro.
             panel = new StackPanel { Background = Casi };
             efectos.Clear(); mouseY = double.NaN; estiradoArriba = estiradoAbajo = 0;
-            foreach (var e in Apps.Items) panel.Children.Add(e.Separador ? Separador(e) : Boton(e));
-            if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
-            if (sueltasAhora.Count > 0)
+            // Las apps abiertas sin fijar van al final o antes de los últimos grupos (Ajustes > Apps).
+            int lugarSueltas = LugarSueltas();
+            for (int i = 0; i <= Apps.Items.Count; i++)
             {
-                panel.Children.Add(DivisionSueltas());
-                foreach (var e in sueltasAhora) panel.Children.Add(Boton(e));
+                if (i == lugarSueltas && sueltasAhora.Count > 0)
+                {
+                    panel.Children.Add(DivisionSueltas());
+                    foreach (var e in sueltasAhora) panel.Children.Add(Boton(e));
+                }
+                if (i < Apps.Items.Count) panel.Children.Add(Apps.Items[i].Separador ? Separador(Apps.Items[i]) : Boton(Apps.Items[i]));
             }
+            if (Apps.Items.Count == 0) panel.Children.Add(Vacio());
             if (vista || Cfg.Desborde != "achicar" || vuelta >= 5 || tam <= 20) break;
             panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double alto = panel.DesiredSize.Height;
@@ -789,9 +794,33 @@ partial class Barra : Window
         if (!IsMouseOver) PedirEsconder();
     }
 
+    // En qué lugar de las apps fijas (Apps.Items) cae un lugar del panel: no cuenta las apps abiertas sin fijar.
+    int Fija(int lugarPanel)
+    {
+        int n = 0;
+        for (int i = 0; i < Math.Min(lugarPanel, panel.Children.Count); i++)
+        {
+            var t = ((FrameworkElement)panel.Children[i]).Tag as Elemento;
+            if (t != null && t.Suelta == null) n++;
+        }
+        return n;
+    }
+
+    // Antes de qué app fija van las abiertas sin fijar: al final, o antes del separador de los últimos grupos.
+    public int LugarSueltas()
+    {
+        int n = Apps.Items.Count;
+        if (Cfg.AbiertasLugar <= 0) return n;
+        var seps = new List<int>();
+        for (int i = 0; i < n; i++) if (Apps.Items[i].Separador) seps.Add(i);
+        if (seps.Count == 0) return n;
+        return seps[Math.Max(0, seps.Count - Cfg.AbiertasLugar)];
+    }
+
     void Reordenar(FrameworkElement el, double y)
     {
         int de = panel.Children.IndexOf(el);
+        int deFija = Fija(de);
         int a = Indice(y);
         if (a > de) a--;
         if (de < 0 || a == de) return;
@@ -809,7 +838,7 @@ partial class Barra : Window
             panel.Children.RemoveAt(i - 1);
             panel.Children.Insert(i, n);
         }
-        Apps.Mover(de, a);
+        Apps.Mover(deFija, Fija(panel.Children.IndexOf(el)));
         panel.UpdateLayout();
     }
 
@@ -817,15 +846,13 @@ partial class Barra : Window
     int Indice(double y)
     {
         if (Apps.Items.Count == 0) return 0;
-        // Las apps abiertas sin fijar van después de las fijas: lo que se suelta ahí queda al final de las fijas.
-        int n = Math.Min(panel.Children.Count, Apps.Items.Count);
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < panel.Children.Count; i++)
         {
             var c = (FrameworkElement)panel.Children[i];
             double arriba = c.TranslatePoint(new Point(0, 0), panel).Y;
             if (y < arriba + c.ActualHeight / 2) return i;
         }
-        return n;
+        return panel.Children.Count;
     }
 
     void MostrarMarca(double y)
@@ -858,7 +885,7 @@ partial class Barra : Window
                 var p = e.GetPosition(ef.El);
                 if (p.X >= 0 && p.Y >= 0 && p.X <= ef.El.ActualWidth && p.Y <= ef.El.ActualHeight) { AgregarAPila(pe, archivos); return; }
             }
-        AgregarArchivos(archivos, franja ? Apps.Items.Count : Indice(e.GetPosition(panel).Y));
+        AgregarArchivos(archivos, franja ? Apps.Items.Count : Fija(Indice(e.GetPosition(panel).Y)));
     }
 
     public void AgregarArchivos(string[] archivos, int pos)
@@ -1372,7 +1399,7 @@ partial class Barra : Window
     }
 
     // Como la barra de tareas (o un muelle): Windows aparta la franja de la barra, las ventanas maximizadas no la tapan
-    // y lo que se para en el borde del área de trabajo (Pixbeast) queda encima de ella. Solo si no se esconde.
+    // y lo que se para en el borde del área de trabajo queda encima de ella. Solo si no se esconde.
     bool reservando;
     Win.RECT reservado;
 

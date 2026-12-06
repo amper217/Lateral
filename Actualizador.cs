@@ -1,4 +1,4 @@
-// Actualización automática de Lateral (la misma de Pixbeast, con la misma llave pública del autor).
+// Actualización automática de Lateral: solo instala versiones firmadas con la llave del autor.
 using System;
 using System.IO;
 using System.IO.Compression;

@@ -882,6 +882,22 @@ partial class Barra
         Cfg.Abiertas = true; Aplicar();
         var ultimo = panel.Children[panel.Children.Count - 1] as FrameworkElement;
         bool sale = ExesSueltas().Count == 1 && ultimo != null && ultimo.Tag is Elemento && ((Elemento)ultimo.Tag).Suelta != null;
+        // Pueden ir antes del último grupo (tras el último separador), y arrastrar sigue contando solo las fijas.
+        Apps.Agregar(Elemento.Sep(), Apps.Items.Count);
+        var ultimoFijo = new Elemento { Nombre = "Final", Ruta = bloc };
+        Apps.Agregar(ultimoFijo, Apps.Items.Count);
+        Cfg.AbiertasLugar = 1; Aplicar();
+        int iSuelta = -1, iFinal = -1;
+        for (int i = 0; i < panel.Children.Count; i++)
+        {
+            var t = ((FrameworkElement)panel.Children[i]).Tag as Elemento;
+            if (t != null && t.Suelta != null) iSuelta = i;
+            if (t == ultimoFijo) iFinal = i;
+        }
+        bool enMedio = iSuelta >= 0 && iSuelta < iFinal && Fija(panel.Children.Count) == Apps.Items.Count && Fija(iFinal) == Apps.Items.IndexOf(ultimoFijo);
+        Apps.Quitar(Apps.Items.IndexOf(ultimoFijo)); Apps.Quitar(Apps.Items.Count - 1);
+        Cfg.AbiertasLugar = 0; Aplicar();
+        ok(enMedio, "las apps abiertas pueden ir antes del último grupo");
         Apps.Agregar(new Elemento { Nombre = "Mapa", Ruta = suelto }, 0); Aplicar();
         bool noRepite = ExesSueltas().Count == 0;
         Apps.Quitar(0);

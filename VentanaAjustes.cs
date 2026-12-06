@@ -583,7 +583,7 @@ class VentanaAjustes : Window
             T.X("Se esconde a una franja en el borde y sale al pasar el mouse.", "Hides to a thin strip on the edge and slides out on hover.")));
         if (!cfg.Esconder)
             Poner(es, Fila(T.X("Apartar su espacio", "Reserve its space"), Interruptor(cfg.Reservar, v => cfg.Reservar = v),
-                T.X("Como la barra de tareas: las ventanas maximizadas no la tapan y Pixbeast camina sobre ella.", "Like the taskbar: maximized windows don't cover it and Pixbeast walks on top of it.")));
+                T.X("Como la barra de tareas: las ventanas maximizadas no la tapan y lo que se acomoda en la orilla de la pantalla queda encima de ella.", "Like the taskbar: maximized windows don't cover it, and anything that sits on the screen edge stays above it.")));
         if (cfg.Esconder)
         {
             Poner(es, Fila(T.X("Espera para mostrarse", "Delay before showing"), Deslizador(0, 1000, cfg.RetrasoMostrar, 50, v => v + " ms", v => cfg.RetrasoMostrar = (int)v),
@@ -622,6 +622,28 @@ class VentanaAjustes : Window
         Poner(ab, Fila(T.X("Puntito en las apps abiertas", "Dot on open apps"), Interruptor(cfg.Indicador, v => cfg.Indicador = v), T.X("Como en un dock: sabes qué está abierto.", "Like a dock: you see what's open.")));
         Poner(ab, Fila(T.X("Mostrar las que no están en la barra", "Show the ones not on the bar"), Interruptor(cfg.Abiertas, v => cfg.Abiertas = v),
             T.X("Como la barra de tareas: cada programa abierto sale al final con su ícono. Clic derecho para fijarlo.", "Like the taskbar: every open program shows up at the end with its icon. Right-click to pin it.")));
+        if (cfg.Abiertas)
+        {
+            // Dónde van: al final, o antes de alguno de los últimos grupos (los grupos los separan los separadores).
+            var items = b.Apps.Items;
+            var seps = new List<int>();
+            for (int i = 0; i < items.Count; i++) if (items[i].Separador) seps.Add(i);
+            var valores = new List<string> { "0" };
+            var textos = new List<string> { T.X("Al final", "At the end") };
+            for (int k = seps.Count; k >= 1; k--)
+            {
+                int desde = seps[seps.Count - k] + 1;
+                var nombres = new List<string>();
+                for (int i = desde; i < items.Count && !items[i].Separador && nombres.Count < 2; i++) nombres.Add(items[i].Nombre);
+                if (nombres.Count == 0) continue;
+                valores.Add(k.ToString());
+                textos.Add(T.X("Antes de ", "Before ") + string.Join(", ", nombres) + (k > 1 ? "…" : ""));
+            }
+            string actual = Math.Min(cfg.AbiertasLugar, seps.Count).ToString();
+            Poner(ab, Fila(T.X("Dónde van", "Where they go"), Opciones(valores.ToArray(), textos.ToArray(), actual, v => cfg.AbiertasLugar = int.Parse(v)),
+                seps.Count == 0 ? T.X("Pon un separador entre tus apps (clic derecho en un ícono > Agregar separador) para dejarlas en medio de dos grupos.", "Add a separator between your apps (right-click an icon > Add separator) to place them between two groups.")
+                    : T.X("Los separadores dividen tu barra en grupos: las apps abiertas pueden ir entre ellos.", "Separators split your bar into groups: open apps can go between them.")));
+        }
         Poner(ab, Fila(T.X("Vista de sus ventanas", "Preview its windows"), Interruptor(cfg.VistaVentanas, v => cfg.VistaVentanas = v),
             T.X("Al pasar el mouse por una app abierta, una vista en vivo de cada ventana: clic para ir a ella, ✕ para cerrarla.", "Hover an open app to see a live preview of each window: click to go to it, ✕ to close it.")));
         Poner(ab, Fila(T.X("Clic en una app abierta", "Click on an open app"), Opciones(new[] { "traer", "nueva" },

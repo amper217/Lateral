@@ -84,6 +84,7 @@ class Config
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
     public bool Abiertas;                  // las apps abiertas que no están fijadas salen al final, como en la barra de tareas
+    public int AbiertasLugar;              // 0 = al final; 1 = antes del último grupo (tras el último separador); 2 = antes de los dos últimos…
     public bool VistaVentanas = true;      // al pasar el mouse por una app abierta, una vista de cada ventana
     public string AlClic = "traer";        // clic en una app abierta: traer (su ventana) o nueva (abre otra)
     public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
@@ -181,6 +182,7 @@ class Config
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
             case "abiertas": if (v == "si" || v == "no") Abiertas = v == "si"; break;
+            case "abiertasLugar": { int x; if (int.TryParse(v, out x)) AbiertasLugar = Math.Max(0, Math.Min(20, x)); } break;
             case "alClic": if (v == "traer" || v == "nueva") AlClic = v; break;
             case "vistaVentanas": if (v == "si" || v == "no") VistaVentanas = v == "si"; break;
             case "animacion": if (v == "rebote" || v == "brillo" || v == "nada") Animacion = v; break;
@@ -280,7 +282,7 @@ class Config
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
-            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
+            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
@@ -504,7 +506,7 @@ class Lista
 }
 
 // ======================================================================= INICIAR CON WINDOWS
-// Un acceso Lateral.lnk en la carpeta Inicio (como Pixbeast). Apagarlo solo le cambia el nombre a .desactivado.
+// Un acceso Lateral.lnk en la carpeta Inicio. Apagarlo solo le cambia el nombre a .desactivado.
 static class ConWindows
 {
     static string Acceso { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Lateral.lnk"); } }

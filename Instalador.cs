@@ -1,4 +1,4 @@
-// Instalador de Lateral (adaptado del de Pixbeast): un solo archivo (Lateral-Setup.exe) que trae adentro el zip del
+// Instalador de Lateral: un solo archivo (Lateral-Setup.exe) que trae adentro el zip del
 // Release (recurso "paquete.zip"). Doble clic > Instalar: copia Lateral a tu usuario (sin permisos de administrador),
 // crea los accesos del menú Inicio y del inicio de Windows, la registra en "Agregar o quitar programas" y la abre.
 // Si ya estaba instalada, la actualiza en su misma carpeta sin tocar tus apps ni tus ajustes.
