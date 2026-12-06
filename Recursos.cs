@@ -77,8 +77,14 @@ static class Recursos
 
     static IntPtr consulta, cMotor, cVram;
     static int lecturasGpu;
-    static ulong vramTotal;
+    static ulong vramTotal, ultimaVram;
+    static double ultimaGpu = -1;
     static bool vramBuscada;
+
+    // Se pone en true la primera vez que se cargan los contadores de la GPU (cargan unas DLL de Windows que
+    // luego ya no hacen falta en memoria): la barra aprovecha para soltar esa memoria.
+    public static bool GpuRecienCargada;
+    static bool gpuCargadaAntes;
 
     static void CerrarGpu()
     {
@@ -88,15 +94,24 @@ static class Recursos
 
     static void Gpu(Lectura l, bool gpu, bool vram)
     {
-        // Rehace la consulta cada tanto para que entren los procesos nuevos que usan la GPU.
-        if (consulta != IntPtr.Zero && ++lecturasGpu % 60 == 0) CerrarGpu();
+        // Rehace la consulta cada tanto (cada ~4 minutos) para que entren los procesos nuevos que usan la GPU.
+        if (consulta != IntPtr.Zero && ++lecturasGpu % 240 == 0) CerrarGpu();
         if (consulta == IntPtr.Zero)
         {
             if (PdhOpenQuery(null, IntPtr.Zero, out consulta) != 0) { consulta = IntPtr.Zero; return; }
             if (PdhAddEnglishCounter(consulta, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out cMotor) != 0) cMotor = IntPtr.Zero;
             if (PdhAddEnglishCounter(consulta, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out cVram) != 0) cVram = IntPtr.Zero;
             PdhCollectQueryData(consulta);
+            if (!gpuCargadaAntes) { gpuCargadaAntes = true; GpuRecienCargada = true; }
             if (cVram != IntPtr.Zero) LeerVram(l);   // la memoria no necesita dos lecturas
+            l.Gpu = ultimaGpu;
+            return;
+        }
+        // Son ~800 contadores (uno por motor de cada proceso): se leen cada 2 segundos y en medio se repite el último.
+        if (lecturasGpu % 2 == 1)
+        {
+            l.Gpu = gpu ? ultimaGpu : -1;
+            if (vram) { l.VramUsada = ultimaVram; l.VramTotal = vramTotal; }
             return;
         }
         if (PdhCollectQueryData(consulta) != 0) return;
@@ -112,7 +127,7 @@ static class Recursos
                 double s; suma.TryGetValue(clave, out s);
                 suma[clave] = s + v.Value;
             }
-            l.Gpu = suma.Count == 0 ? 0 : Math.Max(0, Math.Min(100, suma.Values.Max()));
+            l.Gpu = ultimaGpu = suma.Count == 0 ? 0 : Math.Max(0, Math.Min(100, suma.Values.Max()));
         }
         if (vram) LeerVram(l);
     }
@@ -121,7 +136,7 @@ static class Recursos
     {
         if (cVram == IntPtr.Zero) return;
         var vs = Valores(cVram);
-        if (vs.Count > 0) l.VramUsada = (ulong)Math.Max(0, vs.Max(x => x.Value));
+        if (vs.Count > 0) l.VramUsada = ultimaVram = (ulong)Math.Max(0, vs.Max(x => x.Value));
         if (!vramBuscada) { vramBuscada = true; vramTotal = VramDelRegistro(); }
         l.VramTotal = vramTotal;
     }
@@ -191,25 +206,44 @@ static class Recursos
     // ---------------------------------------------------------------- red
     static long rBajados = -1, rSubidos = -1;
     static readonly Stopwatch rReloj = new Stopwatch();
+    static List<NetworkInterface> redes;
+    static int lecturasRed;
+
+    // La lista de adaptadores cuesta armarla: se guarda y se rehace cada minuto o cuando cambia la red.
+    public static void OlvidarRedes() { lock (candado) redes = null; }
+
+    static List<NetworkInterface> Redes()
+    {
+        if (redes != null && ++lecturasRed % 60 != 0) return redes;
+        var r = new List<NetworkInterface>();
+        foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (n.OperationalStatus != OperationalStatus.Up) continue;
+            if (n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+            // Los adaptadores virtuales (WSL, Hyper-V, VirtualBox) repiten el mismo tráfico: no se cuentan.
+            string d = (n.Description ?? "") + " " + (n.Name ?? "");
+            if (d.IndexOf("Hyper-V", StringComparison.OrdinalIgnoreCase) >= 0 || d.IndexOf("vEthernet", StringComparison.OrdinalIgnoreCase) >= 0
+                || d.IndexOf("VirtualBox", StringComparison.OrdinalIgnoreCase) >= 0 || d.IndexOf("VMware", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            r.Add(n);
+        }
+        bool cambio = redes == null || redes.Count != r.Count;
+        redes = r;
+        if (cambio) rBajados = -1;   // otro juego de adaptadores: la próxima diferencia no vale
+        return r;
+    }
 
     static void Red(Lectura l)
     {
         long baj = 0, sub = 0;
         try
         {
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            foreach (var n in Redes())
             {
-                if (n.OperationalStatus != OperationalStatus.Up) continue;
-                if (n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                // Los adaptadores virtuales (WSL, Hyper-V, VirtualBox) repiten el mismo tráfico: no se cuentan.
-                string d = (n.Description ?? "") + " " + (n.Name ?? "");
-                if (d.IndexOf("Hyper-V", StringComparison.OrdinalIgnoreCase) >= 0 || d.IndexOf("vEthernet", StringComparison.OrdinalIgnoreCase) >= 0
-                    || d.IndexOf("VirtualBox", StringComparison.OrdinalIgnoreCase) >= 0 || d.IndexOf("VMware", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 var s = n.GetIPStatistics();
                 baj += s.BytesReceived; sub += s.BytesSent;
             }
         }
-        catch { return; }
+        catch { redes = null; return; }
         double seg = rReloj.Elapsed.TotalSeconds;
         bool primera = rBajados < 0 || !rReloj.IsRunning;
         if (!primera && seg > 0.2)

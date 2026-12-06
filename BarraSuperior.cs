@@ -32,6 +32,7 @@ class BarraSuperior : Window
     // Cada letra con su tamaño y grueso de siempre (para el tamaño y las negritas que se elijan).
     readonly List<Tuple<TextBlock, double, FontWeight, bool>> letras = new List<Tuple<TextBlock, double, FontWeight, bool>>();
     public bool Escondida { get { return escondida; } }
+    public void ArrancarRelojes() { tSistema.Start(); tRecursos.Start(); }   // la prueba de CPU
     public bool Forma()
     {
         return fondo.CornerRadius.TopLeft == Cfg.CenitRadio && fondo.Effect != null && capas.Clip != null && relojT.FontWeight == FontWeights.Bold
@@ -129,7 +130,7 @@ class BarraSuperior : Window
         {
             Aplicar();
             tReloj.Tick += (o, a) => PonerHora();
-            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); PonerSalida(); } if (Cfg.SupMusica) PonerMusica(); };
+            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); PonerSalida(); } if (Cfg.SupMusica && vueltas % 2 == 0) PonerMusica(); };
             PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); PonerSalida(); AlCambiarVentana();
             if (Cfg.SupMusica) PonerMusica();
             tRecursos.Tick += (o, a) => PonerRecursos();
@@ -444,7 +445,7 @@ class BarraSuperior : Window
     }
 
     void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); })); }
-    void AlCambiarRed(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)PonerRed); }
+    void AlCambiarRed(object s, EventArgs e) { Recursos.OlvidarRedes(); Dispatcher.BeginInvoke((Action)PonerRed); }
 
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
@@ -683,6 +684,7 @@ class BarraSuperior : Window
             recValores[4].Text = "\u2193 " + Recursos.Velocidad(l.Bajada) + "  \u2191 " + Recursos.Velocidad(l.Subida);
             recNombres[5].Text = l.Disco;
             recValores[5].Text = l.DiscoTotal == 0 ? "–" : Recursos.Libre(l.DiscoLibre);
+            if (Recursos.GpuRecienCargada) { Recursos.GpuRecienCargada = false; Despues(4000, Barra.Adelgazar); }
             recursos.ToolTip = T.X("Uso de la PC. Clic para abrir el Administrador de tareas.", "PC usage. Click to open Task Manager.")
                 + (l.RamTotal > 0 ? "\n" + T.X("RAM en uso: ", "RAM in use: ") + Math.Round(l.RamUsada * 100.0 / l.RamTotal) + "%" : "")
                 + (l.DiscoTotal > 0 ? "\n" + l.Disco + " " + T.X("libre: ", "free: ") + Recursos.Libre(l.DiscoLibre) + T.X(" de ", " of ") + Recursos.Libre(l.DiscoTotal) : "");

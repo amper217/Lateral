@@ -543,6 +543,12 @@ static partial class Pruebas
                 res.Add(s);
                 return s;
             };
+            BarraSuperior sup = null;
+            Action<bool, bool, bool> cenit = (musica, uso, gpu) =>
+            {
+                c.SupMusica = musica; c.SupCpu = c.SupRam = c.SupVel = c.SupDisco = uso; c.SupGpu = c.SupVram = gpu;
+                sup.Aplicar(); Barra.Adelgazar(); inicio();
+            };
             var pasos = new List<KeyValuePair<int, Action>>
             {
                 new KeyValuePair<int, Action>(2500, () => { Barra.Adelgazar(); inicio(); }),
@@ -550,7 +556,20 @@ static partial class Pruebas
                 new KeyValuePair<int, Action>(8000, () => { fin("rgb abierta (20 cuadros/s)"); c.Estilo = "gx"; b.Aplicar(); b.Esconder(false); Barra.Adelgazar(); inicio(); }),
                 new KeyValuePair<int, Action>(8000, () => { fin("gx escondida (sin animación)"); b.Mostrar(false); inicio(); }),
                 new KeyValuePair<int, Action>(8000, () => { fin("gx abierta (sin animación)"); c.Estilo = "rgb"; c.Animar = "abierta"; b.Aplicar(); b.Esconder(false); Barra.Adelgazar(); inicio(); }),
-                new KeyValuePair<int, Action>(8000, () => { fin("rgb escondida con «Animar borde: solo abierta»"); app.Shutdown(); }),
+                new KeyValuePair<int, Action>(8000, () =>
+                {
+                    fin("rgb escondida con «Animar borde: solo abierta»");
+                    // Cenit, con sus relojes andando (fuera de la pantalla, sin apartar espacio).
+                    c.Estilo = "gx"; c.Animar = "siempre"; b.Aplicar(); b.Esconder(false);
+                    c.Superior = true; c.SupApp = true; c.SupSistema = true; c.SupFecha = true;
+                    sup = new BarraSuperior(b, true); sup.Show(); sup.ArrancarRelojes();
+                    cenit(false, false, false);
+                }),
+                new KeyValuePair<int, Action>(8000, () => { fin("Cenit sola (hora, red, volumen)"); cenit(true, false, false); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("Cenit + música"); cenit(true, true, false); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("Cenit + música + CPU, RAM, red y disco"); cenit(true, true, true); }),
+                new KeyValuePair<int, Action>(8000, () => { fin("Cenit + todo, al encender la GPU (carga los contadores una vez)"); inicio(); }),
+                new KeyValuePair<int, Action>(20000, () => { fin("Cenit + todo, ya andando (20 s)"); sup.Close(); app.Shutdown(); }),
             };
             int k = 0;
             Action siguiente = null;
