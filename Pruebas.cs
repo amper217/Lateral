@@ -978,13 +978,7 @@ partial class Barra
             "Cenit: un tema se guarda, se copia para otra PC y se pone (solo el aspecto)");
         TemasCenit.Borrar("Mío raro");
         string n2, d2;
-        ok(TemasCenit.Propios().Count == 0 && !TemasCenit.DeTexto("hola", out n2, out d2) && TemasCenit.Incluidos.Length == 3, "Cenit: los temas se borran y un texto cualquiera no se pega");
-        foreach (var inc in TemasCenit.Incluidos)
-        {
-            var ci = new Config(dirTemas, 1); ci.PonerTemaCenit(inc.Value);
-            var tiene = new List<string>(ci.TemaCenit().Split(';'));
-            ok(inc.Value.Split(';').All(x => tiene.Contains(x)) && inc.Value.Split(';').Length == Config.ClavesTema.Length, "Cenit: el tema " + inc.Key + " se pone completo");
-        }
+        ok(TemasCenit.Propios().Count == 0 && !TemasCenit.DeTexto("hola", out n2, out d2), "Cenit: los temas se borran y un texto cualquiera no se pega");
         TemasCenit.Carpeta = null;
         try { Directory.Delete(dirTemas, true); } catch { }
         Recursos.Leer(true, true, true, true, true, true);
@@ -1174,6 +1168,7 @@ static partial class Pruebas
         {
             dir = Preparar(dirArg);
             var c = new Config(dir) { Superior = true };
+            c.PonerTemaCenit(Environment.GetEnvironmentVariable("LATERAL_CENIT_TEMA"));   // para ver un aspecto en la pantalla
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var b = new Barra(c, Muestra(dir), false);
             b.Iniciar(true, false, false);

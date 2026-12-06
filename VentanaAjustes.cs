@@ -378,16 +378,16 @@ class VentanaAjustes : Window
         Poner(g, Fila(T.X("Esconderse sola", "Auto-hide"), Interruptor(pc.CenitEsconder, v => pc.CenitEsconder = v),
             T.X("Queda una franja finita arriba; sale al llevar el mouse a la orilla. Así no aparta espacio.", "Leaves a thin strip at the top; it slides out when the mouse reaches the edge. It doesn't reserve space then.")));
 
-        // Temas: los que vienen y los tuyos. Clic para ponerlo; la × borra uno tuyo.
+        // Temas: los que guardaste. Clic para ponerlo; la × lo borra.
         var te = Grupo(pg, T.X("Temas", "Themes"));
         var fichas = new WrapPanel { Margin = new Thickness(16, 14, 6, 4) };
-        var todosTemas = new List<KeyValuePair<string, string>>(TemasCenit.Incluidos);
         var propios = TemasCenit.Propios();
-        todosTemas.AddRange(propios);
-        foreach (var tm in todosTemas)
+        if (propios.Count == 0)
+            fichas.Children.Add(new TextBlock { Text = T.X("Aún no tienes temas. Deja Cenit como te guste y guárdalo con un nombre.", "No themes yet. Set Cenit up the way you like and save it with a name."), Foreground = Tenue, FontSize = 12, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
+        foreach (var tm in propios)
         {
             var tema = tm;
-            bool mio = propios.Contains(tema);
+            bool mio = true;
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(new TextBlock { Text = tema.Key, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
             var chip = new Border

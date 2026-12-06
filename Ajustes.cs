@@ -532,19 +532,12 @@ static class ConWindows
     }
 }
 
-// Los temas de Cenit: tres que vienen con Lateral y los que guardes (temas_cenit.txt, junto al .exe).
+// Los temas de Cenit que guardes (temas_cenit.txt, junto al .exe).
 // Para pasarlos a otra PC se copian como texto: "Cenit|nombre|clave=valor;…".
 static class TemasCenit
 {
     public static string Carpeta;   // las pruebas usan otra
     static string Ruta { get { return Path.Combine(Carpeta ?? Barra.Dir, "temas_cenit.txt"); } }
-
-    public static readonly KeyValuePair<string, string>[] Incluidos =
-    {
-        new KeyValuePair<string, string>("Medianoche", "cenitEstilo=cristal_oscuro;cenitFondo=#000000;cenitTexto=;cenitLinea=#8E5CFF;cenitTransparencia=20;cenitIsla=si;cenitRadio=12;cenitAlto=32;cenitFuente=Segoe UI;cenitLetra=12;cenitNegritas=no;cenitLineaGrosor=0;cenitLineaLugar=abajo"),
-        new KeyValuePair<string, string>("Papel", "cenitEstilo=claro;cenitFondo=#FFFFFF;cenitTexto=;cenitLinea=#000000;cenitTransparencia=0;cenitIsla=no;cenitRadio=10;cenitAlto=28;cenitFuente=Segoe UI Variable Display;cenitLetra=12;cenitNegritas=no;cenitLineaGrosor=1;cenitLineaLugar=abajo"),
-        new KeyValuePair<string, string>("Arcade", "cenitEstilo=rgb;cenitFondo=#000000;cenitTexto=#00F5A0;cenitLinea=;cenitTransparencia=10;cenitIsla=si;cenitRadio=6;cenitAlto=30;cenitFuente=Cascadia Mono;cenitLetra=12;cenitNegritas=si;cenitLineaGrosor=2;cenitLineaLugar=abajo")
-    };
 
     public static List<KeyValuePair<string, string>> Propios()
     {

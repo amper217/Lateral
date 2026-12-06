@@ -22,10 +22,10 @@ using System.Windows.Threading;
 class BarraSuperior : Window
 {
     public static BarraSuperior Actual;
-    const double MargenIsla = 6;
-    // El alto que se eligió; flotante, con aire arriba y abajo para la sombra.
+    // Flotante: la isla va dentro del mismo alto, con aire a los lados y arriba/abajo (no crece).
+    const double MargenIsla = 6, AireIsla = 3;
     double AltoBarra { get { return Math.Max(22, Math.Min(44, Cfg.CenitAlto)); } }
-    double AltoTotal { get { return AltoBarra + (Cfg.CenitIsla ? MargenIsla + 4 : 0); } }
+    double AltoTotal { get { return AltoBarra; } }
     bool reservando = true, escondida;
     readonly DispatcherTimer tEsconder = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
     Grid capas;
@@ -35,7 +35,7 @@ class BarraSuperior : Window
     public bool Forma()
     {
         return fondo.CornerRadius.TopLeft == Cfg.CenitRadio && fondo.Effect != null && capas.Clip != null && relojT.FontWeight == FontWeights.Bold
-            && Math.Abs(relojT.FontSize - 12.5 * Cfg.CenitLetra / 12.0) < 0.01 && linea.Visibility == Visibility.Collapsed && Math.Abs(AltoTotal - (Cfg.CenitAlto + MargenIsla + 4)) < 0.01;
+            && Math.Abs(relojT.FontSize - 12.5 * Cfg.CenitLetra / 12.0) < 0.01 && linea.Visibility == Visibility.Collapsed && AltoTotal == Cfg.CenitAlto;
     }
     public bool FormaNormal()
     {
@@ -340,9 +340,9 @@ class BarraSuperior : Window
         fondo.Background = new SolidColorBrush(fc);
         // Flotante ("isla"): separada de las orillas, con esquinas y sombra.
         bool isla = Cfg.CenitIsla;
-        fondo.Margin = isla ? new Thickness(MargenIsla, MargenIsla, MargenIsla, 4) : new Thickness(0);
+        fondo.Margin = isla ? new Thickness(MargenIsla, AireIsla, MargenIsla, AireIsla) : new Thickness(0);
         fondo.CornerRadius = new CornerRadius(isla ? Cfg.CenitRadio : 0);
-        fondo.Effect = isla ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.35 } : null;
+        fondo.Effect = isla ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 5, ShadowDepth = 1, Direction = 270, Opacity = 0.3 } : null;
         Recortar();
         // La letra: tipo, tamaño (12 = el de siempre) y negritas.
         TextElement.SetFontFamily(this, new FontFamily(Cfg.CenitFuente + ", Segoe UI"));
@@ -439,8 +439,8 @@ class BarraSuperior : Window
         if (vidrio == null) vidrio = new VidrioSuelto();
         if (!vidrio.Crear()) return;
         if (!Cfg.CenitIsla) { vidrio.Poner(hwnd, r.L, r.T, r.R - r.L, (int)Math.Round(AltoBarra * escala), 0); return; }
-        int m = (int)Math.Round(MargenIsla * escala);
-        vidrio.Poner(hwnd, r.L + m, r.T + m, r.R - r.L - 2 * m, (int)Math.Round(AltoBarra * escala), Cfg.CenitRadio * escala);
+        int m = (int)Math.Round(MargenIsla * escala), a = (int)Math.Round(AireIsla * escala);
+        vidrio.Poner(hwnd, r.L + m, r.T + a, r.R - r.L - 2 * m, (int)Math.Round(AltoBarra * escala) - 2 * a, Cfg.CenitRadio * escala);
     }
 
     void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); })); }
