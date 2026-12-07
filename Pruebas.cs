@@ -93,6 +93,50 @@ static partial class Pruebas
         return sb.ToString();
     }
 
+    // El historial del portapapeles: solo la lista y el archivo (nunca toca el portapapeles de verdad).
+    static void ProbarPortapapeles(string dir)
+    {
+        string antes = Portapapeles.Carpeta;
+        Portapapeles.Carpeta = dir;
+        try
+        {
+            Portapapeles.Items.Clear();
+            for (int i = 1; i <= 12; i++) Portapapeles.Agregar(Portapapeles.DeTexto("texto " + i));
+            Ok(Portapapeles.Items.Count == 10 && Portapapeles.Items[0].Texto == "texto 12" && Portapapeles.Items[9].Texto == "texto 3", "guarda solo los últimos 10 copiados, lo más nuevo arriba");
+            Portapapeles.Agregar(Portapapeles.DeTexto("texto 5"));
+            Ok(Portapapeles.Items.Count == 10 && Portapapeles.Items[0].Texto == "texto 5", "copiar algo que ya estaba lo sube sin repetirlo");
+            Ok(Portapapeles.DeTexto("   ") == null && Portapapeles.DeArchivos(new string[0]) == null, "lo vacío no se guarda");
+            var fijo = Portapapeles.Items.First(x => x.Texto == "texto 4");
+            Portapapeles.Fijar(fijo, true);
+            Portapapeles.Agregar(Portapapeles.DeArchivos(new[] { @"C:\Prueba\uno.txt", @"C:\Prueba\dos.txt" }));
+            var img = BitmapSource.Create(4, 3, 96, 96, PixelFormats.Bgra32, null, Enumerable.Repeat((byte)200, 4 * 4 * 3).ToArray(), 16);
+            var ri = Portapapeles.DeImagen(img);
+            Portapapeles.Agregar(ri);
+            Portapapeles.Fijar(ri, true);
+            Portapapeles.Agregar(Portapapeles.DeImagen(img));
+            for (int i = 20; i < 40; i++) Portapapeles.Agregar(Portapapeles.DeTexto("más " + i));
+            Ok(Portapapeles.Recientes.Count() == 10 && Portapapeles.Fijos.Count() == 2 && Portapapeles.Items.Contains(fijo), "lo fijado no se borra aunque copies mucho más");
+            Ok(Portapapeles.Items.Count(x => x.Huella == Portapapeles.DeImagen(img).Huella) == 1, "la misma imagen copiada dos veces es una sola");
+            Portapapeles.BorrarRecientes();
+            Ok(Portapapeles.Items.Count == 2 && Portapapeles.Recientes.Count() == 0, "borrar recientes deja lo fijado");
+            var multi = Portapapeles.DeTexto("con\nsalto de línea y ñ");
+            Portapapeles.Agregar(multi); Portapapeles.Fijar(multi, true);
+            Portapapeles.Cargar();
+            Ok(Portapapeles.Items.Count == 3 && Portapapeles.Items.All(x => x.Fijo) && Portapapeles.Items.Any(x => x.Texto == "texto 4")
+                && Portapapeles.Items.Any(x => x.Texto == "con\nsalto de línea y ñ") && Portapapeles.Items.Any(x => x.Tipo == "imagen" && x.Png != null && x.Mini != null),
+                "lo fijado (texto, imagen) se guarda y se vuelve a leer al abrir");
+            Ok(File.ReadAllLines(Path.Combine(dir, "portapapeles.txt")).Last() == Archivo.Fin, "portapapeles.txt termina en # fin");
+            var im = Portapapeles.Items.First(x => x.Tipo == "imagen");
+            Portapapeles.Fijar(im, false);
+            Ok(Directory.GetFiles(Path.Combine(dir, "portapapeles"), "*.png").Length == 0, "al desfijar una imagen se borra su archivo");
+            Portapapeles.Items.Clear();
+            for (int i = 0; i < Portapapeles.MaxFijos; i++) { var r = Portapapeles.DeTexto("fijo " + i); Portapapeles.Agregar(r); Portapapeles.Fijar(r, true); }
+            var extra = Portapapeles.DeTexto("uno más"); Portapapeles.Agregar(extra);
+            Ok(!Portapapeles.Fijar(extra, true) && !extra.Fijo, "hay un tope de fijados");
+        }
+        finally { Portapapeles.Items.Clear(); Portapapeles.Carpeta = antes; }
+    }
+
     // ================================================================ --prueba-datos
     public static int Datos(string dirArg)
     {
@@ -198,6 +242,7 @@ static partial class Pruebas
 
             // Actualizador: firmas, versiones e instalar encima.
             ProbarActualizador(dir);
+            ProbarPortapapeles(dir);
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -1007,6 +1052,10 @@ partial class Barra
         Cfg.SupOcultos = false; Cfg.SupAudio = false; sup.Aplicar();
         ok(!sup.Ve("ocultos") && !sup.Ve("salida"), "los íconos ocultos y el botón de audio se pueden apagar");
         Cfg.SupOcultos = true; Cfg.SupAudio = true; sup.Aplicar();
+        ok(sup.Ve("portapapeles"), "el botón del portapapeles viene encendido");
+        Cfg.SupPortapapeles = false; sup.Aplicar();
+        ok(!sup.Ve("portapapeles"), "y se puede apagar");
+        Cfg.SupPortapapeles = true; sup.Aplicar();
         ok(!sup.Ve("recursos"), "el uso de la PC viene apagado");
         Cfg.SupCpu = Cfg.SupRam = Cfg.SupGpu = Cfg.SupVram = Cfg.SupVel = Cfg.SupDisco = true; sup.Aplicar();
         ok(sup.Ve("cpu") && sup.Ve("ram") && sup.Ve("gpu") && sup.Ve("vram") && sup.Ve("vel") && sup.Ve("disco"), "CPU, RAM, GPU, VRAM, red y disco se encienden");

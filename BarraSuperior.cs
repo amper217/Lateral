@@ -19,7 +19,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-class BarraSuperior : Window
+partial class BarraSuperior : Window
 {
     public static BarraSuperior Actual;
     // Flotante: la isla va dentro del mismo alto, con aire a los lados y arriba/abajo (no crece).
@@ -83,7 +83,7 @@ class BarraSuperior : Window
         int ir = Array.IndexOf(new[] { "cpu", "ram", "gpu", "vram", "vel", "disco" }, que);
         if (ir >= 0) return recursos.Visibility == Visibility.Visible && recPartes[ir].Visibility == Visibility.Visible;
         if (que == "recursos") return recursos.Visibility == Visibility.Visible;
-        FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "ocultos" ? ocultos : que == "salida" ? salida : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
+        FrameworkElement e = que == "app" ? (FrameworkElement)appNombre : que == "musica" ? musica : que == "ocultos" ? ocultos : que == "portapapeles" ? portapapeles : que == "salida" ? salida : que == "red" ? red : que == "volumen" ? vol : que == "bateria" ? bat : reloj;
         return e.Visibility == Visibility.Visible;
     }
 
@@ -116,6 +116,7 @@ class BarraSuperior : Window
             escala = src.CompositionTarget.TransformToDevice.M11;
             if (prueba) return;
             src.AddHook(Mensajes);
+            EscucharPortapapeles();
             msgAppBar = Win.RegisterWindowMessage("LateralBarraSuperior");
             var d = Datos();
             d.uCallbackMessage = msgAppBar;
@@ -141,6 +142,7 @@ class BarraSuperior : Window
         Closed += (s, e) =>
         {
             tReloj.Stop(); tSistema.Stop(); tRecursos.Stop();
+            DejarPortapapeles();
             if (vidrio != null) vidrio.Quitar();
             if (Actual == this) Actual = null;
             if (prueba) return;
@@ -153,7 +155,7 @@ class BarraSuperior : Window
         // Esconderse sola: queda una franja de 2 px arriba; sale al llegar con el mouse.
         MouseEnter += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && escondida) { escondida = false; if (!prueba) Colocar(); } };
         MouseLeave += (s, e) => { if (Cfg.CenitEsconder && !escondida) tEsconder.Start(); };
-        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver) { escondida = true; if (!prueba) Colocar(); } };
+        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver && !ClipAbierto) { escondida = true; if (!prueba) Colocar(); } };
         MouseRightButtonUp += (s, e) =>
         {
             e.Handled = true;
@@ -215,6 +217,7 @@ class BarraSuperior : Window
         // Los íconos ocultos de la bandeja (Discord, Steam…): abre el panel de Windows con la flecha "^".
         ocultosG = Glifo("\uE70D");
         ocultos = Pieza(ocultosG, AbrirOcultos);
+        ConstruirPortapapeles();
         ocultos.ToolTip = T.X("Íconos ocultos (Discord, Steam…)", "Hidden icons (Discord, Steam…)");
         // La salida de audio: un clic pasa de los audífonos al altavoz (y al revés); clic derecho, la lista.
         salidaG = Glifo("\uE7F5");
@@ -277,7 +280,7 @@ class BarraSuperior : Window
             new KeyValuePair<string, UIElement[]>(c == null ? "izquierda" : c.LugarApp, new UIElement[] { appPieza }),
             new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarUso, new UIElement[] { recursos }),
             new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarMusica, new UIElement[] { musica }),
-            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarBandeja, new UIElement[] { ocultos, salida, red, vol, bat }),
+            new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarBandeja, new UIElement[] { portapapeles, ocultos, salida, red, vol, bat }),
             new KeyValuePair<string, UIElement[]>(c == null ? "derecha" : c.LugarReloj, new UIElement[] { reloj })
         };
         foreach (var p in partes)
@@ -370,7 +373,7 @@ class BarraSuperior : Window
             linea.Background = arcoiris;
         }
         else linea.Background = new SolidColorBrush(Color.FromArgb(0xC0, pal.Acento.R, pal.Acento.G, pal.Acento.B));
-        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = texto;
+        foreach (var t in new[] { appNombre, musicaTexto, musicaPausa, portapapelesG, ocultosG, salidaG, redG, volG, batG, batT, relojT }) t.Foreground = texto;
         foreach (var t in ((StackPanel)((Border)musica).Child).Children.OfType<TextBlock>()) t.Foreground = texto;
         foreach (var t in recValores.Concat(recNombres)) t.Foreground = texto;
         var quiere = RecursosElegidos();
@@ -383,6 +386,7 @@ class BarraSuperior : Window
         var sis = Cfg.SupSistema ? Visibility.Visible : Visibility.Collapsed;
         red.Visibility = vol.Visibility = sis;
         ocultos.Visibility = Cfg.SupOcultos ? Visibility.Visible : Visibility.Collapsed;
+        portapapeles.Visibility = Cfg.SupPortapapeles ? Visibility.Visible : Visibility.Collapsed;
         PonerSalida();
         bat.Visibility = Cfg.SupSistema && Bateria.Hay ? Visibility.Visible : Visibility.Collapsed;
         if (!Cfg.SupMusica) musica.Visibility = Visibility.Collapsed;
@@ -453,6 +457,7 @@ class BarraSuperior : Window
 
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
+        if (msg == 0x031D /* WM_CLIPBOARDUPDATE */) ClipCambio();
         if (msg == msgAppBar && msgAppBar != 0)
         {
             int n = w.ToInt32();
@@ -488,7 +493,7 @@ class BarraSuperior : Window
     {
         if (si == (Visibility == Visibility.Visible)) return;
         Visibility = si ? Visibility.Visible : Visibility.Hidden;
-        if (!si) { if (vidrio != null) vidrio.Quitar(); }
+        if (!si) { if (vidrio != null) vidrio.Quitar(); if (panelClip != null) panelClip.IsOpen = false; }
         else Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); }));
     }
 
