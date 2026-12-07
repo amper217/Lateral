@@ -845,6 +845,13 @@ partial class Barra : Window
             panel.Children.Insert(i, n);
         }
         Apps.Mover(deFija, Fija(panel.Children.IndexOf(el)));
+        // El efecto muelle va en el orden de la lista: tiene que seguir al nuevo orden de la barra,
+        // si no, con el mouse en un lugar crece el ícono que antes estaba ahí.
+        efectos.Sort((p, q) =>
+        {
+            int a1 = panel.Children.IndexOf(p.El), a2 = panel.Children.IndexOf(q.El);
+            return (a1 < 0 ? int.MaxValue : a1).CompareTo(a2 < 0 ? int.MaxValue : a2);
+        });
         panel.UpdateLayout();
     }
 

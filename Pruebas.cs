@@ -627,6 +627,9 @@ partial class Barra
         bool mismoOrden = true;
         for (int i = 0; i < panel.Children.Count; i++) if (((FrameworkElement)panel.Children[i]).Tag != Apps.Items[i]) mismoOrden = false;
         ok(mismoOrden, "la barra y la lista quedan en el mismo orden");
+        bool efectoEnOrden = efectos.Count > 0;
+        for (int i = 0; i < efectos.Count; i++) if (panel.Children.IndexOf(efectos[i].El) != i) efectoEnOrden = false;
+        ok(efectoEnOrden, "el efecto muelle sigue el orden nuevo (crece el ícono que está bajo el mouse)");
         GuardarApps();
         var leida = Lista.Cargar(Apps.Dir);
         ok(leida.Items[3].Nombre == nombre && leida.Items.Count == Apps.Items.Count, "el orden nuevo se guarda");
