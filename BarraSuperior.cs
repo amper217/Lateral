@@ -439,7 +439,8 @@ class BarraSuperior : Window
 
     void PonerVidrio(Win.RECT r, bool franja)
     {
-        if (!Pal.Vidrio || franja) { if (vidrio != null) vidrio.Quitar(); return; }
+        // Escondida por un juego, el vidrio tampoco va: Windows avisa «se movió» al entrar el juego y no debe volver.
+        if (!Pal.Vidrio || franja || Visibility != Visibility.Visible) { if (vidrio != null) vidrio.Quitar(); return; }
         if (vidrio == null) vidrio = new VidrioSuelto();
         if (!vidrio.Crear()) return;
         if (!Cfg.CenitIsla) { vidrio.Poner(hwnd, r.L, r.T, r.R - r.L, (int)Math.Round(AltoBarra * escala), 0); return; }
