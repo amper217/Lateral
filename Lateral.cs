@@ -790,6 +790,12 @@ partial class Barra : Window
         if (!arrastrando) return;
         arrastrando = false;
         el.Opacity = 1;
+        // Mientras se arrastra, el efecto muelle no sigue al mouse; al soltar se recalcula desde donde quedó
+        // el mouse, si no el ícono se queda grande hasta que algo más mueva la barra.
+        var m = Mouse.GetPosition(panel);
+        bool dentro = m.X >= 0 && m.Y >= 0 && m.X <= panel.ActualWidth && m.Y <= panel.ActualHeight;
+        mouseY = Cfg.Zoom && dentro ? m.Y : double.NaN;
+        ActivarEfecto();
         GuardarApps();
         if (!IsMouseOver) PedirEsconder();
     }
