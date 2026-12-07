@@ -12,7 +12,7 @@
 - **Íconos automáticos y en alta definición.** Los saca del propio programa (256 px) y los guarda en una caché, así la barra arranca al instante.
 - **Se ordena arrastrando.** Clic derecho en un ícono para abrir como administrador, abrir su ubicación, cambiarle el nombre o el ícono, agregar un separador o quitarlo.
 - **Accesos especiales:** Inicio de Windows, Buscar, la Papelera (se vacía con clic derecho), PowerShell normal o como administrador, Terminal, Mostrar escritorio, Configuración, Panel de control, Bloquear, Reiniciar y Apagar.
-- **Carpetas y pilas:** una carpeta se abre en un panel propio, con las columnas, el orden y los archivos ocultos a tu gusto. Una pila junta varias apps en un solo ícono.
+- **Carpetas y pilas:** una carpeta se abre en un panel propio, con las columnas, el orden y los archivos ocultos a tu gusto. Clic derecho en un archivo da el menú de Windows, y arrastrarlo afuera lo copia. Una pila junta varias apps en un solo ícono.
 - **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas. Si quieres, las que no fijaste también salen en la barra, al final o entre tus grupos. Con clic derecho cierras sus ventanas o finalizas el proceso, como en el Administrador de tareas.
 - **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
 - **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.

@@ -12,7 +12,7 @@
 - **Automatic, high-resolution icons.** Taken from the program itself (256 px) and cached, so the bar starts instantly.
 - **Drag to reorder.** Right-click an icon to run it as administrator, open its location, rename it, change its icon, add a separator or remove it.
 - **Special shortcuts:** Windows Start, Search, the Recycle Bin (right-click to empty it), PowerShell normal or as administrator, Terminal, Show desktop, Settings, Control Panel, Lock, Restart and Shut down.
-- **Folders and stacks:** a folder opens in its own panel, with the columns, sort order and hidden files you choose. A stack groups several apps in a single icon.
+- **Folders and stacks:** a folder opens in its own panel, with the columns, sort order and hidden files you choose. Right-click a file for the Windows menu, or drag it out to copy it. A stack groups several apps in a single icon.
 - **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows. If you want, apps you did not pin show up too, at the end or between your groups. Right-click to close their windows or end the task, like Task Manager.
 - **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
 - **When the icons don't fit**, they shrink or the bar scrolls: your choice.
