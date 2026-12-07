@@ -19,6 +19,7 @@ partial class BarraSuperior
     Popup panelClip;
     StackPanel listaClip;
     static bool clipCargado;
+    Recorte recienCopiado;   // se marca con «✓ Copiado» antes de cerrar el panel
 
     public bool ClipAbierto { get { return panelClip != null && panelClip.IsOpen; } }
 
@@ -165,7 +166,12 @@ partial class BarraSuperior
             sp.Children.Add(new TextBlock { Text = t, FontSize = 12.5, Foreground = Pal.Texto, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 52, MaxWidth = 270 });
             vista = sp;
         }
-        var cuando = new TextBlock { Text = Hace(r.Cuando), FontSize = 10.5, Foreground = Pal.Tenue, Margin = new Thickness(0, 3, 0, 0) };
+        bool copiado = r == recienCopiado;
+        var cuando = new TextBlock
+        {
+            Text = copiado ? "✓ " + T.X("Copiado", "Copied") : Hace(r.Cuando), FontSize = copiado ? 11.5 : 10.5, Margin = new Thickness(0, 3, 0, 0),
+            FontWeight = copiado ? FontWeights.SemiBold : FontWeights.Normal, Foreground = copiado ? (Brush)new SolidColorBrush(Pal.Acento) : Pal.Tenue
+        };
         var izq = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         izq.Children.Add(vista);
         izq.Children.Add(cuando);
@@ -220,6 +226,18 @@ partial class BarraSuperior
     // Lo vuelve a poner en el portapapeles y sube a la punta de la lista; el pegado lo haces tú (Ctrl+V).
     void Copiar(Recorte r)
     {
-        if (!Portapapeles.Copiar(r)) MessageBox.Show(T.X("Otro programa tiene ocupado el portapapeles; prueba otra vez.", "Another program is using the clipboard; try again."), "Lateral");
+        recienCopiado = r;
+        if (!Portapapeles.Copiar(r))
+        {
+            recienCopiado = null;
+            MessageBox.Show(T.X("Otro programa tiene ocupado el portapapeles; prueba otra vez.", "Another program is using the clipboard; try again."), "Lateral");
+            return;
+        }
+        // Se ve «✓ Copiado» un momento, el botón de Cenit muestra la palomita y el panel se cierra solo.
+        LlenarPortapapeles();
+        portapapelesG.Text = "";   // CheckMark
+        var panel = panelClip;
+        Despues(700, () => { if (panelClip == panel && panel != null) panel.IsOpen = false; recienCopiado = null; });
+        Despues(1600, () => { portapapelesG.Text = ""; });
     }
 }
