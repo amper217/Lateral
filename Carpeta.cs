@@ -333,9 +333,25 @@ partial class Barra
         };
         b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
         b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+        b.MouseRightButtonUp += (s, e) => { e.Handled = true; MenuArchivo(b, ruta); };
+
+        // Arrastrar la celda fuera del panel copia el archivo (al escritorio, a otra carpeta, a un correo…).
+        Point inicio = new Point();
+        bool apretado = false, arrastro = false;
+        b.MouseLeftButtonDown += (s, e) => { apretado = true; arrastro = false; inicio = e.GetPosition(b); };
+        b.MouseMove += (s, e) =>
+        {
+            if (!apretado || e.LeftButton != MouseButtonState.Pressed) { apretado = false; return; }
+            var d = e.GetPosition(b) - inicio;
+            if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            apretado = false; arrastro = true;
+            ArrastrarArchivo(b, ruta);
+        };
         b.MouseLeftButtonUp += (s, e) =>
         {
             e.Handled = true;
+            apretado = false;
+            if (arrastro) { arrastro = false; return; }
             if (esDir) { pilaCarpeta.Push(carpetaActual); LlenarCarpeta(ruta); return; }
             CerrarCarpeta();
             try { var url = Accesos.UrlDe(ruta); Process.Start(url != null ? new ProcessStartInfo(url) { UseShellExecute = true } : new ProcessStartInfo(ruta) { UseShellExecute = true, WorkingDirectory = dir }); }
@@ -349,4 +365,107 @@ partial class Barra
         };
         return b;
     }
+
+    // Mientras sale el menú de Windows o se arrastra, el panel no se cierra al perder el mouse.
+    void Sostener(Action accion)
+    {
+        var pop = carpeta;
+        if (pop == null) return;
+        pop.StaysOpen = true;
+        try { accion(); }
+        finally { if (carpeta == pop && pop.IsOpen) pop.StaysOpen = false; }
+    }
+
+    void ArrastrarArchivo(Border celda, string ruta)
+    {
+        var datos = new DataObject(DataFormats.FileDrop, new[] { ruta });
+        Sostener(() =>
+        {
+            try { DragDrop.DoDragDrop(celda, datos, DragDropEffects.Copy); }
+            catch (Exception ex) { Log("arrastrar desde carpeta: " + ex.Message); }
+        });
+        celda.Background = Brushes.Transparent;
+    }
+
+    void MenuArchivo(Border celda, string ruta)
+    {
+        var src = PresentationSource.FromVisual(celda) as HwndSource;
+        string dir = carpetaActual, verbo = null;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        Sostener(() => { verbo = MenuShell.Mostrar(src, ruta, shift); });
+        celda.Background = Brushes.Transparent;
+        if (verbo == null || carpeta == null || carpetaActual != dir) return;
+        Log("menú de Windows en carpeta: " + (verbo == "" ? "(sin nombre)" : verbo));
+        if (verbo == "rename") { Renombrar(celda, ruta); return; }
+        // Eliminar, pegar, comprimir… cambian la carpeta: se vuelve a leer (otra vez un poco después, por lo que tarda).
+        RefrescarCarpeta(400);
+        RefrescarCarpeta(1500);
+    }
+
+    void RefrescarCarpeta(int ms)
+    {
+        string dir = carpetaActual;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (s, e) =>
+        {
+            t.Stop();
+            if (carpeta == null || carpetaActual != dir || !Directory.Exists(dir)) return;
+            double y = carpetaScroll.VerticalOffset;
+            LlenarCarpeta(dir);
+            carpetaScroll.ScrollToVerticalOffset(y);
+        };
+        t.Start();
+    }
+
+    // «Cambiar nombre»: el nombre de la celda se vuelve un cuadro de texto; Enter guarda y Esc cancela.
+    void Renombrar(Border celda, string ruta)
+    {
+        var sp = celda.Child as StackPanel;
+        if (sp == null || sp.Children.Count < 2) return;
+        var etiqueta = sp.Children[1];
+        string viejo = Path.GetFileName(ruta);
+        var caja = new TextBox
+        {
+            Text = viejo, FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap, MaxHeight = 46,
+            Background = Pal.Fondo, Foreground = Pal.Texto, BorderBrush = new SolidColorBrush(Pal.Acento), CaretBrush = Pal.Texto, TextAlignment = TextAlignment.Center
+        };
+        sp.Children.RemoveAt(1);
+        sp.Children.Add(caja);
+        bool hecho = false;
+        Action<bool> terminar = guardar =>
+        {
+            if (hecho) return;
+            hecho = true;
+            string nuevo = caja.Text.Trim();
+            if (guardar && nuevo.Length > 0 && nuevo != viejo)
+            {
+                try
+                {
+                    string destino = Path.Combine(Path.GetDirectoryName(ruta), nuevo);
+                    if (Directory.Exists(ruta)) Directory.Move(ruta, destino); else File.Move(ruta, destino);
+                    Log("renombrado en carpeta");
+                }
+                catch (Exception ex) { MessageBox.Show(string.Format(T.X("No pude cambiar el nombre:\n{0}", "Couldn't rename it:\n{0}"), ex.Message), "Lateral"); }
+            }
+            RefrescarCarpeta(1);
+        };
+        caja.KeyDown += (s, e) =>
+        {
+            if (e.Key == Key.Enter) { e.Handled = true; terminar(true); }
+            else if (e.Key == Key.Escape) { e.Handled = true; terminar(false); }
+        };
+        caja.LostKeyboardFocus += (s, e) => terminar(true);
+        caja.Loaded += (s, e) =>
+        {
+            // El panel no recibe el teclado solo: se le da el foco a su ventana.
+            var src = PresentationSource.FromVisual(caja) as HwndSource;
+            if (src != null) SetForegroundWindow(src.Handle);
+            caja.Focus();
+            Keyboard.Focus(caja);
+            int punto = Directory.Exists(ruta) ? -1 : viejo.LastIndexOf('.');
+            caja.Select(0, punto > 0 ? punto : viejo.Length);
+        };
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 }
