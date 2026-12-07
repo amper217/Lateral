@@ -1,5 +1,5 @@
 // El botón del portapapeles en Cenit y su panel: lo fijado arriba, lo reciente abajo (hasta 10).
-// Clic en algo lo pega donde estabas escribiendo; el alfiler lo fija y la X lo quita.
+// Clic en algo lo vuelve a copiar y lo sube a la punta (luego lo pegas tú con Ctrl+V); el alfiler lo fija y la X lo quita.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,15 +18,12 @@ partial class BarraSuperior
     TextBlock portapapelesG;
     Popup panelClip;
     StackPanel listaClip;
-    IntPtr ventanaAntes;   // donde estabas escribiendo al abrir el panel: ahí se pega
     static bool clipCargado;
 
     public bool ClipAbierto { get { return panelClip != null && panelClip.IsOpen; } }
 
     [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr h);
     [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr h);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
     void ConstruirPortapapeles()
     {
@@ -61,7 +58,6 @@ partial class BarraSuperior
     void AbrirPortapapeles()
     {
         if (ClipAbierto) { panelClip.IsOpen = false; return; }
-        ventanaAntes = GetForegroundWindow();
         tEsconder.Stop();
         listaClip = new StackPanel();
         var scroll = new ScrollViewer { Content = listaClip, MaxHeight = 470, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -193,18 +189,17 @@ partial class BarraSuperior
         {
             Child = dp, Padding = new Thickness(8, 6, 4, 6), Margin = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(8),
             Background = Brushes.Transparent, Cursor = Cursors.Hand,
-            ToolTip = T.X("Clic: pegar · Clic derecho: más opciones", "Click: paste · Right-click: more options")
+            ToolTip = T.X("Clic: copiarlo de nuevo (luego Ctrl+V) · Clic derecho: más opciones", "Click: copy it again (then Ctrl+V) · Right-click: more options")
         };
         fila.MouseEnter += (s, e) => fila.Background = Pal.Resalte;
         fila.MouseLeave += (s, e) => fila.Background = Brushes.Transparent;
-        fila.MouseLeftButtonUp += (s, e) => { e.Handled = true; Pegar(r, true); };
+        fila.MouseLeftButtonUp += (s, e) => { e.Handled = true; Copiar(r); };
         fila.MouseRightButtonUp += (s, e) =>
         {
             e.Handled = true;
             dueño.Menu(new List<KeyValuePair<string, Action>>
             {
-                new KeyValuePair<string, Action>(T.X("Pegar", "Paste"), () => Pegar(r, true)),
-                new KeyValuePair<string, Action>(T.X("Solo copiar", "Copy only"), () => Pegar(r, false)),
+                new KeyValuePair<string, Action>(T.X("Copiar", "Copy"), () => Copiar(r)),
                 new KeyValuePair<string, Action>(r.Fijo ? T.X("Desfijar", "Unpin") : T.X("Fijar", "Pin"), () => Portapapeles.Fijar(r, !r.Fijo)),
                 new KeyValuePair<string, Action>(null, null),
                 new KeyValuePair<string, Action>(T.X("Quitar", "Remove"), () => Portapapeles.Quitar(r))
@@ -222,24 +217,9 @@ partial class BarraSuperior
         return t.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture);
     }
 
-    // Lo pone en el portapapeles y, si se pide, lo pega (Ctrl+V) en la ventana donde estabas.
-    void Pegar(Recorte r, bool pegar)
+    // Lo vuelve a poner en el portapapeles y sube a la punta de la lista; el pegado lo haces tú (Ctrl+V).
+    void Copiar(Recorte r)
     {
-        if (!Portapapeles.Copiar(r)) { MessageBox.Show(T.X("Otro programa tiene ocupado el portapapeles; prueba otra vez.", "Another program is using the clipboard; try again."), "Lateral"); return; }
-        if (panelClip != null) panelClip.IsOpen = false;
-        if (!pegar) return;
-        var destino = ventanaAntes;
-        Barra.Despues(120, () =>
-        {
-            if (destino != IntPtr.Zero && GetForegroundWindow() != destino) SetForegroundWindow(destino);
-            Barra.Despues(60, () =>
-            {
-                const byte CTRL = 0x11, V = 0x56; const uint ARRIBA = 2;
-                keybd_event(CTRL, 0, 0, UIntPtr.Zero);
-                keybd_event(V, 0, 0, UIntPtr.Zero);
-                keybd_event(V, 0, ARRIBA, UIntPtr.Zero);
-                keybd_event(CTRL, 0, ARRIBA, UIntPtr.Zero);
-            });
-        });
+        if (!Portapapeles.Copiar(r)) MessageBox.Show(T.X("Otro programa tiene ocupado el portapapeles; prueba otra vez.", "Another program is using the clipboard; try again."), "Lateral");
     }
 }
