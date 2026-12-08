@@ -762,10 +762,12 @@ partial class Barra
         return c == 1 || c == 2 || c == 4 || c == 13;
     }
 
-    static void AlAvisarVentana()
+    static void AlAvisarVentana(int codigo)
     {
         if (tPronto == null) return;
-        tPronto.Stop(); tPronto.Start();
+        // Al frente (4): rara vez cambia qué apps hay abiertas; basta la revisión de después (alcanza a las ventanas
+        // que se muestran tarde). Abierta, cerrada o cambiada: las dos.
+        if ((codigo & 0x7FFF) != 4) { tPronto.Stop(); tPronto.Start(); }
         tLuego.Stop(); tLuego.Start();
     }
 
@@ -941,12 +943,14 @@ partial class Barra
                 else
                 {
                     var a = new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new BackEase { Amplitude = 0.6, EasingMode = EasingMode.EaseOut } };
+                    Timeline.SetDesiredFrameRate(a, 60);
                     ef.S.BeginAnimation(ScaleTransform.ScaleXProperty, a);
                     ef.S.BeginAnimation(ScaleTransform.ScaleYProperty, a);
                 }
                 break;
             case "brillo":
                 var c = new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(450)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+                Timeline.SetDesiredFrameRate(c, 60);
                 b.BeginAnimation(UIElement.OpacityProperty, c);
                 break;
         }

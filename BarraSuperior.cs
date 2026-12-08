@@ -157,7 +157,7 @@ partial class BarraSuperior : Window
         };
         Closed += (s, e) =>
         {
-            tReloj.Stop(); tSistema.Stop(); tRecursos.Stop();
+            tReloj.Stop(); tSistema.Stop(); tRecursos.Stop(); tEsconder.Stop();
             DejarPortapapeles();
             if (vidrio != null) vidrio.Quitar();
             if (Actual == this) Actual = null;
@@ -173,7 +173,7 @@ partial class BarraSuperior : Window
             Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref d);
         };
         // Esconderse sola: queda una franja de 2 px arriba; sale al llegar con el mouse.
-        MouseEnter += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && escondida) { escondida = false; if (!prueba) Colocar(); } };
+        MouseEnter += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && escondida) { escondida = false; if (!prueba) Colocar(); AlVolverAVerse(); } };
         MouseLeave += (s, e) => { if (Cfg.CenitEsconder && !escondida) tEsconder.Start(); };
         tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver && !ClipAbierto) { escondida = true; if (!prueba) Colocar(); } };
         MouseRightButtonUp += (s, e) =>
@@ -518,7 +518,7 @@ partial class BarraSuperior : Window
         if (si) Topes.Despertar();
         Visibility = si ? Visibility.Visible : Visibility.Hidden;
         if (!si) { if (vidrio != null) vidrio.Quitar(); if (panelClip != null) panelClip.IsOpen = false; }
-        else Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); }));
+        else Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); AlVolverAVerse(); }));
     }
 
     public void AlCambiarVentana()
@@ -575,8 +575,10 @@ partial class BarraSuperior : Window
             if (nombre.EndsWith(".Root", StringComparison.OrdinalIgnoreCase)) nombre = nombre.Substring(0, nombre.Length - 5);
         }
         ImageSource icono = null;
-        try { icono = Iconos.Extraer(exe); } catch { }
+        // Se ve a 16 px: se guarda a 48 (pantallas con zoom) y no a 256, que son 256 KB por app.
+        try { var grande = Iconos.Extraer(exe); if (grande != null) icono = Iconos.Achicar(grande, 48); } catch { }
         r = new KeyValuePair<string, ImageSource>(nombre, icono);
+        if (apps.Count >= 64) apps.Clear();   // alguien que pasa por cientos de programas no los acumula todos
         apps[exe] = r;
         return r;
     }
@@ -593,7 +595,8 @@ partial class BarraSuperior : Window
         tReloj.Start();
     }
 
-    static CultureInfo Cultura { get { return T.Ingles ? new CultureInfo("en-US") : new CultureInfo("es-MX"); } }
+    // GetCultureInfo las guarda: el reloj no crea una cultura nueva cada segundo.
+    static CultureInfo Cultura { get { return CultureInfo.GetCultureInfo(T.Ingles ? "en-US" : "es-MX"); } }
 
     public static string Hora(DateTime t, Config c)
     {
@@ -785,7 +788,7 @@ partial class BarraSuperior : Window
     async void PonerRecursos()
     {
         var q = RecursosElegidos();
-        if (leyendoRecursos || !q.Any(x => x) || (!prueba && Visibility != Visibility.Visible)) return;
+        if (leyendoRecursos || !q.Any(x => x) || (!prueba && !ALaVista)) return;
         // Los contadores de la tarjeta de video gastan unos 3 s de procesador la primera vez que se cargan:
         // se dejan para cuando el arranque ya pasó (mientras, GPU y VRAM muestran una raya).
         if (!prueba && desdeArranque.ElapsedMilliseconds < EsperaGpu) q[2] = q[3] = false;
@@ -848,11 +851,16 @@ partial class BarraSuperior : Window
         if (ops.Count > 0) dueño.Menu(ops);
     }
 
+    // Escondida queda una franja de 2 px: no tiene sentido leer medidores ni música que nadie ve.
+    // Al volver (mouse arriba o fin de pantalla completa) se leen enseguida.
+    bool ALaVista { get { return Visibility == Visibility.Visible && !(Cfg.CenitEsconder && escondida); } }
+    void AlVolverAVerse() { PonerRecursos(); if (Cfg.SupMusica) PonerMusica(); }
+
     // ---------------------------------------------------------------- música
     bool buscandoMusica;
     async void PonerMusica()
     {
-        if (!Cfg.SupMusica || buscandoMusica) return;
+        if (!Cfg.SupMusica || buscandoMusica || (!prueba && !ALaVista)) return;
         buscandoMusica = true;
         try
         {

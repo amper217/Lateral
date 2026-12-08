@@ -264,15 +264,24 @@ static class Recursos
     }
 
     // ---------------------------------------------------------------- disco
+    // El espacio libre no cambia de un segundo a otro: se le pregunta al disco cada 30 s.
+    static ulong dLibre, dTotal;
+    static string dNombre;
+    static readonly System.Diagnostics.Stopwatch dReloj = new System.Diagnostics.Stopwatch();
     static void Disco(Lectura l)
     {
         try
         {
-            string raiz = Path.GetPathRoot(Environment.SystemDirectory);
-            var d = new DriveInfo(raiz);
-            l.DiscoLibre = (ulong)d.AvailableFreeSpace;
-            l.DiscoTotal = (ulong)d.TotalSize;
-            l.Disco = raiz.TrimEnd('\\');
+            if (dNombre == null || dReloj.ElapsedMilliseconds > 30000)
+            {
+                string raiz = Path.GetPathRoot(Environment.SystemDirectory);
+                var d = new DriveInfo(raiz);
+                dLibre = (ulong)d.AvailableFreeSpace;
+                dTotal = (ulong)d.TotalSize;
+                dNombre = raiz.TrimEnd('\\');
+                dReloj.Restart();
+            }
+            l.DiscoLibre = dLibre; l.DiscoTotal = dTotal; l.Disco = dNombre;
         }
         catch { }
     }

@@ -230,6 +230,8 @@ partial class Barra : Window
     double escala = 1;
     public bool FueraDePantalla;            // --prueba-cpu: la dibuja fuera de la vista
     readonly List<KeyValuePair<Image, Func<ImageSource>>> imagenes = new List<KeyValuePair<Image, Func<ImageSource>>>();
+    DispatcherTimer tPapelera, tTareas;
+    System.ComponentModel.PropertyChangedEventHandler alCambiarSistema;
     readonly DispatcherTimer tEsconder = new DispatcherTimer(), tMostrar = new DispatcherTimer(), tRgb = new DispatcherTimer(),
         tMouse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }, tGuardar = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) },
         tRevisar = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
@@ -276,7 +278,7 @@ partial class Barra : Window
         tRevisar.Tick += (s, e) => RevisarActualizacion(false);
         // La papelera cambia de dibujo cuando se llena o se vacía.
         // Solo con la barra a la vista (preguntarlo cuesta unos 11 ms de procesador); al abrirse se revisa enseguida.
-        var tPapelera = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        tPapelera = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         tPapelera.Tick += (s, e) => { if (papeleraImg != null && !FueraDePantalla && abierta && !franja && !pantallaCompleta) RevisarPapelera(); };
         tPapelera.Start();
 
@@ -322,9 +324,9 @@ partial class Barra : Window
             {
                 // La barra de tareas de Windows: si se eligió esconderla, se vuelve a esconder si el Explorador la muestra.
                 if (Cfg.OcultarTareas) BarraDeTareas.Esconder();
-                var tTareas = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                tTareas = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                 tTareas.Tick += (o, a) => { if (Cfg.OcultarTareas && !saliendoSesion) BarraDeTareas.Esconder(); };
-                tTareas.Start();
+                tTareas.IsEnabled = Cfg.OcultarTareas;   // sin esconderla, nada que vigilar
                 SystemEvents.SessionEnding += (o, a) => saliendoSesion = true;
             }
             if (Win.gancho == IntPtr.Zero)
@@ -356,7 +358,8 @@ partial class Barra : Window
         };
         if (!prueba)
         {
-            SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == "WorkArea") Dispatcher.BeginInvoke((Action)Aplicar); };
+            alCambiarSistema = (s, e) => { if (e.PropertyName == "WorkArea") PedirAplicar(); };
+            SystemParameters.StaticPropertyChanged += alCambiarSistema;
             SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
             if (principal && SenalAjustes != null)
             {
@@ -372,6 +375,9 @@ partial class Barra : Window
             SeguirVidrio(false);
             QuitarVidrio();
             Todas.Remove(this);
+            // Una barra quitada no sigue trabajando escondida: sus relojes se paran (si no, la retienen en memoria).
+            foreach (var t in new[] { tRgb, tPapelera, tMouse, tEsconder, tMostrar, tResorte, tRevisar, tTareas }) if (t != null) t.Stop();
+            if (alCambiarSistema != null) SystemParameters.StaticPropertyChanged -= alCambiarSistema;
             if (Ajustes != null && Todas.Count == 0) Ajustes.Close();
             if (prueba) return;
             DejarAbiertas();
@@ -386,7 +392,16 @@ partial class Barra : Window
         };
     }
 
-    void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)Aplicar); }
+    void AlCambiarPantallas(object s, EventArgs e) { PedirAplicar(); }
+
+    // Un cambio de pantalla llega por tres lados a la vez (resolución, área de trabajo, barras de Windows): se rehace una vez.
+    bool aplicarPedido;
+    void PedirAplicar()
+    {
+        if (aplicarPedido) return;
+        aplicarPedido = true;
+        Dispatcher.BeginInvoke((Action)(() => { aplicarPedido = false; Aplicar(); }));
+    }
 
     public static void Despues(int ms, Action a)
     {
@@ -399,7 +414,20 @@ partial class Barra : Window
     public static void Adelgazar()
     {
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        try { Win.EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+        try { Win.EmptyWorkingSet((IntPtr)(-1)); } catch { }   // -1: este mismo proceso, sin abrir otro identificador
+    }
+
+    // Al esconderse no se adelgaza enseguida: si vuelves a abrirla en un rato, tendría que traer todo otra vez del disco.
+    // Si sigue escondida 20 s, sí (y no más de una vez cada dos minutos).
+    static DateTime ultimoAdelgazar;
+    void AdelgazarSiSigue()
+    {
+        Despues(20000, () =>
+        {
+            if (abierta || !franja || (DateTime.UtcNow - ultimoAdelgazar).TotalMinutes < 2) return;
+            ultimoAdelgazar = DateTime.UtcNow;
+            Adelgazar();
+        });
     }
 
     // ================================================================ construir
@@ -523,21 +551,19 @@ partial class Barra : Window
         // Una carpeta con el ícono de Windows lleva el dibujo de Lateral; si le pusiste uno a mano, se queda el tuyo.
         bool carpetaPropia = EsCarpeta(e) && Iconos.Automatico(e.Ruta, e.Icono);
         Func<ImageSource> fuente = carpetaPropia ? (Func<ImageSource>)(() => Estilos.Carpeta(pal.Acento))
-            : () => (ImageSource)Iconos.Cargar(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
+            : () => IconoGuardado(ruta, px) ?? Estilos.Letra(e.Nombre, pal);
         if (e.Ruta.StartsWith("lateral:") && !e.EsPapelera && Iconos.Automatico(e.Ruta, e.Icono))
             fuente = () => Especial.Dibujo(e.Ruta, pal.Acento);
         else if (carpetaPropia && EsPila(e))
-        {
-            var primeros = IconosDePila(e, 48);
-            fuente = () => Especial.Pila(pal.Acento, primeros);
-        }
+            fuente = () => Especial.Pila(pal.Acento, IconosDePila(e, 48));   // lee la carpeta solo cuando se va a ver
         if (e.EsPapelera && Iconos.Automatico(e.Ruta, e.Icono))
         {
-            papeleraLlena = Papelera.Llena();
+            if (!franja) papeleraLlena = Papelera.Llena();   // escondida se usa lo último sabido: al abrirse se revisa
             fuente = () => Estilos.Papelera(pal.Acento, papeleraLlena);
             if (!vista) papeleraImg = img;
         }
-        img.Source = fuente();
+        // Escondida no se ven: se cargan al abrirse (RecargarIconos).
+        if (!franja) img.Source = fuente();
         imagenes.Add(new KeyValuePair<Image, Func<ImageSource>>(img, fuente));
         if (e.Falta) img.Opacity = 0.35;
         var contenido = new StackPanel();
@@ -1189,7 +1215,7 @@ partial class Barra : Window
         ops.Add(Op(T.X("Abrir", "Open"), () => Abrir(e, false)));
         if (e.EsPapelera)
         {
-            ops.Add(Op(T.X("Vaciar papelera", "Empty Recycle Bin"), () => { Papelera.Vaciar(hwnd); RevisarPapelera(); PedirEsconder(); }));
+            ops.Add(Op(T.X("Vaciar papelera", "Empty Recycle Bin"), () => { Papelera.Vaciar(hwnd); firmaPapelera = null; RevisarPapelera(); PedirEsconder(); }));
             ops.Add(Op(null, null));
             ops.Add(Op(T.X("Cambiar nombre…", "Rename…"), () => CambiarNombre(e)));
             ops.Add(Op(T.X("Agregar separador", "Add separator"), () => AgregarSeparador(i + 1)));
@@ -1319,6 +1345,7 @@ partial class Barra : Window
         {
             RegistrarAtajo();
             if (Cfg.OcultarTareas) BarraDeTareas.Esconder(); else BarraDeTareas.Devolver();
+            if (tTareas != null) tTareas.IsEnabled = Cfg.OcultarTareas;
             BarraSuperior.Sincronizar(this);
         }
         RevisarAbiertas();
@@ -1375,7 +1402,7 @@ partial class Barra : Window
             franja = true;
             Colocar();
             SoltarIconos();
-            Despues(600, Adelgazar);
+            AdelgazarSiSigue();
         });
     }
 
@@ -1390,6 +1417,7 @@ partial class Barra : Window
             return;
         }
         var a = new DoubleAnimation(destino, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        Timeline.SetDesiredFrameRate(a, 60);   // como el muelle: en pantallas de 144 Hz no dibuja 144 veces por segundo
         a.Completed += (s, e) => { SeguirVidrio(false); ActualizarVidrio(); };
         if (fin != null) a.Completed += (s, e) => fin();
         if (Pal != null && Pal.Vidrio) SeguirVidrio(true);
@@ -1397,7 +1425,24 @@ partial class Barra : Window
     }
 
     // Escondida no se ven: se sueltan y se vuelven a leer de la caché al abrirse (son PNG chicos).
-    void SoltarIconos() { foreach (var kv in imagenes) kv.Key.Source = null; }
+    void SoltarIconos() { foreach (var kv in imagenes) kv.Key.Source = null; iconosHechos.Clear(); }
+
+    // Los íconos ya leídos de disco en esta barra: al rehacerla (abrir o cerrar una app, cambiar un ajuste)
+    // se vuelven a usar en vez de leer y decodificar cada PNG otra vez. Escondida se sueltan (SoltarIconos).
+    readonly Dictionary<string, ImageSource> iconosHechos = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+
+    ImageSource IconoGuardado(string ruta, int px)
+    {
+        if (string.IsNullOrEmpty(ruta)) return null;
+        long marca;
+        try { marca = File.GetLastWriteTimeUtc(ruta).Ticks; } catch { return null; }
+        string clave = ruta + "|" + px + "|" + marca;   // si cambias el ícono, el archivo cambia de fecha y se vuelve a leer
+        ImageSource s;
+        if (iconosHechos.TryGetValue(clave, out s)) return s;
+        s = Iconos.Cargar(ruta, px);
+        if (s != null) { if (iconosHechos.Count > 200) iconosHechos.Clear(); iconosHechos[clave] = s; }
+        return s;
+    }
     void RecargarIconos() { foreach (var kv in imagenes) if (kv.Key.Source == null) kv.Key.Source = kv.Value(); }
 
     // Pone la ventana en su lugar. Escondida, la ventana se achica a la franja: cada cuadro del arcoíris
@@ -1584,12 +1629,12 @@ partial class Barra : Window
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
         if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == IdAtajo) { AlternarTodas(); manejado = true; return IntPtr.Zero; }
-        if (msg == msgVentanas && msgVentanas != 0) { if (AvisoDeVentana(w.ToInt32())) AlAvisarVentana(); return IntPtr.Zero; }
+        if (msg == msgVentanas && msgVentanas != 0) { if (AvisoDeVentana(w.ToInt32())) AlAvisarVentana(w.ToInt32()); return IntPtr.Zero; }
         if (msg == msgAppBar && msgAppBar != 0)
         {
             int n = w.ToInt32();
             if (n == 2 /* ABN_FULLSCREENAPP */) { RevisarPantalla(); Despues(400, RevisarPantalla); }
-            else if (n == 1 /* ABN_POSCHANGED */) Dispatcher.BeginInvoke((Action)Aplicar);
+            else if (n == 1 /* ABN_POSCHANGED */) PedirAplicar();
         }
         return IntPtr.Zero;
     }
@@ -1625,24 +1670,28 @@ partial class Barra : Window
         if (fg == IntPtr.Zero) return false;
         uint pid;
         Win.GetWindowThreadProcessId(fg, out pid);
-        if (pid == (uint)Process.GetCurrentProcess().Id) return false;
+        if (pid == miPid) return false;
         var cls = new System.Text.StringBuilder(64);
         Win.GetClassName(fg, cls, 64);
         var c = cls.ToString();
         if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return false;
-        if (Ventanas.EsMenuDeWindows(fg)) return false;   // la tecla Windows sobre un juego: la barra vuelve mientras Inicio esté abierto
         var mon = Win.MonitorFromWindow(fg, 2);
         if (mon != monitorH) return false;   // pantalla completa en otro monitor: no estorba
         int quns;
-        if (Win.SHQueryUserNotificationState(out quns) == 0 && quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */) return true;
-        if (Win.IsZoomed(fg)) return false;   // maximizada: es una app normal, no pantalla completa
-        if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
-        Win.RECT r;
-        if (!Win.GetWindowRect(fg, out r)) return false;
-        var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
-        if (!Win.GetMonitorInfo(mon, ref mi)) return false;
-        return r.L <= mi.mon.L && r.T <= mi.mon.T && r.R >= mi.mon.R && r.B >= mi.mon.B;
+        if (!(Win.SHQueryUserNotificationState(out quns) == 0 && quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */))
+        {
+            if (Win.IsZoomed(fg)) return false;   // maximizada: es una app normal, no pantalla completa
+            if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
+            Win.RECT r;
+            if (!Win.GetWindowRect(fg, out r)) return false;
+            var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
+            if (!Win.GetMonitorInfo(mon, ref mi)) return false;
+            if (!(r.L <= mi.mon.L && r.T <= mi.mon.T && r.R >= mi.mon.R && r.B >= mi.mon.B)) return false;
+        }
+        // Lo caro al final (abre el proceso de la ventana): la tecla Windows sobre un juego deja ver la barra mientras Inicio esté abierto.
+        return !Ventanas.EsMenuDeWindows(fg);
     }
+    static readonly uint miPid = (uint)Process.GetCurrentProcess().Id;
 
     [DllImport("user32.dll")] static extern uint GetDpiForSystem();
 

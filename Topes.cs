@@ -233,11 +233,13 @@ static class Topes
         }
     }
 
+    static readonly uint miPid = (uint)Process.GetCurrentProcess().Id;
+
     // Una ventana de Windows que vive dentro de Lateral (copiando archivos, Propiedades, un aviso): mientras esté, no hay reposo.
     public static bool HayVentanaAjena()
     {
         bool hay = false;
-        uint yo = (uint)Process.GetCurrentProcess().Id;
+        uint yo = miPid;
         var clase = new StringBuilder(64);
         try
         {

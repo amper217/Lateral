@@ -268,6 +268,21 @@ static class Iconos
 
     // ---------------------------------------------------------------- para mostrar
     // Se decodifica al tamaño en pantalla (según los DPI), se congela y el archivo no queda abierto.
+    // Una copia chica y suelta (no retiene la grande): para íconos que se guardan mucho rato y se ven pequeños.
+    public static BitmapSource Achicar(BitmapSource b, int px)
+    {
+        if (b == null || (b.PixelWidth <= px && b.PixelHeight <= px)) return b;
+        double k = (double)px / Math.Max(b.PixelWidth, b.PixelHeight);
+        var t = new TransformedBitmap(b, new ScaleTransform(k, k));
+        var bgra = new FormatConvertedBitmap(t, PixelFormats.Bgra32, null, 0);
+        int w = bgra.PixelWidth, h = bgra.PixelHeight;
+        var datos = new byte[w * 4 * h];
+        bgra.CopyPixels(datos, w * 4, 0);
+        var r = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, datos, w * 4);
+        r.Freeze();
+        return r;
+    }
+
     public static BitmapSource Cargar(string ruta, int px)
     {
         try

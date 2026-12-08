@@ -210,6 +210,26 @@ static partial class Pruebas
     }
 
     // El orden del panel de carpeta, sobre archivos de verdad con tamaños y fechas puestos a mano.
+    // Lo que se hizo para gastar menos.
+    static void ProbarConsumo()
+    {
+        string f1 = Papelera.Firma(), f2 = Papelera.Firma();
+        Ok(f1 != null && f1 == f2 && f1.Contains(":"), "la firma de la papelera se lee sin preguntarle a Windows y no cambia sola");
+        var sw = Stopwatch.StartNew();
+        for (int i = 0; i < 100; i++) Papelera.Firma();
+        Ok(sw.ElapsedMilliseconds < 200, string.Format("y es barata: {0:0.00} ms", sw.ElapsedMilliseconds / 100.0));
+
+        var px = new byte[256 * 256 * 4];
+        var grande = BitmapSource.Create(256, 256, 96, 96, PixelFormats.Bgra32, null, px, 256 * 4);
+        var chico = global::Iconos.Achicar(grande, 48);
+        Ok(chico.PixelWidth == 48 && chico.PixelHeight == 48 && chico.IsFrozen && !(chico is TransformedBitmap), "el ícono de la app en Cenit se guarda a 48 px, en una copia suelta");
+        Ok(global::Iconos.Achicar(chico, 48) == chico, "uno que ya es chico no se copia");
+        var exe = Assembly.GetEntryAssembly().Location;
+        var r = BarraSuperior.NombreDeApp(exe, "x");
+        var b = r.Value as BitmapSource;
+        Ok(b == null || (b.PixelWidth <= 48 && b.PixelHeight <= 48), "Cenit no guarda íconos de 256 px por cada app");
+    }
+
     static void ProbarOrdenDeCarpeta(string dir)
     {
         string c = Path.Combine(dir, "orden");
@@ -437,6 +457,7 @@ static partial class Pruebas
             ProbarAvisosDeAudio();
             ProbarTopes(dir);
             ProbarOrdenDeCarpeta(dir);
+            ProbarConsumo();
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -894,10 +915,23 @@ partial class Barra
         bool sueltos = true;
         foreach (var kv in imagenes) if (kv.Key.Source != null) sueltos = false;
         ok(sueltos, "escondida suelta los íconos");
+        Aplicar();
+        sueltos = imagenes.Count > 0;
+        foreach (var kv in imagenes) if (kv.Key.Source != null) sueltos = false;
+        ok(sueltos && iconosHechos.Count == 0, "rehacerla escondida (abrir o cerrar una app) no carga íconos que nadie ve");
         Mostrar(false);
         bool cargados = true;
         foreach (var kv in imagenes) if (kv.Key.Source == null) cargados = false;
         ok(cargados && abierta && ancho() > 60, "al abrirse los vuelve a cargar");
+        var antes = new Dictionary<Image, ImageSource>();
+        foreach (var kv in imagenes) antes[kv.Key] = kv.Key.Source;
+        int guardados = iconosHechos.Count;
+        Aplicar();
+        bool mismos = guardados > 0;
+        var fuentes = new HashSet<ImageSource>(antes.Values);
+        int reusados = 0;
+        foreach (var kv in imagenes) if (fuentes.Contains(kv.Key.Source)) reusados++;
+        ok(mismos && reusados >= guardados, string.Format("rehacerla abierta reutiliza los {0} íconos ya leídos (no los vuelve a leer del disco)", reusados));
 
         Cfg.Lado = "izquierda"; Aplicar(); Esconder(false);
         ok(franja && ancho() == franjaPx && Math.Abs(mover.X - XFranja) < 0.01, "a la izquierda también se esconde a la franja");

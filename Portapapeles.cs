@@ -299,6 +299,8 @@ static class Portapapeles
                     lock (enCamino) enCamino.Remove(n);
                     if (r.Imagen == null && Items.All(x => x.Huella != r.Huella)) return;   // la quitaron mientras tanto
                     Agregar(r);
+                    // Una captura de 4K son ~33 MB de píxeles que ya quedaron en el PNG: se devuelven a Windows.
+                    if (r.Imagen != null) Barra.Despues(2000, Barra.Adelgazar);
                 }));
                 apartado = false;   // lo suelta el hilo de la interfaz
             }
