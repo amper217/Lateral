@@ -296,13 +296,15 @@ partial class Barra : Window
         {
             Topes.Despertar();
             bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
-            e.Effects = !ok ? DragDropEffects.None : (e.AllowedEffects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : DragDropEffects.Copy;
+            // Sobre el centro de una app no se ancla: se espera a que salga su ventana para soltarlo allá.
+            bool sobreApp = ok && ArrastreSobre(el => e.GetPosition(el), e.GetPosition(panel).Y);
+            e.Effects = !ok || sobreApp ? DragDropEffects.None : (e.AllowedEffects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : DragDropEffects.Copy;
             e.Handled = true;
             tEsconder.Stop();
-            if (ok && !franja) MostrarMarca(e.GetPosition(panel).Y);
         };
-        DragLeave += (s, e) => { if (marca != null) marca.Visibility = Visibility.Collapsed; PedirEsconder(); };
-        Drop += (s, e) => { Topes.Despertar(10000); Soltar(e); };
+        DragLeave += (s, e) => { Resorte(null); if (marca != null) marca.Visibility = Visibility.Collapsed; PedirEsconder(); };
+        Drop += (s, e) => { Resorte(null); Topes.Despertar(10000); Soltar(e); };
+        tResorte.Tick += (s, e) => SaltarResorte();
 
         if (prueba) FueraDePantalla = true;
         SourceInitialized += (s, e) =>
@@ -939,6 +941,70 @@ partial class Barra : Window
         Canvas.SetTop(marca, p.Y - 1.5);
         marca.Width = Math.Max(10, panel.ActualWidth - 4);
         marca.Visibility = Visibility.Visible;
+    }
+
+    // ---------------------------------------------------------------- arrastrar algo hasta una app abierta
+    // Como en la barra de tareas: te paras con el archivo sobre el ícono de una app, al rato sale su ventana
+    // y lo sueltas donde quieras de ella. El centro del ícono es «sobre la app»; sus orillas y los huecos
+    // son «entre dos íconos», donde sale la raya y se ancla.
+    public const int EsperaResorte = 550, EsperaSiguiente = 1300;
+    readonly DispatcherTimer tResorte = new DispatcherTimer();
+    Elemento resorteEn;
+    List<IntPtr> resorteVentanas;
+    int resorteCual;
+
+    public static bool CentroDeIcono(double p, double largo) { return largo > 0 && p >= largo * 0.25 && p <= largo * 0.75; }
+
+    // La app (ni pila ni separador) con el punto en su centro. 'en' da el punto visto desde cada ícono.
+    Elemento AppBajo(Func<FrameworkElement, Point> en)
+    {
+        foreach (var ef in efectos)
+        {
+            var e = ef.El.Tag as Elemento;
+            if (e == null || e.Separador || EsPila(e)) continue;
+            var p = en(ef.El);
+            if (p.X >= 0 && p.X <= ef.El.ActualWidth && CentroDeIcono(p.Y, ef.El.ActualHeight)) return e;
+        }
+        return null;
+    }
+
+    // Un arrastre pasando por la barra: sobre una app (true) no hay raya y corre la espera; si no, la raya de anclar.
+    bool ArrastreSobre(Func<FrameworkElement, Point> en, double yPanel)
+    {
+        var sobre = franja ? null : AppBajo(en);
+        Resorte(sobre);
+        if (sobre != null) { if (marca != null) marca.Visibility = Visibility.Collapsed; return true; }
+        if (!franja) MostrarMarca(yPanel);
+        return false;
+    }
+
+    void Resorte(Elemento e)
+    {
+        if (e == resorteEn) return;
+        resorteEn = e;
+        resorteVentanas = null;
+        tResorte.Stop();
+        if (e == null || VentanasDe(e) == null) return;
+        tResorte.Interval = TimeSpan.FromMilliseconds(EsperaResorte);
+        tResorte.Start();
+    }
+
+    // Pasó la espera: sale la ventana de la app. Si tiene varias, mientras sigas encima van saliendo una tras otra.
+    void SaltarResorte()
+    {
+        tResorte.Stop();
+        if (resorteEn == null) return;
+        if (resorteVentanas == null)
+        {
+            var l = VentanasDe(resorteEn);
+            if (l == null || l.Count == 0) return;
+            resorteVentanas = new List<IntPtr>(l);
+            resorteCual = 0;
+        }
+        // En las pruebas no se le quita el foco a quien esté trabajando: la ventana solo sube.
+        Ventanas.AlFrente(resorteVentanas[resorteCual % resorteVentanas.Count], !FueraDePantalla);
+        resorteCual++;
+        if (resorteVentanas.Count > 1) { tResorte.Interval = TimeSpan.FromMilliseconds(EsperaSiguiente); tResorte.Start(); }
     }
 
     // Archivos soltados desde el Explorador, el escritorio o el menú Inicio: se agregan donde cayeron.

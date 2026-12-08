@@ -1086,6 +1086,27 @@ partial class Barra
         Cfg.Indicador = false; PintarPuntos();
         bool oculto = puntos.All(kv => kv.Value.Visibility != Visibility.Visible);
         ok(visto && oculto, "el puntito sale en las apps abiertas y se apaga desde Ajustes");
+
+        // Arrastrar un archivo hasta una app abierta: en el centro de su ícono no se ancla, sale su ventana.
+        ok(Barra.CentroDeIcono(26, 52) && !Barra.CentroDeIcono(6, 52) && !Barra.CentroDeIcono(47, 52) && !Barra.CentroDeIcono(0, 0), "el centro de un ícono es «sobre la app»; sus orillas, «entre dos íconos»");
+        panel.UpdateLayout();
+        var iconoBloc = efectos.First(x => x.El.Tag == conPunto).El;
+        var hvR = VentanaFalsa.Crear(true);
+        abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase) { { bloc, new List<IntPtr> { hvR } } };
+        Func<double, Func<FrameworkElement, Point>> desde = fy => el => iconoBloc.TranslatePoint(new Point(iconoBloc.ActualWidth / 2, iconoBloc.ActualHeight * fy), el);
+        bool enCentro = ArrastreSobre(desde(0.5), 0);
+        ok(enCentro && resorteEn == conPunto && tResorte.IsEnabled && marca.Visibility != Visibility.Visible, "un archivo arrastrado al centro de una app abierta no se ancla: corre la espera para sacar su ventana");
+        VentanaFalsa.Minimizar(hvR);
+        bool minimizada = Ventanas.Minimizada(hvR);
+        SaltarResorte();
+        ok(minimizada && !Ventanas.Minimizada(hvR) && !tResorte.IsEnabled, "al pasar la espera sale su ventana, aunque estuviera minimizada");
+        bool enOrilla = ArrastreSobre(desde(0.05), iconoBloc.TranslatePoint(new Point(0, 2), panel).Y);
+        ok(!enOrilla && resorteEn == null && !tResorte.IsEnabled && marca.Visibility == Visibility.Visible, "en la orilla del ícono sale la raya para anclar, como antes");
+        abiertas = new Dictionary<string, List<IntPtr>>(StringComparer.OrdinalIgnoreCase);
+        ok(ArrastreSobre(desde(0.5), 0) && !tResorte.IsEnabled, "sobre una app cerrada tampoco se ancla, y no hay ventana que sacar");
+        Resorte(null);
+        marca.Visibility = Visibility.Collapsed;
+        VentanaFalsa.Destruir(hvR);
         abiertas = antesAbiertas; Cfg.Indicador = true;
         Apps.Quitar(0); Aplicar();
 
@@ -1409,6 +1430,17 @@ partial class Barra
         var porTipo = carpetaLista.Children.OfType<Border>().Select(x => Path.GetFileName((string)x.Tag)).ToList();
         ok(porTipo.IndexOf("Presupuesto.csv") < porTipo.IndexOf("Foto 1.png") && porTipo.IndexOf("Fotos") < porTipo.IndexOf("Presupuesto.csv"), "ordenar por tipo deja las carpetas primero y agrupa por extensión");
         Cfg.PanelOrden = "nombre"; LlenarCarpeta(c);
+        // El orden se cambia en el propio panel.
+        var chips = carpetaOrden.Children.OfType<Border>().ToList();
+        ok(chips.Count == 4 && Pruebas.Buscar(carpetaOrden, "Ordenar:") != null, "el panel de la carpeta tiene su fila para ordenar");
+        chips[3].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        var porTam = carpetaLista.Children.OfType<Border>().Select(x => (string)x.Tag).ToList();
+        var tams = porTam.Where(File.Exists).Select(x => new FileInfo(x).Length).ToList();
+        ok(Cfg.PanelOrden == "tamano" && Directory.Exists(porTam[0]) && tams.Count > 2 && Enumerable.Range(1, tams.Count - 1).All(i => tams[i - 1] >= tams[i]),
+            "un clic en «Tamaño» ordena al momento: carpetas primero y luego del archivo más grande al más chico");
+        OrdenarCarpeta("fecha");
+        ok(Cfg.PanelOrden == "fecha" && CarpetaActual == c && CarpetaElementos == 8, "y se puede pasar a otro orden sin cerrar la carpeta");
+        OrdenarCarpeta("nombre");
         ok(Cortable("brand_input.json").Contains("_​") && Cortable("miArchivo").Contains("​A"), "los nombres largos se parten en _ . - y en las mayúsculas, no a media palabra");
         var panel = carpeta.Child as FrameworkElement;
         panel.UpdateLayout();
@@ -1563,6 +1595,8 @@ static class VentanaFalsa
 
     // Una ventana de Windows (no de WPF) dentro de este mismo proceso, fuera de la pantalla.
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int modo);
+    public static void Minimizar(IntPtr h) { ShowWindow(h, 6); }
     public static IntPtr Aqui() { return CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 | 0x10000000, -4000, -4000, 200, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); }
     public static void Quitar(IntPtr h) { DestroyWindow(h); }
 

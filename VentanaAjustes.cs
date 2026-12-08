@@ -764,8 +764,8 @@ class VentanaAjustes : Window
         if (cfg.Carpetas == "barra")
         {
             Poner(c, Fila(T.X("Columnas del panel", "Panel columns"), Deslizador(3, 6, cfg.PanelColumnas, 1, v => v.ToString(), v => cfg.PanelColumnas = (int)v)));
-            Poner(c, Fila(T.X("Ordenar por", "Sort by"), Opciones(new[] { "nombre", "fecha", "tipo" },
-                new[] { T.X("Nombre", "Name"), T.X("Más nuevo", "Newest"), T.X("Tipo", "Type") }, cfg.PanelOrden, v => cfg.PanelOrden = v), T.X("Las carpetas siempre van primero.", "Folders always come first.")));
+            Poner(c, Fila(T.X("Ordenar por", "Sort by"), Opciones(Barra.OrdenesDeCarpeta, Barra.TextosDeOrden(), cfg.PanelOrden, v => cfg.PanelOrden = v),
+                T.X("Las carpetas siempre van primero. También se cambia en el propio panel.", "Folders always come first. You can also change it in the panel itself.")));
             Poner(c, Fila(T.X("Mostrar archivos ocultos", "Show hidden files"), Interruptor(cfg.PanelOcultos, v => cfg.PanelOcultos = v)));
         }
     }

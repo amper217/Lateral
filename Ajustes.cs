@@ -79,7 +79,7 @@ class Config
     public string Nombres = "pasar";       // pasar, siempre, nunca
     public string Carpetas = "barra";      // barra (sus archivos en un panel junto a la barra) o explorador
     public int PanelColumnas = 4;          // columnas del panel de carpeta (3 a 6)
-    public string PanelOrden = "nombre";   // nombre, fecha (lo más nuevo primero) o tipo
+    public string PanelOrden = "nombre";   // nombre, fecha (lo más nuevo primero), tipo o tamano (lo más grande primero)
     public bool PanelOcultos;              // muestra los archivos ocultos en el panel
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
@@ -190,7 +190,7 @@ class Config
             case "nombres": if (v == "pasar" || v == "siempre" || v == "nunca") Nombres = v; break;
             case "carpetas": if (v == "barra" || v == "explorador") Carpetas = v; break;
             case "panelColumnas": if (int.TryParse(v, out n) && n >= 3 && n <= 6) PanelColumnas = n; break;
-            case "panelOrden": if (v == "nombre" || v == "fecha" || v == "tipo") PanelOrden = v; break;
+            case "panelOrden": if (v == "nombre" || v == "fecha" || v == "tipo" || v == "tamano") PanelOrden = v; break;
             case "panelOcultos": if (v == "si" || v == "no") PanelOcultos = v == "si"; break;
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;

@@ -340,6 +340,23 @@ static class Ventanas
         if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
         SetForegroundWindow(h);
     }
+
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int w, int alto, uint banderas);
+
+    // Trae UNA ventana al frente, sin las vueltas de Traer (ni minimiza ni pasa a la siguiente).
+    // En medio de un arrastre desde otro programa Windows no deja activar ventanas ajenas: entonces se sube
+    // en el orden de las ventanas, que basta para soltarle algo encima.
+    public static void AlFrente(IntPtr h, bool activar)
+    {
+        if (h == IntPtr.Zero) return;
+        if (IsIconic(h)) ShowWindow(h, activar ? 9 /* RESTORE */ : 4 /* SHOWNOACTIVATE */);
+        if (activar) SetForegroundWindow(h);
+        if (activar && GetForegroundWindow() == h) return;
+        if ((GetWindowLongPtr(h, -20).ToInt64() & 8) != 0) return;   // ya está «siempre encima»: no hay que tocarla
+        const uint SinMoverNiActivar = 0x1 | 0x2 | 0x10;
+        SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, SinMoverNiActivar);   // encima de todas...
+        SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, SinMoverNiActivar);   // ...y deja de ser «siempre encima»: queda la primera de las normales
+    }
 }
 
 // ======================================================================= apps de la Tienda

@@ -26,6 +26,7 @@ partial class Barra
     TextBlock carpetaTitulo, carpetaCuenta;
     int CarpetaColumnas { get { return Cfg.PanelColumnas; } }
     Border carpetaAtras, carpetaCerrar;
+    WrapPanel carpetaOrden;
     ScrollViewer carpetaScroll;
     VidrioSuelto vidrioCarpeta;
     readonly Stack<string> pilaCarpeta = new Stack<string>();
@@ -118,6 +119,9 @@ partial class Barra
         var linea = new Border { Height = 1, Background = Pal.Tenue, Opacity = 0.3, Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(linea, Dock.Top);
         cuerpo.Children.Add(linea);
+        carpetaOrden = new WrapPanel { Margin = new Thickness(2, 0, 0, 6) };
+        DockPanel.SetDock(carpetaOrden, Dock.Top);
+        cuerpo.Children.Add(carpetaOrden);
         cuerpo.Children.Add(carpetaScroll);
 
         carpetaCaja = new Border
@@ -252,6 +256,7 @@ partial class Barra
         carpetaTitulo.Text = string.IsNullOrEmpty(nombre) ? dir : nombre;
         carpetaTitulo.ToolTip = dir;
         carpetaAtras.Visibility = pilaCarpeta.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PintarOrden();
         carpetaLista.Children.Clear();
         carpetaCuenta.Text = "";
         carpetaScroll.ScrollToTop();
@@ -265,6 +270,7 @@ partial class Barra
             // Las carpetas siempre primero; luego por nombre, por fecha (lo más nuevo arriba) o por tipo.
             if (Cfg.PanelOrden == "fecha") lista = lista.ThenByDescending(f => f.LastWriteTime);
             else if (Cfg.PanelOrden == "tipo") lista = lista.ThenBy(f => f.Extension, StringComparer.OrdinalIgnoreCase);
+            else if (Cfg.PanelOrden == "tamano") lista = lista.ThenByDescending(f => f is FileInfo ? ((FileInfo)f).Length : 0);
             todo = lista.ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         catch (Exception ex)
@@ -281,6 +287,44 @@ partial class Barra
         foreach (var f in todo.Take(CarpetaMaximo)) carpetaLista.Children.Add(CeldaCarpeta(f, dir));
         if (todo.Count > CarpetaMaximo)
             Aviso(string.Format(T.X("…y {0} más. Ábrela en el Explorador para verlos todos.", "…and {0} more. Open it in File Explorer to see them all."), todo.Count - CarpetaMaximo));
+    }
+
+    // El orden se cambia aquí mismo, sin ir a Ajustes: una fila de opciones bajo el título.
+    public static readonly string[] OrdenesDeCarpeta = { "nombre", "fecha", "tipo", "tamano" };
+    public static string[] TextosDeOrden() { return new[] { T.X("Nombre", "Name"), T.X("Más nuevo", "Newest"), T.X("Tipo", "Type"), T.X("Tamaño", "Size") }; }
+
+    void PintarOrden()
+    {
+        if (carpetaOrden == null) return;
+        carpetaOrden.Children.Clear();
+        carpetaOrden.Children.Add(new TextBlock { Text = T.X("Ordenar:", "Sort:"), Foreground = Pal.Tenue, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 2, 0) });
+        var textos = TextosDeOrden();
+        for (int i = 0; i < OrdenesDeCarpeta.Length; i++)
+        {
+            string v = OrdenesDeCarpeta[i];
+            bool elegido = Cfg.PanelOrden == v;
+            var b = new Border
+            {
+                Padding = new Thickness(7, 2, 7, 3), CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, Background = elegido ? Pal.Resalte : Brushes.Transparent,
+                Child = new TextBlock { Text = textos[i], FontSize = 11, Foreground = elegido ? Pal.Texto : Pal.Tenue, FontWeight = elegido ? FontWeights.SemiBold : FontWeights.Normal }
+            };
+            if (!elegido)
+            {
+                b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
+                b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            }
+            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; OrdenarCarpeta(v); };
+            carpetaOrden.Children.Add(b);
+        }
+    }
+
+    public void OrdenarCarpeta(string orden)
+    {
+        if (Cfg.PanelOrden == orden || Array.IndexOf(OrdenesDeCarpeta, orden) < 0) return;
+        Cfg.PanelOrden = orden;
+        tGuardar.Stop(); tGuardar.Start();
+        if (carpetaActual != null) LlenarCarpeta(carpetaActual);
+        if (Ajustes != null) Ajustes.Rehacer();
     }
 
     void Aviso(string texto)
