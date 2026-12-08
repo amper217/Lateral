@@ -97,6 +97,16 @@ static class AvisosDeAudio
 
     public static bool Activos { get { return enumerador != null; } }
 
+    // El enumerador de audio de Windows es uno solo por proceso, y .NET no deja tenerlo tomado dos veces con dos
+    // clases distintas. Por eso Volumen y Salidas lo piden aquí: mientras los avisos lo tienen tomado usan ese mismo
+    // (y no lo sueltan); si no, se crea uno y "soltar" dice que hay que liberarlo al terminar.
+    public static object TomarEnumerador(out bool soltar)
+    {
+        if (enumerador != null) { soltar = false; return enumerador; }
+        soltar = true;
+        return new Enumerador();
+    }
+
     // Se llama en el hilo de la interfaz. Devuelve false si Windows no dejó registrar los avisos.
     public static bool Empezar()
     {

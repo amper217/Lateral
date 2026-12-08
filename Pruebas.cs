@@ -94,6 +94,24 @@ static partial class Pruebas
     }
 
     // El historial del portapapeles: solo la lista y el archivo (nunca toca el portapapeles de verdad).
+    // Con los avisos de audio tomados, el volumen y las salidas se tienen que seguir leyendo igual (solo lecturas).
+    static void ProbarAvisosDeAudio()
+    {
+        float n0, n1; bool m0, m1;
+        bool habia = Volumen.Leer(out n0, out m0);
+        int salidas = Salidas.Lista().Count;
+        Salidas.UltimoError = null;
+        bool avisos = AvisosDeAudio.Empezar();
+        try
+        {
+            bool igual = true;
+            for (int i = 0; i < 3; i++) igual &= Volumen.Leer(out n1, out m1) == habia && Salidas.Lista().Count == salidas;
+            Ok(igual && Salidas.UltimoError == null, "con los avisos de audio activos (" + (avisos ? "sí" : "no hay") + "), el volumen y las salidas se siguen leyendo: " + Salidas.UltimoError);
+        }
+        finally { AvisosDeAudio.Terminar(); }
+        Ok(Volumen.Leer(out n1, out m1) == habia && Salidas.Lista().Count == salidas && !AvisosDeAudio.Activos, "y al soltarlos, también");
+    }
+
     static void ProbarPortapapeles(string dir)
     {
         string antes = Portapapeles.Carpeta;
@@ -280,6 +298,7 @@ static partial class Pruebas
             // Actualizador: firmas, versiones e instalar encima.
             ProbarActualizador(dir);
             ProbarPortapapeles(dir);
+            ProbarAvisosDeAudio();
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");

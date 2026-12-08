@@ -966,8 +966,6 @@ static class Salidas
     public class Salida { public string Id, Nombre; public int Forma; public bool Predeterminada; }
     public static string UltimoError;
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerador { }
-
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMMDeviceEnumerator
     {
@@ -1038,7 +1036,8 @@ static class Salidas
         var r = new List<Salida>();
         try
         {
-            var e = (IMMDeviceEnumerator)new Enumerador();
+            bool soltar;
+            var e = (IMMDeviceEnumerator)AvisosDeAudio.TomarEnumerador(out soltar);
             try
             {
                 string pred = null;
@@ -1079,7 +1078,7 @@ static class Salidas
                 }
                 finally { Marshal.ReleaseComObject(lista); }
             }
-            finally { Marshal.ReleaseComObject(e); }
+            finally { if (soltar) Marshal.ReleaseComObject(e); }
         }
         catch (Exception ex) { UltimoError = ex.ToString(); Barra.Log("salidas de audio: " + ex.Message); }
         return r;
@@ -1126,8 +1125,6 @@ static class Salidas
 // El volumen de la salida de audio de Windows (Core Audio).
 static class Volumen
 {
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerador { }
-
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMMDeviceEnumerator
     {
@@ -1161,7 +1158,8 @@ static class Volumen
 
     static IAudioEndpointVolume Abrir()
     {
-        var e = (IMMDeviceEnumerator)new Enumerador();
+        bool soltar;
+        var e = (IMMDeviceEnumerator)AvisosDeAudio.TomarEnumerador(out soltar);
         try
         {
             IMMDevice d;
@@ -1175,8 +1173,11 @@ static class Volumen
             }
             finally { Marshal.ReleaseComObject(d); }
         }
-        finally { Marshal.ReleaseComObject(e); }
+        finally { if (soltar) Marshal.ReleaseComObject(e); }
     }
+
+    // Con los avisos andando, el control de volumen puede ser el mismo objeto que ellos tienen tomado: no se suelta.
+    static void Soltar(IAudioEndpointVolume v) { if (!AvisosDeAudio.Activos) Marshal.ReleaseComObject(v); }
 
     public static bool Leer(out float nivel, out bool mudo)
     {
@@ -1186,7 +1187,7 @@ static class Volumen
             var v = Abrir();
             if (v == null) return false;
             try { return v.GetMasterVolumeLevelScalar(out nivel) == 0 && v.GetMute(out mudo) == 0; }
-            finally { Marshal.ReleaseComObject(v); }
+            finally { Soltar(v); }
         }
         catch { return false; }
     }
@@ -1205,7 +1206,7 @@ static class Volumen
                 v.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, n + delta)), ref g);
                 if (delta > 0) v.SetMute(false, ref g);
             }
-            finally { Marshal.ReleaseComObject(v); }
+            finally { Soltar(v); }
         }
         catch { }
     }

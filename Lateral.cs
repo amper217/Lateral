@@ -651,7 +651,8 @@ partial class Barra : Window
     static bool muelleLento;                               // esta PC no da para 60 pasos por segundo: va a 30
     static readonly Stopwatch relojCarga = new Stopwatch();
     static long cpuCarga;
-    static int avisosMuelle;
+    static int avisosMuelle, vecesCargada;
+    static readonly Stopwatch desdeInicio = Stopwatch.StartNew();
     double estiradoArriba, estiradoAbajo;   // cuánto se estiró el fondo para que quepan los íconos crecidos
 
     Efecto NuevoEfecto(FrameworkElement el, bool icono)
@@ -685,8 +686,8 @@ partial class Barra : Window
     public static double AvanceDeMuelle(double ms) { return 1 - Math.Pow(0.7, Math.Max(4, Math.Min(100, ms)) / (1000.0 / 60)); }
 
     // ¿Va a 30? "carga" son los núcleos que Lateral ocupó mientras el muelle se movía. Pasa a 30 si a 60 ocupa más
-    // de 0.6 y vuelve a 60 solo si a 30 ocupa menos de 0.22 (lo que a 60 sería menos de la mitad de un núcleo).
-    public static bool MuelleLento(bool lento, double carga) { return lento ? carga >= 0.22 : carga > 0.6; }
+    // de 0.6 y vuelve a 60 cuando a 30 ocupa menos de un tercio de núcleo.
+    public static bool MuelleLento(bool lento, double carga) { return lento ? carga >= 0.33 : carga > 0.6; }
 
     void MedirCarga()
     {
@@ -695,6 +696,9 @@ partial class Barra : Window
         double carga = (cpu - cpuCarga) / 10000.0 / relojCarga.Elapsed.TotalMilliseconds;
         cpuCarga = cpu; relojCarga.Restart();
         bool lento = MuelleLento(muelleLento, carga);
+        // Para bajar hace falta verlo dos veces seguidas y ya pasado el arranque (que también gasta procesador).
+        if (lento && !muelleLento && (desdeInicio.ElapsedMilliseconds < 30000 || ++vecesCargada < 2)) return;
+        if (!lento) vecesCargada = 0;
         if (lento == muelleLento) return;
         muelleLento = lento;
         tEfecto.Interval = IntervaloDeMuelle(lento);
