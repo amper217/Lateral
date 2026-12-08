@@ -210,6 +210,48 @@ static partial class Pruebas
     }
 
     // El orden del panel de carpeta, sobre archivos de verdad con tamaños y fechas puestos a mano.
+    // El reproductor de Cenit: solo cuentas y nombres; nunca pausa ni cambia lo que suena de verdad.
+    static void ProbarMusica()
+    {
+        var p = PistaDeMuestra();
+        var t0 = DateTimeOffset.Now;
+        p.Actualizado = t0;
+        Ok(Musica.PosicionAhora(p, t0.AddSeconds(10)) == TimeSpan.FromSeconds(82), "sonando, el avance suma lo que pasó desde el último aviso de la app");
+        p.Suena = false;
+        Ok(Musica.PosicionAhora(p, t0.AddSeconds(10)) == TimeSpan.FromSeconds(72), "en pausa no avanza");
+        p.Suena = true; p.Actualizado = new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        Ok(Musica.PosicionAhora(p, t0) == TimeSpan.FromSeconds(72), "una app que no manda la hora del aviso no hace saltar la barra");
+        p.Actualizado = t0; p.Posicion = TimeSpan.FromSeconds(220);
+        Ok(Musica.PosicionAhora(p, t0.AddSeconds(30)) == p.Duracion, "y nunca pasa del final");
+        Ok(BarraSuperior.Duracion(TimeSpan.FromSeconds(72)) == "1:12" && BarraSuperior.Duracion(TimeSpan.FromSeconds(3725)) == "1:02:05" && BarraSuperior.Duracion(TimeSpan.FromSeconds(-3)) == "0:00",
+            "los tiempos se escriben 1:12 y 1:02:05");
+        Ok(Musica.AppDe("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify").Nombre.StartsWith("Spotify"), "una app de la Tienda se nombra por su paquete");
+        Ok(Musica.AppDe("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic").Nombre.Length > 0 && Musica.AppDe("").Nombre == "", "y una sin nada no truena");
+        Ok(Musica.AppDe("308046B0AF4A39CB").Nombre.StartsWith("Firefox"), "Firefox se reconoce por su número");
+        string que = "sin leer";
+        try
+        {
+            var tarea = Musica.Ahora(true);
+            var fin = DateTime.Now.AddSeconds(5);
+            while (!tarea.IsCompleted && DateTime.Now < fin) Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            que = !tarea.IsCompleted ? "tardó" : tarea.IsFaulted ? "error: " + tarea.Exception.InnerException.Message : tarea.Result == null ? "nada suena" : "algo suena";
+            if (que == "algo suena")
+            {
+                var pista = tarea.Result;
+                var app = Musica.AppDe(pista.App);
+                var tp = Musica.Portada(pista, 168);
+                fin = DateTime.Now.AddSeconds(5);
+                while (!tp.IsCompleted && DateTime.Now < fin) Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                var img = tp.IsCompleted && !tp.IsFaulted ? tp.Result : null;
+                que += string.Format(" en «{0}»{1}, {2}, {3}", app.Nombre, app.Ventana != IntPtr.Zero ? " con ventana" : "",
+                    img == null ? "sin portada" : "portada " + img.PixelWidth + "x" + img.PixelHeight,
+                    pista.Duracion.TotalSeconds >= 1 ? "dura " + BarraSuperior.Duracion(pista.Duracion) : "sin duración");
+            }
+        }
+        catch (Exception ex) { que = "excepción: " + ex.Message; }
+        Ok(!que.StartsWith("excepción") && !que.StartsWith("error"), "lo que suena de verdad se lee sin tocarlo (" + que + ")");
+    }
+
     // Lo que se hizo para gastar menos.
     static void ProbarConsumo()
     {
@@ -458,6 +500,7 @@ static partial class Pruebas
             ProbarTopes(dir);
             ProbarOrdenDeCarpeta(dir);
             ProbarConsumo();
+            ProbarMusica();
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -660,6 +703,22 @@ static partial class Pruebas
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_general.png"));
             }
+            {
+                // El reproductor de Cenit con una canción de mentira, en un estilo oscuro y uno claro.
+                T.Idioma = "es";
+                var fila = new StackPanel { Orientation = Orientation.Horizontal };
+                foreach (var estilo in new[] { "rgb", "cristal_blanco" })
+                {
+                    var b = new Barra(new Config(apps.Dir) { Estilo = estilo, Idioma = "es" }, apps, true);
+                    var sup = new BarraSuperior(b, true);
+                    var caja = sup.ArmarReproductor();
+                    sup.MostrarPista(PistaDeMuestra(), DateTimeOffset.Now);
+                    sup.MostrarApp(new Musica.App { Nombre = "Reproductor" });
+                    sup.MostrarPortada(PortadaDeMuestra());
+                    fila.Children.Add(new Border { Margin = new Thickness(10), Child = caja });
+                }
+                Guardar(Fondo(fila, "rgb"), Path.Combine(dir, "vista_reproductor.png"));
+            }
             T.Idioma = "auto";
             res.Add("vistas en " + dir);
         }
@@ -778,6 +837,34 @@ static partial class Pruebas
         var g = new LinearGradientBrush(Color.FromRgb(0x1E, 0x3A, 0x5F), Color.FromRgb(0x6B, 0x3F, 0x6E), 20);
         if (estilo == "claro") g = new LinearGradientBrush(Color.FromRgb(0x5B, 0x8F, 0xC9), Color.FromRgb(0xC9, 0x9B, 0xB8), 20);
         return new Border { Background = g, Child = contenido };
+    }
+
+    // Una canción de mentira para la vista previa y las pruebas del reproductor (nunca toca lo que suena de verdad).
+    public static Musica.Pista PistaDeMuestra()
+    {
+        return new Musica.Pista
+        {
+            Titulo = "Un título larguísimo de canción que antes se comía media Cenit (versión extendida en vivo)",
+            Artista = "Artista de ejemplo", Album = "Álbum de ejemplo", Suena = true,
+            Duracion = TimeSpan.FromSeconds(225), Posicion = TimeSpan.FromSeconds(72), Actualizado = DateTimeOffset.Now,
+            PuedeAnterior = true, PuedeSiguiente = true, PuedePausar = true, PuedeAleatorio = true, PuedeRepetir = true, PuedeBuscar = true,
+            Aleatorio = true, Repetir = 2
+        };
+    }
+
+    static BitmapSource PortadaDeMuestra()
+    {
+        var dv = new DrawingVisual();
+        using (var g = dv.RenderOpen())
+        {
+            g.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x5A, 0x6B, 0xFF), Color.FromRgb(0xC2, 0x3B, 0xFF), 45), null, new Rect(0, 0, 168, 168));
+            g.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)), null, new Point(84, 84), 46, 46);
+            g.DrawEllipse(new SolidColorBrush(Color.FromArgb(0xA0, 20, 20, 40)), null, new Point(84, 84), 12, 12);
+        }
+        var r = new RenderTargetBitmap(168, 168, 96, 96, PixelFormats.Pbgra32);
+        r.Render(dv);
+        r.Freeze();
+        return r;
     }
 
     public static void Guardar(FrameworkElement v, string ruta)
@@ -1320,6 +1407,15 @@ partial class Barra
         ok(!sup.Ve("ocultos") && !sup.Ve("salida"), "los íconos ocultos y el botón de audio se pueden apagar");
         Cfg.SupOcultos = true; Cfg.SupAudio = true; sup.Aplicar();
         ok(sup.Ve("portapapeles"), "el botón del portapapeles viene encendido");
+        Cfg.SupMusica = true; sup.Aplicar();
+        ok(sup.MusicaAncho == BarraSuperior.AnchoMusica, "el título de la música tiene tope de ancho: no se monta sobre lo del centro");
+        sup.AbrirReproductor();
+        ok(sup.ReproAbierto && sup.RelojReproAndando, "clic en la música abre el reproductor y lo va leyendo");
+        ok(sup.MostrarPista(Pruebas.PistaDeMuestra(), DateTimeOffset.Now) && !sup.MostrarPista(null, DateTimeOffset.Now) && sup.MostrarPista(Pruebas.PistaDeMuestra(), DateTimeOffset.Now),
+            "el reproductor muestra una canción, «No está sonando nada» y otra vez la canción");
+        sup.CerrarReproductor();
+        ok(!sup.ReproAbierto && !sup.RelojReproAndando, "cerrado no queda nada andando");
+        Cfg.SupMusica = false; sup.Aplicar();
         Cfg.SupPortapapeles = false; sup.Aplicar();
         ok(!sup.Ve("portapapeles"), "y se puede apagar");
         Cfg.SupPortapapeles = true; sup.Aplicar();

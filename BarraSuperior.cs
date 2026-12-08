@@ -159,6 +159,7 @@ partial class BarraSuperior : Window
         {
             tReloj.Stop(); tSistema.Stop(); tRecursos.Stop(); tEsconder.Stop();
             DejarPortapapeles();
+            CerrarReproductor();
             if (vidrio != null) vidrio.Quitar();
             if (Actual == this) Actual = null;
             if (prueba) return;
@@ -175,7 +176,7 @@ partial class BarraSuperior : Window
         // Esconderse sola: queda una franja de 2 px arriba; sale al llegar con el mouse.
         MouseEnter += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && escondida) { escondida = false; if (!prueba) Colocar(); AlVolverAVerse(); } };
         MouseLeave += (s, e) => { if (Cfg.CenitEsconder && !escondida) tEsconder.Start(); };
-        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver && !ClipAbierto) { escondida = true; if (!prueba) Colocar(); } };
+        tEsconder.Tick += (s, e) => { tEsconder.Stop(); if (Cfg.CenitEsconder && !IsMouseOver && !ClipAbierto && !ReproAbierto) { escondida = true; if (!prueba) Colocar(); } };
         MouseRightButtonUp += (s, e) =>
         {
             e.Handled = true;
@@ -203,18 +204,18 @@ partial class BarraSuperior : Window
         pIzq = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 0, 0, 0) };
         pCentro = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         pDer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
-        // Música: lo que suena; clic en el texto pausa o sigue, la flecha pasa a la siguiente.
-        musicaTexto = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280 };
+        // Música: el título (corto, no se monta sobre lo del centro) y la pausa. Clic en el título: el reproductor (CenitMusica.cs).
+        musicaTexto = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = AnchoMusica };
         musicaPausa = Glifo("");
-        var siguiente = Glifo("");
-        siguiente.Margin = new Thickness(8, 0, 0, 0);
-        siguiente.Cursor = Cursors.Hand;
-        siguiente.MouseLeftButtonUp += (s, e) => { e.Handled = true; Musica.Siguiente(); Dispatcher.BeginInvoke((Action)PonerMusica, DispatcherPriority.Background); };
+        musicaPausa.Cursor = Cursors.Hand;
+        musicaPausa.Padding = new Thickness(4, 2, 2, 2);
+        musicaPausa.Background = Brushes.Transparent;   // que el clic caiga en todo el botón, no solo en el trazo
+        musicaPausa.MouseLeftButtonUp += (s, e) => { e.Handled = true; Musica.PausarOSeguir(); Despues(300, PonerMusica); };
         var nota = Glifo("");
         nota.Margin = new Thickness(0, 0, 7, 0);
         var mp = new StackPanel { Orientation = Orientation.Horizontal };
-        mp.Children.Add(nota); mp.Children.Add(musicaTexto); mp.Children.Add(new Border { Width = 8 }); mp.Children.Add(musicaPausa); mp.Children.Add(siguiente);
-        musica = Pieza(mp, () => { Musica.PausarOSeguir(); Despues(300, PonerMusica); });
+        mp.Children.Add(nota); mp.Children.Add(musicaTexto); mp.Children.Add(new Border { Width = 6 }); mp.Children.Add(musicaPausa);
+        musica = Pieza(mp, AbrirReproductor);
         musica.Margin = new Thickness(2, 3, 10, 3);
 
         // Lo que gasta la PC. Clic: el Administrador de tareas.
@@ -866,65 +867,15 @@ partial class BarraSuperior : Window
         {
             var m = await Musica.Ahora();
             if (m == null || string.IsNullOrEmpty(m.Titulo)) { musica.Visibility = Visibility.Collapsed; return; }
-            musicaTexto.Text = string.IsNullOrEmpty(m.Artista) ? m.Titulo : m.Artista + " — " + m.Titulo;
+            musicaTexto.Text = m.Titulo;   // solo el título: el artista y lo demás van en el reproductor
             musicaPausa.Text = m.Suena ? "" : "";
-            musica.ToolTip = (m.Suena ? T.X("Clic para pausar", "Click to pause") : T.X("Clic para seguir", "Click to play"));
+            musica.ToolTip = (string.IsNullOrEmpty(m.Artista) ? m.Titulo : m.Artista + " — " + m.Titulo) + Environment.NewLine + T.X("Clic: el reproductor", "Click: the player");
+            musicaPausa.ToolTip = m.Suena ? T.X("Pausar", "Pause") : T.X("Seguir", "Play");
             musica.Visibility = Cfg.SupMusica ? Visibility.Visible : Visibility.Collapsed;
         }
         catch { musica.Visibility = Visibility.Collapsed; }
         finally { buscandoMusica = false; }
     }
-}
-
-// La música o el video que suena (lo que Windows muestra con las teclas multimedia).
-static class Musica
-{
-    public class Pista { public string Titulo, Artista; public bool Suena; }
-    static Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager gestor;
-    static bool sinSoporte;
-
-    // Espera una operación de Windows (WinRT) sin AsTask, que en .NET Framework pide el Windows.winmd completo.
-    static Task<T> Esperar<T>(Windows.Foundation.IAsyncOperation<T> op)
-    {
-        var tcs = new TaskCompletionSource<T>();
-        op.Completed = (o, estado) =>
-        {
-            try
-            {
-                if (estado == Windows.Foundation.AsyncStatus.Completed) tcs.TrySetResult(o.GetResults());
-                else tcs.TrySetException(new Exception("WinRT: " + estado));
-            }
-            catch (Exception ex) { tcs.TrySetException(ex); }
-        };
-        return tcs.Task;
-    }
-
-    static async Task<Windows.Media.Control.GlobalSystemMediaTransportControlsSession> Sesion()
-    {
-        if (sinSoporte) return null;
-        try
-        {
-            if (gestor == null) gestor = await Esperar(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-            return gestor.GetCurrentSession();
-        }
-        catch (Exception ex) { sinSoporte = true; Barra.Log("música: no disponible (" + ex.Message + ")"); return null; }
-    }
-
-    public static async Task<Pista> Ahora()
-    {
-        var s = await Sesion();
-        if (s == null) return null;
-        var p = await Esperar(s.TryGetMediaPropertiesAsync());
-        var info = s.GetPlaybackInfo();
-        return new Pista
-        {
-            Titulo = p == null ? null : p.Title, Artista = p == null ? null : p.Artist,
-            Suena = info != null && info.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
-        };
-    }
-
-    public static async void PausarOSeguir() { try { var s = await Sesion(); if (s != null) await Esperar(s.TryTogglePlayPauseAsync()); } catch { } }
-    public static async void Siguiente() { try { var s = await Sesion(); if (s != null) await Esperar(s.TrySkipNextAsync()); } catch { } }
 }
 
 // Wi-Fi, cable o nada: la conexión que tiene puerta de enlace.
