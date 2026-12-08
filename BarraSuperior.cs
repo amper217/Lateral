@@ -515,6 +515,7 @@ partial class BarraSuperior : Window
     void Mostrarse(bool si)
     {
         if (si == (Visibility == Visibility.Visible)) return;
+        if (si) Topes.Despertar();
         Visibility = si ? Visibility.Visible : Visibility.Hidden;
         if (!si) { if (vidrio != null) vidrio.Quitar(); if (panelClip != null) panelClip.IsOpen = false; }
         else Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); }));

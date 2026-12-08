@@ -155,6 +155,7 @@ static class MenuShell
             info.lpVerbW = (IntPtr)(cmd - (int)PRIMERO);
             info.nShow = 1;   // SW_SHOWNORMAL
             info.x = p.X; info.y = p.Y;
+            Topes.Despertar(60000);   // lo que el menú haga (pegar, borrar, comprimir) corre dentro de Lateral: un minuto sin reposo
             menu.InvokeCommand(ref info);
             vivo = menu;
             return verbo;

@@ -112,6 +112,70 @@ static partial class Pruebas
         Ok(Volumen.Leer(out n1, out m1) == habia && Salidas.Lista().Count == salidas && !AvisosDeAudio.Activos, "y al soltarlos, también");
     }
 
+    // Los topes de consumo: las cuentas, el ajuste, y puestos de verdad sobre este mismo proceso de prueba.
+    static void ProbarTopes(string dir)
+    {
+        Ok(Topes.Tasa(2, 12) == 1667 && Topes.Tasa(0.5, 2) == 2500 && Topes.Tasa(9, 4) == 10000 && Topes.Tasa(0.00001, 64) == 1 && Topes.Tasa(1, 0) == 10000,
+            "la tasa de procesador va en centésimas de % de toda la PC, entre 1 y 10000");
+        Ok(Topes.Red(12) == 2 && Topes.Red(4) == 2 && Topes.Red(2) == 1.5 && Topes.Red(1) == 0.75, "la red de seguridad son dos núcleos, o tres cuartos de la PC si tiene menos");
+        Ok(!Topes.TocaReiniciar(4, 5, 600, true, false) && Topes.TocaReiniciar(5, 5, 31, true, false), "el vigilante reinicia tras cinco minutos seguidos por encima");
+        Ok(!Topes.TocaReiniciar(9, 5, 600, false, false) && !Topes.TocaReiniciar(9, 5, 20, true, false), "pero nunca mientras la usas ni en su primera media hora");
+        Ok(!Topes.TocaReiniciar(9, 5, 300, true, true) && Topes.TocaReiniciar(9, 5, 361, true, true), "y si ya venía de un reinicio, espera seis horas: no entra en bucle");
+
+        File.Delete(Path.Combine(dir, "ajustes.txt")); File.Delete(Path.Combine(dir, "ajustes.txt.bak"));
+        var c = new Config(dir);
+        Ok(c.ConTopes, "de fábrica los topes van puestos");
+        c.ConTopes = false; c.Guardar();
+        Ok(!Config.Cargar(dir).ConTopes && File.ReadAllLines(Path.Combine(dir, "ajustes.txt")).Contains("topes=no"), "y «topes=no» en ajustes.txt los quita");
+        File.Delete(Path.Combine(dir, "ajustes.txt")); File.Delete(Path.Combine(dir, "ajustes.txt.bak"));
+
+        var este = Process.GetCurrentProcess();   // se guarda entero: si el recolector lo suelta, su identificador deja de valer
+        IntPtr yo = este.Handle;
+        long mem = Topes.MemoriaPropia();
+        Ok(mem > (5L << 20) && Math.Abs(mem - Process.GetCurrentProcess().PrivateMemorySize64) < (30L << 20), "el vigilante lee la memoria propia: " + (mem >> 20) + " MB");
+        Ok(!Topes.HayVentanaAjena(), "sin ventanas de Windows dentro de Lateral, nada impide el reposo");
+        IntPtr ajena = VentanaFalsa.Aqui();
+        Ok(Topes.HayVentanaAjena(), "una ventana de Windows dentro de Lateral (copiando archivos, Propiedades) lo impide");
+        VentanaFalsa.Quitar(ajena);
+        Ok(!Topes.HayVentanaAjena(), "y al cerrarse, ya no");
+
+        int ecoAntes = Topes.Eficiencia(yo);
+        Topes.Empezar();
+        try
+        {
+            bool cpu = Topes.Aceptados.Contains("procesador sí"), eco = Topes.Aceptados.Contains("eficiencia sí"), ram = Topes.Aceptados.Contains("memoria sí");
+            Ok(Topes.Puestos && !Topes.EnReposo, "recién puestos, Lateral está en uso; Windows aceptó: " + Topes.Aceptados);
+            Ok(!cpu || Topes.EstaDentro(yo), "Lateral queda dentro de su trabajo con el tope de procesador");
+            Ok(!eco || Topes.Eficiencia(yo) == 0, "en uso, sin modo eficiencia");
+            Topes.Poner(true);
+            Ok(Topes.EnReposo && (!eco || Topes.Eficiencia(yo) == 1), "en reposo, con modo eficiencia");
+            var bloques = new List<byte[]>();
+            for (int i = 0; i < 16; i++) { var b = new byte[10 << 20]; for (int j = 0; j < b.Length; j += 4096) b[j] = 1; bloques.Add(b); }
+            long fisica = Process.GetCurrentProcess().WorkingSet64;
+            Ok(!ram || fisica <= Topes.MemoriaEnReposo + (2L << 20), "en reposo la memoria física no pasa del tope aunque Lateral ocupe más: " + (fisica >> 20) + " MB de " + (Topes.MemoriaPropia() >> 20));
+            // Lo que Lateral abre no hereda nada: ni el trabajo, ni la eficiencia, ni la prioridad.
+            using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c pause") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true }))
+            {
+                System.Threading.Thread.Sleep(300);
+                bool dentro = Topes.EstaDentro(p.Handle);
+                int ecoHijo = Topes.Eficiencia(p.Handle);
+                var prio = p.PriorityClass;
+                try { p.Kill(); } catch { }
+                Ok(!dentro && ecoHijo != 1 && prio == ProcessPriorityClass.Normal, "un programa abierto con Lateral en reposo no hereda nada (dentro=" + dentro + ", eficiencia=" + ecoHijo + ", prioridad=" + prio + ")");
+            }
+            Topes.Despertar();
+            Ok(!Topes.EnReposo && (!eco || Topes.Eficiencia(yo) == 0), "al tocarla despierta al instante (reposo=" + Topes.EnReposo + ", eficiencia=" + Topes.Eficiencia(yo) + ")");
+            for (int k = 0; k < bloques.Count; k++) for (int j = 0; j < bloques[k].Length; j += 4096) bloques[k][j] = 2;
+            fisica = Process.GetCurrentProcess().WorkingSet64;
+            Ok(fisica > Topes.MemoriaEnReposo, "y en uso el tope de memoria física se quita (no hace paginar): " + (fisica >> 20) + " MB");
+            bloques.Clear();
+        }
+        finally { Topes.Terminar(); }
+        GC.Collect();
+        Ok(!Topes.Puestos && Topes.Eficiencia(yo) == ecoAntes && Process.GetCurrentProcess().PriorityClass == ProcessPriorityClass.Normal, "al salir todo queda como Windows lo dio (eficiencia " + ecoAntes + " -> " + Topes.Eficiencia(yo) + ")");
+        GC.KeepAlive(este);
+    }
+
     static void ProbarPortapapeles(string dir)
     {
         string antes = Portapapeles.Carpeta;
@@ -299,6 +363,7 @@ static partial class Pruebas
             ProbarActualizador(dir);
             ProbarPortapapeles(dir);
             ProbarAvisosDeAudio();
+            ProbarTopes(dir);
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -1393,6 +1458,7 @@ static partial class Pruebas
             b.Iniciar(true, false, false);
             b.Loaded += (s, e) => Barra.Despues(800, () =>
             {
+                Ok(!Topes.HayVentanaAjena() && !Barra.AlgunaOcupada(), "la barra en pantalla, sin tocarla, no impide el reposo (ni cuenta como ventana ajena ni como ocupada)");
                 try { b.Autoprueba(Ok, dir); b.PruebaCarpeta(Ok, dir); b.PruebaAjustes(Ok); }
                 catch (Exception ex) { Ok(false, "excepción: " + ex); }
                 // Los ajustes se guardan solos un instante después del último cambio.
@@ -1443,6 +1509,11 @@ static class VentanaFalsa
             System.Threading.Thread.Sleep(50);
         }
     }
+
+    // Una ventana de Windows (no de WPF) dentro de este mismo proceso, fuera de la pantalla.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    public static IntPtr Aqui() { return CreateWindowEx(0, "STATIC", "Lateral prueba", 0x80000000 | 0x10000000, -4000, -4000, 200, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); }
+    public static void Quitar(IntPtr h) { DestroyWindow(h); }
 
     public static IntPtr Crear(bool visible = false)
     {

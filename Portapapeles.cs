@@ -279,6 +279,7 @@ static class Portapapeles
         string mio = propio;
         var conocidas = new HashSet<string>(Items.Select(x => x.Huella));
         var disp = Dispatcher.CurrentDispatcher;
+        Topes.Ocupar();   // mientras se guarda, Lateral no está en reposo (en modo eficiencia tardaría más)
         var hilo = new Thread(() =>
         {
             string nombre = null;
@@ -302,7 +303,7 @@ static class Portapapeles
                 apartado = false;   // lo suelta el hilo de la interfaz
             }
             catch (Exception ex) { Barra.Log("portapapeles: no se pudo guardar la imagen: " + ex.Message); }
-            finally { if (apartado) lock (enCamino) enCamino.Remove(nombre); }
+            finally { if (apartado) lock (enCamino) enCamino.Remove(nombre); Topes.Soltar(); }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
         hilo.Start();
     }

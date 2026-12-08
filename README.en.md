@@ -23,6 +23,7 @@
 - **Stays out of the way:** it hides itself with full-screen games and videos on its display (not with maximized windows), and the Windows key brings it back.
 - **Microsoft Store apps** show their icon and open windows too.
 - **Lightweight:** no GPU, never steals focus, not in Alt+Tab. Hidden, the bar uses 0 % CPU: the colored border only animates while the bar is open, and Windows tells it when something changes (volume, windows, network) instead of it asking every second.
+- **Capped:** when you're not touching it, it enters Windows' efficiency mode and holds at most 120 MB of physical memory; it never uses more than two cores, and if something keeps burning more than it should (CPU or memory), it restarts itself. Apps you open from it inherit none of this. `topes=no` in `ajustes.txt` turns the caps off.
 
 | Details | Settings |
 |---|---|

@@ -381,8 +381,10 @@ partial class Barra
         var datos = new DataObject(DataFormats.FileDrop, new[] { ruta });
         Sostener(() =>
         {
+            Topes.Ocupar();
             try { DragDrop.DoDragDrop(celda, datos, DragDropEffects.Copy); }
             catch (Exception ex) { Log("arrastrar desde carpeta: " + ex.Message); }
+            finally { Topes.Soltar(); }
         });
         celda.Background = Brushes.Transparent;
     }

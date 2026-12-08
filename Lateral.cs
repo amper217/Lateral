@@ -97,12 +97,18 @@ partial class Barra : Window
             otra.Iniciar(false, false, false);
             otra.Show();
         }
+        // Los topes de consumo (Topes.cs) se ponen medio minuto después: el arranque no se frena.
+        Topes.Reiniciada = a0 == "--reiniciada";
+        if (cfg.ConTopes) Despues(Topes.EsperaInicial, Topes.Empezar);
         app.Run();
-        if (Actualizador.Reiniciar)
+        Topes.Terminar();
+        if (Actualizador.Reiniciar || Topes.Reiniciar)
         {
             try { unico.ReleaseMutex(); unico.Dispose(); unico = null; } catch { }
-            try { Process.Start(new ProcessStartInfo(Path.Combine(Dir, "Lateral.exe"), "--actualizada") { WorkingDirectory = Dir }); }
-            catch (Exception ex) { Log("error: no pude abrir la versión nueva: " + ex.Message); }
+            // La versión nueva siempre es Lateral.exe; el vigilante de los topes vuelve a abrir este mismo programa.
+            string exe = Actualizador.Reiniciar ? Path.Combine(Dir, "Lateral.exe") : Assembly.GetEntryAssembly().Location;
+            try { Process.Start(new ProcessStartInfo(exe, Actualizador.Reiniciar ? "--actualizada" : "--reiniciada") { WorkingDirectory = Dir }); }
+            catch (Exception ex) { Log("error: no pude volver a abrir Lateral: " + ex.Message); }
         }
         GC.KeepAlive(unico);
         return 0;
@@ -284,9 +290,11 @@ partial class Barra : Window
         MouseLeave += (s, e) => { tMostrar.Stop(); PedirEsconder(); };
         MouseRightButtonUp += (s, e) => { if (!e.Handled) { e.Handled = true; MenuGeneral(); } };
         AllowDrop = true;
-        DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { tEsconder.Stop(); tMostrar.Stop(); QuitarEfecto(); Mostrar(true); } };
+        // Un arrastre desde otro programa no pasa por el ratón de WPF: hay que despertar a mano.
+        DragEnter += (s, e) => { Topes.Despertar(); if (e.Data.GetDataPresent(DataFormats.FileDrop)) { tEsconder.Stop(); tMostrar.Stop(); QuitarEfecto(); Mostrar(true); } };
         DragOver += (s, e) =>
         {
+            Topes.Despertar();
             bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
             e.Effects = !ok ? DragDropEffects.None : (e.AllowedEffects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : DragDropEffects.Copy;
             e.Handled = true;
@@ -294,7 +302,7 @@ partial class Barra : Window
             if (ok && !franja) MostrarMarca(e.GetPosition(panel).Y);
         };
         DragLeave += (s, e) => { if (marca != null) marca.Visibility = Visibility.Collapsed; PedirEsconder(); };
-        Drop += (s, e) => Soltar(e);
+        Drop += (s, e) => { Topes.Despertar(10000); Soltar(e); };
 
         if (prueba) FueraDePantalla = true;
         SourceInitialized += (s, e) =>
@@ -1220,6 +1228,7 @@ partial class Barra : Window
     // ================================================================ ajustes
     public void AbrirAjustes()
     {
+        Topes.Despertar();
         if (Ajustes != null)
         {
             // Si quedó minimizada (p. ej. con «Mostrar escritorio»), Activate solo no la trae de vuelta.
@@ -1277,6 +1286,7 @@ partial class Barra : Window
 
     public void Mostrar(bool animar)
     {
+        Topes.Despertar();
         tMostrar.Stop(); tEsconder.Stop();
         if (abierta && !franja) return;
         abierta = true;
