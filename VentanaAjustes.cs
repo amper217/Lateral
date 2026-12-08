@@ -764,8 +764,11 @@ class VentanaAjustes : Window
         if (cfg.Carpetas == "barra")
         {
             Poner(c, Fila(T.X("Columnas del panel", "Panel columns"), Deslizador(3, 6, cfg.PanelColumnas, 1, v => v.ToString(), v => cfg.PanelColumnas = (int)v)));
-            Poner(c, Fila(T.X("Ordenar por", "Sort by"), Opciones(Barra.OrdenesDeCarpeta, Barra.TextosDeOrden(), cfg.PanelOrden, v => cfg.PanelOrden = v),
-                T.X("Las carpetas siempre van primero. También se cambia en el propio panel.", "Folders always come first. You can also change it in the panel itself.")));
+            Poner(c, Fila(T.X("Ordenar por", "Sort by"), Opciones(Barra.OrdenesDeCarpeta, Barra.TextosDeOrden(), cfg.PanelOrden, v => { cfg.PanelOrden = v; cfg.PanelInverso = false; }),
+                T.X("También se cambia en el propio panel; ahí un segundo clic lo invierte.", "You can also change it in the panel itself; a second click there reverses it.")));
+            Poner(c, Fila(T.X("Al revés", "Reversed"), Interruptor(cfg.PanelInverso, v => cfg.PanelInverso = v), Barra.TextoDeOrden(cfg.PanelOrden, cfg.PanelInverso)));
+            Poner(c, Fila(T.X("Carpetas primero", "Folders first"), Interruptor(cfg.PanelCarpetasPrimero, v => cfg.PanelCarpetasPrimero = v),
+                T.X("Apagado, carpetas y archivos van mezclados en el mismo orden.", "Off, folders and files are mixed in the same order.")));
             Poner(c, Fila(T.X("Mostrar archivos ocultos", "Show hidden files"), Interruptor(cfg.PanelOcultos, v => cfg.PanelOcultos = v)));
         }
     }

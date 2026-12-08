@@ -265,13 +265,7 @@ partial class Barra
         try
         {
             var ocultos = Cfg.PanelOcultos ? FileAttributes.System : FileAttributes.Hidden | FileAttributes.System;
-            var lista = new DirectoryInfo(dir).EnumerateFileSystemInfos().Where(f => (f.Attributes & ocultos) == 0)
-                .OrderBy(f => f is DirectoryInfo ? 0 : 1);
-            // Las carpetas siempre primero; luego por nombre, por fecha (lo más nuevo arriba) o por tipo.
-            if (Cfg.PanelOrden == "fecha") lista = lista.ThenByDescending(f => f.LastWriteTime);
-            else if (Cfg.PanelOrden == "tipo") lista = lista.ThenBy(f => f.Extension, StringComparer.OrdinalIgnoreCase);
-            else if (Cfg.PanelOrden == "tamano") lista = lista.ThenByDescending(f => f is FileInfo ? ((FileInfo)f).Length : 0);
-            todo = lista.ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            todo = OrdenarEntradas(new DirectoryInfo(dir).EnumerateFileSystemInfos().Where(f => (f.Attributes & ocultos) == 0), Cfg.PanelOrden, Cfg.PanelInverso, Cfg.PanelCarpetasPrimero);
         }
         catch (Exception ex)
         {
@@ -289,10 +283,82 @@ partial class Barra
             Aviso(string.Format(T.X("…y {0} más. Ábrela en el Explorador para verlos todos.", "…and {0} more. Open it in File Explorer to see them all."), todo.Count - CarpetaMaximo));
     }
 
-    // El orden se cambia aquí mismo, sin ir a Ajustes: una fila de opciones bajo el título.
+    // ---------------------------------------------------------------- el orden del panel
+    // Cuatro criterios, cada uno con su sentido natural (A→Z, lo más nuevo, A→Z, lo más grande) y al revés con
+    // un segundo clic; las carpetas van primero o mezcladas. Los nombres se comparan como el Explorador:
+    // «Foto 2» antes que «Foto 10», sin distinguir mayúsculas y con los acentos en su lugar.
+    // Ligero: la clave de cada nombre se calcula una sola vez (no en cada comparación).
     public static readonly string[] OrdenesDeCarpeta = { "nombre", "fecha", "tipo", "tamano" };
-    public static string[] TextosDeOrden() { return new[] { T.X("Nombre", "Name"), T.X("Más nuevo", "Newest"), T.X("Tipo", "Type"), T.X("Tamaño", "Size") }; }
+    public static string[] TextosDeOrden() { return new[] { T.X("Nombre", "Name"), T.X("Fecha", "Date"), T.X("Tipo", "Type"), T.X("Tamaño", "Size") }; }
 
+    // Lo que dice el criterio elegido, según su sentido.
+    public static string TextoDeOrden(string orden, bool inverso)
+    {
+        switch (orden)
+        {
+            case "fecha": return inverso ? T.X("Más viejo", "Oldest") : T.X("Más nuevo", "Newest");
+            case "tipo": return inverso ? T.X("Tipo Z→A", "Type Z→A") : T.X("Tipo A→Z", "Type A→Z");
+            case "tamano": return inverso ? T.X("Más chico", "Smallest") : T.X("Más grande", "Largest");
+            default: return inverso ? T.X("Nombre Z→A", "Name Z→A") : T.X("Nombre A→Z", "Name A→Z");
+        }
+    }
+
+    class Entrada { public FileSystemInfo F; public bool Dir; public System.Globalization.SortKey Nombre, Tipo; public long Tam, Fecha; }
+
+    public static List<FileSystemInfo> OrdenarEntradas(IEnumerable<FileSystemInfo> entradas, string orden, bool inverso, bool carpetasPrimero)
+    {
+        var ci = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        const System.Globalization.CompareOptions sinMayus = System.Globalization.CompareOptions.IgnoreCase;
+        bool porTipo = orden == "tipo";
+        var l = new List<Entrada>();
+        foreach (var f in entradas)
+        {
+            // Lo que se lee aquí ya vino con la lista de la carpeta: no se vuelve a preguntar al disco.
+            bool d = f is DirectoryInfo;
+            l.Add(new Entrada
+            {
+                F = f, Dir = d, Nombre = ci.GetSortKey(ClaveNatural(f.Name), sinMayus),
+                Tipo = porTipo ? ci.GetSortKey(d ? "" : f.Extension, sinMayus) : null,
+                Tam = d ? -1 : ((FileInfo)f).Length, Fecha = f.LastWriteTimeUtc.Ticks
+            });
+        }
+        l.Sort((a, b) =>
+        {
+            if (carpetasPrimero && a.Dir != b.Dir) return a.Dir ? -1 : 1;
+            int c;
+            switch (orden)
+            {
+                case "fecha": c = b.Fecha.CompareTo(a.Fecha); break;
+                case "tamano": c = b.Tam.CompareTo(a.Tam); break;
+                case "tipo": c = System.Globalization.SortKey.Compare(a.Tipo, b.Tipo); break;
+                default: c = System.Globalization.SortKey.Compare(a.Nombre, b.Nombre); break;
+            }
+            if (c != 0) return inverso ? -c : c;
+            return System.Globalization.SortKey.Compare(a.Nombre, b.Nombre);   // empate: por nombre, siempre A→Z
+        });
+        return l.Select(x => x.F).ToList();
+    }
+
+    // El nombre con cada número relleno de ceros a 20 cifras: así «2» queda antes que «10» al comparar texto.
+    public static string ClaveNatural(string n)
+    {
+        var sb = new System.Text.StringBuilder(n.Length + 20);
+        for (int i = 0; i < n.Length; )
+        {
+            if (n[i] < '0' || n[i] > '9') { sb.Append(n[i++]); continue; }
+            int j = i;
+            while (j < n.Length && n[j] >= '0' && n[j] <= '9') j++;
+            int k = i;
+            while (k < j - 1 && n[k] == '0') k++;   // sin los ceros de adelante: «007» y «7» valen lo mismo
+            if (j - k < 20) sb.Append('0', 20 - (j - k));
+            sb.Append(n, k, j - k);
+            i = j;
+        }
+        return sb.ToString();
+    }
+
+    // La fila de orden, bajo el título: los cuatro criterios (el elegido dice su sentido; otro clic lo invierte)
+    // y «Carpetas primero», que se prende y se apaga.
     void PintarOrden()
     {
         if (carpetaOrden == null) return;
@@ -303,27 +369,51 @@ partial class Barra
         {
             string v = OrdenesDeCarpeta[i];
             bool elegido = Cfg.PanelOrden == v;
-            var b = new Border
-            {
-                Padding = new Thickness(7, 2, 7, 3), CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, Background = elegido ? Pal.Resalte : Brushes.Transparent,
-                Child = new TextBlock { Text = textos[i], FontSize = 11, Foreground = elegido ? Pal.Texto : Pal.Tenue, FontWeight = elegido ? FontWeights.SemiBold : FontWeights.Normal }
-            };
-            if (!elegido)
-            {
-                b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
-                b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
-            }
-            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; OrdenarCarpeta(v); };
+            var b = Ficha(elegido ? TextoDeOrden(v, Cfg.PanelInverso) : textos[i], elegido, () => OrdenarCarpeta(v));
+            if (elegido) b.ToolTip = T.X("Clic otra vez para invertir", "Click again to reverse");
             carpetaOrden.Children.Add(b);
         }
+        var cp = Ficha((Cfg.PanelCarpetasPrimero ? "✓ " : "") + T.X("Carpetas primero", "Folders first"), Cfg.PanelCarpetasPrimero, () => CarpetasPrimero(!Cfg.PanelCarpetasPrimero));
+        cp.Margin = new Thickness(6, 0, 0, 0);
+        carpetaOrden.Children.Add(cp);
     }
 
+    Border Ficha(string texto, bool encendida, Action alClic)
+    {
+        var b = new Border
+        {
+            Padding = new Thickness(7, 2, 7, 3), CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, Background = encendida ? Pal.Resalte : Brushes.Transparent,
+            Child = new TextBlock { Text = texto, FontSize = 11, Foreground = encendida ? Pal.Texto : Pal.Tenue, FontWeight = encendida ? FontWeights.SemiBold : FontWeights.Normal }
+        };
+        if (!encendida)
+        {
+            b.MouseEnter += (s, e) => b.Background = Pal.Resalte;
+            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+        }
+        b.MouseLeftButtonUp += (s, e) => { e.Handled = true; alClic(); };
+        return b;
+    }
+
+    // Otro criterio: en su sentido natural. El mismo otra vez: al revés.
     public void OrdenarCarpeta(string orden)
     {
-        if (Cfg.PanelOrden == orden || Array.IndexOf(OrdenesDeCarpeta, orden) < 0) return;
-        Cfg.PanelOrden = orden;
+        if (Array.IndexOf(OrdenesDeCarpeta, orden) < 0) return;
+        if (Cfg.PanelOrden == orden) Cfg.PanelInverso = !Cfg.PanelInverso;
+        else { Cfg.PanelOrden = orden; Cfg.PanelInverso = false; }
+        Reordenado();
+    }
+
+    public void CarpetasPrimero(bool si)
+    {
+        if (Cfg.PanelCarpetasPrimero == si) return;
+        Cfg.PanelCarpetasPrimero = si;
+        Reordenado();
+    }
+
+    void Reordenado()
+    {
         tGuardar.Stop(); tGuardar.Start();
-        if (carpetaActual != null) LlenarCarpeta(carpetaActual);
+        if (carpetaActual != null) LlenarCarpeta(carpetaActual);   // vuelve arriba: lo primero del orden nuevo
         if (Ajustes != null) Ajustes.Rehacer();
     }
 

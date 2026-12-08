@@ -81,6 +81,8 @@ class Config
     public int PanelColumnas = 4;          // columnas del panel de carpeta (3 a 6)
     public string PanelOrden = "nombre";   // nombre, fecha (lo más nuevo primero), tipo o tamano (lo más grande primero)
     public bool PanelOcultos;              // muestra los archivos ocultos en el panel
+    public bool PanelInverso;              // el orden al revés (Z→A, lo más viejo, lo más chico)
+    public bool PanelCarpetasPrimero = true;   // las carpetas antes que los archivos, o mezcladas
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
     public bool Abiertas;                  // las apps abiertas que no están fijadas salen al final, como en la barra de tareas
@@ -192,6 +194,8 @@ class Config
             case "panelColumnas": if (int.TryParse(v, out n) && n >= 3 && n <= 6) PanelColumnas = n; break;
             case "panelOrden": if (v == "nombre" || v == "fecha" || v == "tipo" || v == "tamano") PanelOrden = v; break;
             case "panelOcultos": if (v == "si" || v == "no") PanelOcultos = v == "si"; break;
+            case "panelInverso": if (v == "si" || v == "no") PanelInverso = v == "si"; break;
+            case "panelCarpetasPrimero": if (v == "si" || v == "no") PanelCarpetasPrimero = v == "si"; break;
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
             case "abiertas": if (v == "si" || v == "no") Abiertas = v == "si"; break;
@@ -303,7 +307,7 @@ class Config
             "estilo=" + Estilo, "forma=" + Forma, "acento=" + Acento,
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
-            "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "desborde=" + Desborde,
+            "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "panelInverso=" + SiNo(PanelInverso), "panelCarpetasPrimero=" + SiNo(PanelCarpetasPrimero), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,

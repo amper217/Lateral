@@ -209,6 +209,45 @@ static partial class Pruebas
         GC.KeepAlive(este);
     }
 
+    // El orden del panel de carpeta, sobre archivos de verdad con tamaños y fechas puestos a mano.
+    static void ProbarOrdenDeCarpeta(string dir)
+    {
+        string c = Path.Combine(dir, "orden");
+        if (Directory.Exists(c)) Directory.Delete(c, true);
+        Directory.CreateDirectory(c);
+        var hace = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        Action<string, int, int> archivo = (nom, kb, dias) => { string r = Path.Combine(c, nom); File.WriteAllBytes(r, new byte[kb * 1024]); File.SetLastWriteTimeUtc(r, hace.AddDays(dias)); };
+        archivo("Foto 10.png", 30, 1); archivo("Foto 2.png", 5, 9); archivo("foto 1.png", 1, 3); archivo("Árbol.txt", 50, 2); archivo("zeta.csv", 2, 5);
+        Directory.CreateDirectory(Path.Combine(c, "Nueva")); Directory.SetLastWriteTimeUtc(Path.Combine(c, "Nueva"), hace.AddDays(20));
+        Directory.CreateDirectory(Path.Combine(c, "Antes")); Directory.SetLastWriteTimeUtc(Path.Combine(c, "Antes"), hace.AddDays(-5));
+        Func<string, bool, bool, string> orden = (o, inv, cp) => string.Join(" | ", Barra.OrdenarEntradas(new DirectoryInfo(c).EnumerateFileSystemInfos(), o, inv, cp).Select(f => f.Name));
+
+        string n = orden("nombre", false, true);
+        Ok(n == "Antes | Nueva | Árbol.txt | foto 1.png | Foto 2.png | Foto 10.png | zeta.csv", "por nombre como el Explorador: «Foto 2» antes que «Foto 10», sin mayúsculas y con los acentos en su lugar: " + n);
+        n = orden("nombre", true, true);
+        Ok(n == "Nueva | Antes | zeta.csv | Foto 10.png | Foto 2.png | foto 1.png | Árbol.txt", "un segundo clic lo pone Z→A (las carpetas siguen arriba): " + n);
+        n = orden("fecha", false, false);
+        Ok(n == "Nueva | Foto 2.png | zeta.csv | foto 1.png | Árbol.txt | Foto 10.png | Antes", "sin «Carpetas primero», por fecha van mezcladas: lo más nuevo, sea carpeta o archivo: " + n);
+        n = orden("fecha", true, true);
+        Ok(n == "Antes | Nueva | Foto 10.png | Árbol.txt | foto 1.png | zeta.csv | Foto 2.png", "y al revés, lo más viejo primero: " + n);
+        n = orden("tamano", false, false);
+        Ok(n == "Árbol.txt | Foto 10.png | Foto 2.png | zeta.csv | foto 1.png | Antes | Nueva", "por tamaño, del más grande al más chico; las carpetas (sin tamaño) al final si van mezcladas: " + n);
+        n = orden("tipo", false, true);
+        Ok(n == "Antes | Nueva | zeta.csv | foto 1.png | Foto 2.png | Foto 10.png | Árbol.txt", "por tipo, agrupado por extensión y dentro por nombre: " + n);
+        Ok(Barra.ClaveNatural("v1.10") .CompareTo(Barra.ClaveNatural("v1.9")) > 0 && Barra.ClaveNatural("007") == Barra.ClaveNatural("7"), "los números se comparan por su valor (1.10 después de 1.9; 007 igual que 7)");
+
+        // Una carpeta grande no traba el panel.
+        string g = Path.Combine(dir, "grande");
+        Directory.CreateDirectory(g);
+        for (int i = 0; i < 3000; i++) File.WriteAllBytes(Path.Combine(g, "archivo " + i + ".txt"), new byte[0]);
+        var sw = Stopwatch.StartNew();
+        var todos = Barra.OrdenarEntradas(new DirectoryInfo(g).EnumerateFileSystemInfos(), "nombre", false, true);
+        long ms = sw.ElapsedMilliseconds;
+        Ok(todos.Count == 3000 && todos[2].Name == "archivo 2.txt" && todos[10].Name == "archivo 10.txt" && ms < 400, "3000 archivos se leen y se ordenan en " + ms + " ms");
+        Directory.Delete(g, true);
+        Directory.Delete(c, true);
+    }
+
     static void ProbarPortapapeles(string dir)
     {
         string antes = Portapapeles.Carpeta;
@@ -397,6 +436,7 @@ static partial class Pruebas
             ProbarPortapapeles(dir);
             ProbarAvisosDeAudio();
             ProbarTopes(dir);
+            ProbarOrdenDeCarpeta(dir);
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -1432,14 +1472,20 @@ partial class Barra
         Cfg.PanelOrden = "nombre"; LlenarCarpeta(c);
         // El orden se cambia en el propio panel.
         var chips = carpetaOrden.Children.OfType<Border>().ToList();
-        ok(chips.Count == 4 && Pruebas.Buscar(carpetaOrden, "Ordenar:") != null, "el panel de la carpeta tiene su fila para ordenar");
+        ok(chips.Count == 5 && Pruebas.Buscar(carpetaOrden, "Ordenar:") != null && Pruebas.Buscar(carpetaOrden, "✓ Carpetas primero") != null, "el panel de la carpeta tiene su fila para ordenar, con «Carpetas primero»");
         chips[3].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
         var porTam = carpetaLista.Children.OfType<Border>().Select(x => (string)x.Tag).ToList();
         var tams = porTam.Where(File.Exists).Select(x => new FileInfo(x).Length).ToList();
         ok(Cfg.PanelOrden == "tamano" && Directory.Exists(porTam[0]) && tams.Count > 2 && Enumerable.Range(1, tams.Count - 1).All(i => tams[i - 1] >= tams[i]),
             "un clic en «Tamaño» ordena al momento: carpetas primero y luego del archivo más grande al más chico");
+        OrdenarCarpeta("tamano");
+        ok(Cfg.PanelOrden == "tamano" && Cfg.PanelInverso && Pruebas.Buscar(carpetaOrden, "Más chico") != null, "otro clic en el mismo lo invierte, y lo dice («Más chico»)");
         OrdenarCarpeta("fecha");
-        ok(Cfg.PanelOrden == "fecha" && CarpetaActual == c && CarpetaElementos == 8, "y se puede pasar a otro orden sin cerrar la carpeta");
+        ok(Cfg.PanelOrden == "fecha" && !Cfg.PanelInverso && CarpetaActual == c && CarpetaElementos == 8, "pasar a otro orden empieza en su sentido natural, sin cerrar la carpeta");
+        carpetaOrden.Children.OfType<Border>().Last().RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        var mezcla = carpetaLista.Children.OfType<Border>().Select(x => (string)x.Tag).ToList();
+        ok(!Cfg.PanelCarpetasPrimero && Pruebas.Buscar(carpetaOrden, "Carpetas primero") != null && mezcla.Count == 8, "«Carpetas primero» se apaga con un clic en el panel");
+        CarpetasPrimero(true);
         OrdenarCarpeta("nombre");
         ok(Cortable("brand_input.json").Contains("_​") && Cortable("miArchivo").Contains("​A"), "los nombres largos se parten en _ . - y en las mayúsculas, no a media palabra");
         var panel = carpeta.Child as FrameworkElement;
