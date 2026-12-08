@@ -119,7 +119,11 @@ class Config
     public int RetrasoMostrar = 150;       // ms con el mouse en la franja antes de abrirse (0 a 1000)
     public int RetrasoEsconder = 700;      // ms sin el mouse antes de esconderse (200 a 3000)
     public bool OcultarJuegos = true;      // se oculta con juegos y videos en pantalla completa
-    public string Animar = "siempre";      // borde: siempre, abierta, nunca
+    public string Animar = "abierta";      // borde: siempre, abierta, nunca
+    // Los ajustes guardados hasta la 1.4 no traen versión. 2: el borde de colores ya no se anima con la barra
+    // escondida (gastaba procesador sin parar) salvo que se elija «Siempre» en Ajustes.
+    public const int VersionActual = 2;
+    int versionLeida;
     public string Idioma = "auto";         // auto, es, en
     public bool Actualizar;                // actualización automática (apagada de inicio)
     public DateTime UltimaBusqueda = DateTime.MinValue;
@@ -154,6 +158,8 @@ class Config
         var c = new Config(dir, numero);
         var lineas = Archivo.Leer(c.ruta);
         if (lineas != null) foreach (var l in lineas) c.Linea(l);
+        // Al actualizar desde una versión anterior, «Siempre» (que era lo de fábrica) pasa a «Solo abierta».
+        if (lineas != null && c.versionLeida < 2 && c.Animar == "siempre") c.Animar = "abierta";
         if (c.CenitEstilo == "barra") c.CenitEstilo = c.Estilo;
         return c;
     }
@@ -237,6 +243,7 @@ class Config
             case "animar": if (v == "siempre" || v == "abierta" || v == "nunca") Animar = v; break;
             case "idioma": if (v == "auto" || v == "es" || v == "en") Idioma = v; break;
             case "actualizar": if (v == "si" || v == "no") Actualizar = v == "si"; break;
+            case "version": if (int.TryParse(v, out n)) versionLeida = n; break;
             case "ultimaBusqueda":
                 DateTime f;
                 if (DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out f)) UltimaBusqueda = f;
@@ -289,7 +296,8 @@ class Config
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
-            "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture)
+            "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture),
+            "version=" + VersionActual
         };
     }
 

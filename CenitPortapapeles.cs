@@ -35,7 +35,7 @@ partial class BarraSuperior
 
     void EscucharPortapapeles()
     {
-        if (!clipCargado) { clipCargado = true; Portapapeles.Cargar(); }
+        if (!clipCargado) { clipCargado = true; Portapapeles.Cargar(true); }
         AddClipboardFormatListener(hwnd);
         Portapapeles.Cambio += AlCambiarClip;
     }

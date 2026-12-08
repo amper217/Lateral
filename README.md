@@ -22,7 +22,7 @@
 - **Puede apartar su espacio** como la barra de tareas, para que las ventanas no queden debajo.
 - **Se quita del camino:** se oculta sola con juegos y videos en pantalla completa en su monitor (no con ventanas maximizadas), y la tecla Windows la vuelve a mostrar.
 - **Las apps de la Tienda de Microsoft** también muestran su ícono y sus ventanas abiertas.
-- **Ligera:** sin GPU, no roba el foco, fuera de Alt+Tab. Escondida gasta 0.02 % de CPU con el arcoíris y 0 % sin él.
+- **Ligera:** sin GPU, no roba el foco, fuera de Alt+Tab. Escondida, la barra gasta 0 % de CPU: el borde de colores solo se anima con la barra abierta, y Windows le avisa cuando algo cambia (volumen, ventanas, red) en vez de preguntarlo cada segundo.
 
 | Detalles | Ajustes |
 |---|---|

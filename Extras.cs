@@ -692,13 +692,64 @@ partial class Barra
     static DispatcherTimer tAbiertas;
     readonly List<KeyValuePair<Elemento, FrameworkElement>> puntos = new List<KeyValuePair<Elemento, FrameworkElement>>();
 
-    static void SeguirAbiertas()
+    // Windows avisa cuando se abre, se cierra o pasa al frente una ventana (lo mismo que escucha su barra de tareas):
+    // con eso los puntos y las apps abiertas se ponen al día al momento, sin recorrer todas las ventanas cada 1.5 s.
+    [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(IntPtr h);
+    static int msgVentanas;
+    static IntPtr ventanaDeAvisos;
+    static DispatcherTimer tPronto, tLuego;
+
+    void SeguirAbiertas()
     {
-        if (tAbiertas != null) return;
-        tAbiertas = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
-        tAbiertas.Tick += (s, e) => RevisarAbiertas();
+        if (ventanaDeAvisos == IntPtr.Zero && hwnd != IntPtr.Zero)
+        {
+            try
+            {
+                if (msgVentanas == 0) msgVentanas = Win.RegisterWindowMessage("SHELLHOOK");
+                if (msgVentanas != 0 && RegisterShellHookWindow(hwnd)) ventanaDeAvisos = hwnd;
+                else Log("ventanas: sin avisos de Windows, se revisan cada 1.5 s");
+            }
+            catch (Exception ex) { Log("ventanas: sin avisos de Windows (" + ex.Message + ")"); }
+        }
+        if (tAbiertas == null)
+        {
+            tAbiertas = new DispatcherTimer();
+            tAbiertas.Tick += (s, e) => RevisarAbiertas();
+            // Una ventana que aparece un poco después de abrirse (o cambia de título) se alcanza con un segundo vistazo.
+            tPronto = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            tPronto.Tick += (s, e) => { tPronto.Stop(); RevisarAbiertas(); };
+            tLuego = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            tLuego.Tick += (s, e) => { tLuego.Stop(); RevisarAbiertas(); };
+            RevisarAbiertas();
+        }
+        // Con avisos queda un repaso cada 10 s por si alguno se pierde; sin ellos, como antes.
+        tAbiertas.Interval = TimeSpan.FromMilliseconds(ventanaDeAvisos != IntPtr.Zero ? 10000 : 1500);
         tAbiertas.Start();
-        RevisarAbiertas();
+    }
+
+    // La barra que recibía los avisos se cerró: los toma otra, o se vuelve a revisar cada 1.5 s.
+    void DejarAbiertas()
+    {
+        if (ventanaDeAvisos != hwnd || hwnd == IntPtr.Zero) return;
+        try { DeregisterShellHookWindow(hwnd); } catch { }
+        ventanaDeAvisos = IntPtr.Zero;
+        foreach (var x in Todas) if (x != this && x.hwnd != IntPtr.Zero && !x.FueraDePantalla) { x.SeguirAbiertas(); return; }
+        if (tAbiertas != null) tAbiertas.Interval = TimeSpan.FromMilliseconds(1500);
+    }
+
+    // ¿Es un aviso de ventana abierta (1), cerrada (2), al frente (4, o 0x8004 en pantalla completa) o cambiada por otra (13)?
+    public static bool AvisoDeVentana(int codigo)
+    {
+        int c = codigo & 0x7FFF;
+        return c == 1 || c == 2 || c == 4 || c == 13;
+    }
+
+    static void AlAvisarVentana()
+    {
+        if (tPronto == null) return;
+        tPronto.Stop(); tPronto.Start();
+        tLuego.Stop(); tLuego.Start();
     }
 
     public static void RevisarAbiertas()

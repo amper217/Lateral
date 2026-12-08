@@ -22,7 +22,7 @@
 - **It can reserve its space** like the taskbar, so windows don't end up under it.
 - **Stays out of the way:** it hides itself with full-screen games and videos on its display (not with maximized windows), and the Windows key brings it back.
 - **Microsoft Store apps** show their icon and open windows too.
-- **Lightweight:** no GPU, never steals focus, not in Alt+Tab. Hidden, it uses 0.02 % CPU with the rainbow and 0 % without it.
+- **Lightweight:** no GPU, never steals focus, not in Alt+Tab. Hidden, the bar uses 0 % CPU: the colored border only animates while the bar is open, and Windows tells it when something changes (volume, windows, network) instead of it asking every second.
 
 | Details | Settings |
 |---|---|

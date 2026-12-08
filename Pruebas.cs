@@ -112,7 +112,13 @@ static partial class Pruebas
             var img = BitmapSource.Create(4, 3, 96, 96, PixelFormats.Bgra32, null, Enumerable.Repeat((byte)200, 4 * 4 * 3).ToArray(), 16);
             var ri = Portapapeles.DeImagen(img);
             Portapapeles.Agregar(ri);
+            Ok(ri.Imagen != null && File.Exists(ri.Imagen) && ri.Imagen.StartsWith(Portapapeles.CarpetaRecientes, StringComparison.OrdinalIgnoreCase) && ri.Mini != null,
+                "una imagen copiada va en PNG a recientes y en memoria solo queda la miniatura");
+            var completa = Portapapeles.ImagenCompleta(ri);
+            Ok(completa.PixelWidth == 4 && completa.PixelHeight == 3, "y se vuelve a leer completa al copiarla de nuevo");
             Portapapeles.Fijar(ri, true);
+            Ok(File.Exists(Path.Combine(dir, "portapapeles", Path.GetFileName(ri.Imagen))) && Directory.GetFiles(Portapapeles.CarpetaRecientes, "*.png").Length == 0,
+                "al fijarla su PNG pasa a la carpeta de lo fijado");
             Portapapeles.Agregar(Portapapeles.DeImagen(img));
             for (int i = 20; i < 40; i++) Portapapeles.Agregar(Portapapeles.DeTexto("más " + i));
             Ok(Portapapeles.Recientes.Count() == 10 && Portapapeles.Fijos.Count() == 2 && Portapapeles.Items.Contains(fijo), "lo fijado no se borra aunque copies mucho más");
@@ -123,12 +129,22 @@ static partial class Pruebas
             Portapapeles.Agregar(multi); Portapapeles.Fijar(multi, true);
             Portapapeles.Cargar();
             Ok(Portapapeles.Items.Count == 3 && Portapapeles.Items.All(x => x.Fijo) && Portapapeles.Items.Any(x => x.Texto == "texto 4")
-                && Portapapeles.Items.Any(x => x.Texto == "con\nsalto de línea y ñ") && Portapapeles.Items.Any(x => x.Tipo == "imagen" && x.Png != null && x.Mini != null),
+                && Portapapeles.Items.Any(x => x.Texto == "con\nsalto de línea y ñ") && Portapapeles.Items.Any(x => x.Tipo == "imagen" && x.Imagen != null && File.Exists(x.Imagen) && x.Mini != null),
                 "lo fijado (texto, imagen) se guarda y se vuelve a leer al abrir");
             Ok(File.ReadAllLines(Path.Combine(dir, "portapapeles.txt")).Last() == Archivo.Fin, "portapapeles.txt termina en # fin");
             var im = Portapapeles.Items.First(x => x.Tipo == "imagen");
             Portapapeles.Fijar(im, false);
-            Ok(Directory.GetFiles(Path.Combine(dir, "portapapeles"), "*.png").Length == 0, "al desfijar una imagen se borra su archivo");
+            Ok(Directory.GetFiles(Path.Combine(dir, "portapapeles"), "*.png").Length == 0 && File.Exists(im.Imagen) && Directory.GetFiles(Portapapeles.CarpetaRecientes, "*.png").Length == 1,
+                "al desfijar una imagen su archivo vuelve a recientes");
+            Portapapeles.BorrarRecientes();
+            Ok(Directory.GetFiles(Portapapeles.CarpetaRecientes, "*.png").Length == 0, "borrar recientes borra también sus imágenes del disco");
+            Portapapeles.Agregar(Portapapeles.DeImagen(img));
+            Portapapeles.AlSalir();
+            Ok(Directory.GetFiles(Portapapeles.CarpetaRecientes, "*.png").Length == 0, "al cerrar Lateral no queda ninguna imagen reciente en el disco");
+            Portapapeles.Agregar(Portapapeles.DeImagen(img));
+            Portapapeles.Cargar();
+            Ok(Directory.GetFiles(Portapapeles.CarpetaRecientes, "*.png").Length == 0 && Portapapeles.Items.All(x => x.Tipo != "imagen"), "y si quedó alguna (un cierre brusco), se borra al abrir");
+            Ok(Portapapeles.DeImagen(BitmapSource.Create(4000, 3, 96, 96, PixelFormats.Bgra32, null, new byte[4000 * 4 * 3], 16000)).Mini != null, "una imagen muy alargada también tiene miniatura");
             Portapapeles.Items.Clear();
             for (int i = 0; i < Portapapeles.MaxFijos; i++) { var r = Portapapeles.DeTexto("fijo " + i); Portapapeles.Agregar(r); Portapapeles.Fijar(r, true); }
             var extra = Portapapeles.DeTexto("uno más"); Portapapeles.Agregar(extra);
@@ -170,6 +186,27 @@ static partial class Pruebas
             // Restablecer.
             var c5 = Config.Cargar(dir); c5.UltimaBusqueda = new DateTime(2026, 1, 2); c5.Tamano = 40; c5.Restablecer();
             Ok(c5.Tamano == 52 && c5.Estilo == "rgb" && c5.UltimaBusqueda == new DateTime(2026, 1, 2), "restablecer vuelve a lo de fábrica (menos la última búsqueda)");
+
+            // El borde animado: de fábrica solo con la barra abierta; los ajustes de antes (sin versión) se pasan a eso.
+            Ok(new Config(dir).Animar == "abierta", "de fábrica el borde solo se anima con la barra abierta");
+            File.WriteAllLines(Path.Combine(dir, "ajustes.txt"), new[] { "estilo=rgb", "animar=siempre", Archivo.Fin });
+            var cAnim = Config.Cargar(dir);
+            Ok(cAnim.Animar == "abierta", "unos ajustes de una versión anterior con «Siempre» pasan a «Solo abierta»");
+            cAnim.Animar = "siempre"; cAnim.Guardar();
+            Ok(Config.Cargar(dir).Animar == "siempre" && File.ReadAllLines(Path.Combine(dir, "ajustes.txt")).Contains("version=" + Config.VersionActual), "y si después eliges «Siempre», se respeta");
+            File.WriteAllLines(Path.Combine(dir, "ajustes.txt"), new[] { "animar=nunca", Archivo.Fin });
+            Ok(Config.Cargar(dir).Animar == "nunca", "«Nunca» no se toca al actualizar");
+            File.Delete(Path.Combine(dir, "ajustes.txt")); File.Delete(Path.Combine(dir, "ajustes.txt.bak"));
+
+            // El muelle: avanza según el tiempo que pasó y baja de ritmo si la PC no alcanza.
+            Ok(Math.Abs(Barra.AvanceDeMuelle(1000.0 / 60) - 0.3) < 1e-9, "el muelle avanza 0.3 por cada cuadro de 60 por segundo");
+            Ok(Math.Abs(Barra.AvanceDeMuelle(2000.0 / 60) - (1 - 0.7 * 0.7)) < 1e-9, "un paso del doble de tiempo avanza lo mismo que dos pasos seguidos");
+            Ok(Barra.AvanceDeMuelle(100000) < 1 && Barra.AvanceDeMuelle(0) > 0, "y nunca se pasa de su destino ni se queda parado");
+            Ok(Barra.IntervaloDeMuelle(false).TotalMilliseconds >= 15 && Barra.IntervaloDeMuelle(true).TotalMilliseconds >= 30, "el muelle no pasa de unos 60 pasos por segundo (30 en una PC lenta)");
+            Ok(!Barra.MuelleLento(false, 0.35) && Barra.MuelleLento(false, 0.9) && Barra.MuelleLento(true, 0.45) && !Barra.MuelleLento(true, 0.15),
+                "baja a 30 si Lateral ocupa más de 0.6 de un núcleo y solo vuelve a 60 cuando le sobra");
+            Ok(Barra.AvisoDeVentana(1) && Barra.AvisoDeVentana(2) && Barra.AvisoDeVentana(4) && Barra.AvisoDeVentana(0x8004) && Barra.AvisoDeVentana(13) && !Barra.AvisoDeVentana(6) && !Barra.AvisoDeVentana(12),
+                "los avisos de ventana abierta, cerrada o al frente ponen al día los puntos; los demás no");
 
             // Apps: agregar, guardar y leer.
             var l = Lista.Cargar(dir);

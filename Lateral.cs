@@ -190,6 +190,7 @@ partial class Barra : Window
         saliendo = true;
         if (Ajustes != null) Ajustes.Close();
         foreach (var x in Todas.ToArray()) x.Close();
+        Portapapeles.AlSalir();
         if (Application.Current != null) Application.Current.Shutdown();
     }
 
@@ -268,8 +269,9 @@ partial class Barra : Window
         tGuardar.Tick += (s, e) => { tGuardar.Stop(); GuardarAjustes(); };
         tRevisar.Tick += (s, e) => RevisarActualizacion(false);
         // La papelera cambia de dibujo cuando se llena o se vacía.
-        var tPapelera = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        tPapelera.Tick += (s, e) => { if (papeleraImg != null && !FueraDePantalla) RevisarPapelera(); };
+        // Solo con la barra a la vista (preguntarlo cuesta unos 11 ms de procesador); al abrirse se revisa enseguida.
+        var tPapelera = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        tPapelera.Tick += (s, e) => { if (papeleraImg != null && !FueraDePantalla && abierta && !franja && !pantallaCompleta) RevisarPapelera(); };
         tPapelera.Start();
 
         MouseEnter += (s, e) =>
@@ -362,6 +364,7 @@ partial class Barra : Window
             Todas.Remove(this);
             if (Ajustes != null && Todas.Count == 0) Ajustes.Close();
             if (prueba) return;
+            DejarAbiertas();
             QuitarAtajo();
             if (Cfg.Numero == 1 && !saliendoSesion) BarraDeTareas.Devolver();
             if (Cfg.Numero == 1 && BarraSuperior.Actual != null) BarraSuperior.Actual.Close();
@@ -634,12 +637,21 @@ partial class Barra : Window
 
     // ================================================================ efecto muelle
     // El ícono bajo el mouse crece a ZoomMax y sobresale hacia la pantalla; los de junto crecen la mitad y los demás
-    // se apartan para que nada se encime. Se calcula con la altura del mouse y se acerca suave cuadro a cuadro;
-    // solo corre mientras se mueve algo (CompositionTarget.Rendering se suelta al llegar).
+    // se apartan para que nada se encime. Se calcula con la altura del mouse y se acerca suave paso a paso;
+    // solo corre mientras se mueve algo (su reloj se detiene al llegar).
+    // El reloj es propio y no el de cada cuadro del monitor: la barra se dibuja con el procesador, y así nunca pasa
+    // de unos 60 pasos por segundo (en un monitor de 144 Hz costaría más del doble). Si aun así la PC no alcanza,
+    // baja a 30. El avance se calcula con el tiempo que pasó: se mueve igual de rápido a cualquier ritmo.
     class Efecto { public FrameworkElement El; public ScaleTransform S; public TranslateTransform T; public bool Icono; }
     readonly List<Efecto> efectos = new List<Efecto>();
     double mouseY = double.NaN;
     bool efectoActivo;
+    DispatcherTimer tEfecto;
+    readonly Stopwatch relojEfecto = new Stopwatch();
+    static bool muelleLento;                               // esta PC no da para 60 pasos por segundo: va a 30
+    static readonly Stopwatch relojCarga = new Stopwatch();
+    static long cpuCarga;
+    static int avisosMuelle;
     double estiradoArriba, estiradoAbajo;   // cuánto se estiró el fondo para que quepan los íconos crecidos
 
     Efecto NuevoEfecto(FrameworkElement el, bool icono)
@@ -658,14 +670,42 @@ partial class Barra : Window
     {
         if (efectoActivo || vista) return;
         efectoActivo = true;
-        CompositionTarget.Rendering += PasoEfecto;
+        if (tEfecto == null) { tEfecto = new DispatcherTimer(DispatcherPriority.Render); tEfecto.Tick += PasoEfecto; }
+        tEfecto.Interval = IntervaloDeMuelle(muelleLento);
+        relojEfecto.Restart();
+        cpuCarga = Win.CpuDelProceso(); relojCarga.Restart();
+        tEfecto.Start();
+    }
+
+    // El reloj de Windows va de 15.6 en 15.6 ms: 15 ms son 64 pasos por segundo y 31 ms son 32.
+    public static TimeSpan IntervaloDeMuelle(bool lento) { return TimeSpan.FromMilliseconds(lento ? 31 : 15); }
+
+    // Cuánto se acerca cada cosa a su destino en un paso: 0.3 si pasó un cuadro de 60 por segundo, y lo mismo que
+    // varios pasos seguidos si pasó más tiempo.
+    public static double AvanceDeMuelle(double ms) { return 1 - Math.Pow(0.7, Math.Max(4, Math.Min(100, ms)) / (1000.0 / 60)); }
+
+    // ¿Va a 30? "carga" son los núcleos que Lateral ocupó mientras el muelle se movía. Pasa a 30 si a 60 ocupa más
+    // de 0.6 y vuelve a 60 solo si a 30 ocupa menos de 0.22 (lo que a 60 sería menos de la mitad de un núcleo).
+    public static bool MuelleLento(bool lento, double carga) { return lento ? carga >= 0.22 : carga > 0.6; }
+
+    void MedirCarga()
+    {
+        if (relojCarga.ElapsedMilliseconds < 700) return;
+        long cpu = Win.CpuDelProceso();
+        double carga = (cpu - cpuCarga) / 10000.0 / relojCarga.Elapsed.TotalMilliseconds;
+        cpuCarga = cpu; relojCarga.Restart();
+        bool lento = MuelleLento(muelleLento, carga);
+        if (lento == muelleLento) return;
+        muelleLento = lento;
+        tEfecto.Interval = IntervaloDeMuelle(lento);
+        if (++avisosMuelle <= 6) Log(string.Format(lento ? "muelle: la PC no alcanza 60 pasos por segundo (Lateral ocupa {0:N2} de un núcleo): baja a 30" : "muelle: vuelve a 60 pasos por segundo ({0:N2} de un núcleo)", carga));
     }
 
     // Vuelve todo a su tamaño al instante (al arrastrar o esconderse).
     void QuitarEfecto()
     {
         mouseY = double.NaN;
-        if (efectoActivo) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; }
+        if (efectoActivo) { tEfecto.Stop(); efectoActivo = false; }
         foreach (var ef in efectos) { ef.S.ScaleX = ef.S.ScaleY = 1; ef.T.Y = 0; Panel.SetZIndex(ef.El, 0); }
         Estirar(0, 0);
     }
@@ -682,7 +722,13 @@ partial class Barra : Window
         if (Pal != null && Pal.Vidrio) { raiz.UpdateLayout(); ActualizarVidrio(); }
     }
 
-    void PasoEfecto(object s, EventArgs e) { if (AplicarEfecto(SystemParameters.ClientAreaAnimation ? 0.3 : 1)) { CompositionTarget.Rendering -= PasoEfecto; efectoActivo = false; } }
+    void PasoEfecto(object s, EventArgs e)
+    {
+        double ms = relojEfecto.Elapsed.TotalMilliseconds;
+        relojEfecto.Restart();
+        if (AplicarEfecto(SystemParameters.ClientAreaAnimation ? AvanceDeMuelle(ms) : 1)) { tEfecto.Stop(); efectoActivo = false; }
+        else MedirCarga();
+    }
 
     // Mueve cada escala y desplazamiento una fracción "paso" hacia su destino. Devuelve true si ya todo llegó.
     public bool AplicarEfecto(double paso)
@@ -1230,7 +1276,7 @@ partial class Barra : Window
         tMostrar.Stop(); tEsconder.Stop();
         if (abierta && !franja) return;
         abierta = true;
-        if (franja) { franja = false; RecargarIconos(); Colocar(); }
+        if (franja) { franja = false; RecargarIconos(); Colocar(); if (papeleraImg != null) Despues(400, RevisarPapelera); }
         Ritmo();
         Deslizar(0, animar, 180, null);
     }
@@ -1458,6 +1504,7 @@ partial class Barra : Window
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
         if (msg == 0x0312 /* WM_HOTKEY */ && w.ToInt32() == IdAtajo) { AlternarTodas(); manejado = true; return IntPtr.Zero; }
+        if (msg == msgVentanas && msgVentanas != 0) { if (AvisoDeVentana(w.ToInt32())) AlAvisarVentana(); return IntPtr.Zero; }
         if (msg == msgAppBar && msgAppBar != 0)
         {
             int n = w.ToInt32();
@@ -2042,4 +2089,13 @@ static partial class Win
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(int msg, ref APPBARDATA d);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int estado);
     [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr proceso);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr proceso, out long creado, out long salio, out long kernel, out long usuario);
+
+    // El tiempo de procesador que lleva gastado Lateral, en unidades de 100 ns.
+    public static long CpuDelProceso()
+    {
+        long c, s, k, u;
+        return GetProcessTimes(GetCurrentProcess(), out c, out s, out k, out u) ? k + u : 0;
+    }
 }

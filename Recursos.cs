@@ -98,10 +98,18 @@ static class Recursos
         if (consulta != IntPtr.Zero && ++lecturasGpu % 240 == 0) CerrarGpu();
         if (consulta == IntPtr.Zero)
         {
-            if (PdhOpenQuery(null, IntPtr.Zero, out consulta) != 0) { consulta = IntPtr.Zero; return; }
-            if (PdhAddEnglishCounter(consulta, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out cMotor) != 0) cMotor = IntPtr.Zero;
-            if (PdhAddEnglishCounter(consulta, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out cVram) != 0) cVram = IntPtr.Zero;
-            PdhCollectQueryData(consulta);
+            // Cargarlos es pesado (sobre todo la primera vez): con prioridad baja para no quitarle procesador a nadie.
+            var hilo = System.Threading.Thread.CurrentThread;
+            var antes = hilo.Priority;
+            try
+            {
+                hilo.Priority = System.Threading.ThreadPriority.BelowNormal;
+                if (PdhOpenQuery(null, IntPtr.Zero, out consulta) != 0) { consulta = IntPtr.Zero; return; }
+                if (PdhAddEnglishCounter(consulta, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out cMotor) != 0) cMotor = IntPtr.Zero;
+                if (PdhAddEnglishCounter(consulta, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out cVram) != 0) cVram = IntPtr.Zero;
+                PdhCollectQueryData(consulta);
+            }
+            finally { hilo.Priority = antes; }
             if (!gpuCargadaAntes) { gpuCargadaAntes = true; GpuRecienCargada = true; }
             if (cVram != IntPtr.Zero) LeerVram(l);   // la memoria no necesita dos lecturas
             l.Gpu = ultimaGpu;

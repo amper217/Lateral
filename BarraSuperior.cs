@@ -63,6 +63,8 @@ partial class BarraSuperior : Window
     readonly FrameworkElement[] recPartes = new FrameworkElement[6];
     readonly TextBlock[] recValores = new TextBlock[6], recNombres = new TextBlock[6];
     readonly DispatcherTimer tRecursos = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+    public const int EsperaGpu = 20000;
+    static readonly Stopwatch desdeArranque = Stopwatch.StartNew();
     bool leyendoRecursos;
     readonly DispatcherTimer tReloj = new DispatcherTimer(), tSistema = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
     int vueltas;
@@ -126,12 +128,26 @@ partial class BarraSuperior : Window
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += AlCambiarPantallas;
             NetworkChange.NetworkAddressChanged += AlCambiarRed;
             NetworkChange.NetworkAvailabilityChanged += AlCambiarRed;
+            // Windows avisa cuando cambia el volumen, la salida de audio o la corriente: no hace falta preguntar cada segundo.
+            Microsoft.Win32.SystemEvents.PowerModeChanged += AlCambiarCorriente;
+            AvisosDeAudio.Volumen += AlCambiarVolumen;
+            AvisosDeAudio.Salida += AlCambiarSalida;
+            if (!AvisosDeAudio.Empezar()) Barra.Log("barra superior: sin avisos de audio, se pregunta cada 1.5 s");
         };
         Loaded += (s, e) =>
         {
             Aplicar();
             tReloj.Tick += (o, a) => PonerHora();
-            tSistema.Tick += (o, a) => { vueltas++; PonerVolumen(); if (vueltas % 4 == 0) { PonerRed(); PonerBateria(); PonerSalida(); } if (Cfg.SupMusica && vueltas % 2 == 0) PonerMusica(); };
+            tSistema.Tick += (o, a) =>
+            {
+                vueltas++;
+                // Con los avisos de Windows andando solo se repasa todo cada 30 s, por si alguno se perdió.
+                bool avisos = AvisosDeAudio.Activos;
+                if (!avisos) PonerVolumen();
+                if (!avisos && vueltas % 4 == 0) PonerSalida();
+                if (vueltas % 20 == 0) { PonerRed(); PonerBateria(); if (avisos) { PonerVolumen(); PonerSalida(); } }
+                if (Cfg.SupMusica && vueltas % 2 == 0) PonerMusica();
+            };
             PonerHora(); PonerVolumen(); PonerRed(); PonerBateria(); PonerSalida(); AlCambiarVentana();
             if (Cfg.SupMusica) PonerMusica();
             tRecursos.Tick += (o, a) => PonerRecursos();
@@ -149,6 +165,10 @@ partial class BarraSuperior : Window
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= AlCambiarPantallas;
             NetworkChange.NetworkAddressChanged -= AlCambiarRed;
             NetworkChange.NetworkAvailabilityChanged -= AlCambiarRed;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= AlCambiarCorriente;
+            AvisosDeAudio.Volumen -= AlCambiarVolumen;
+            AvisosDeAudio.Salida -= AlCambiarSalida;
+            AvisosDeAudio.Terminar();
             var d = Datos();
             Win.SHAppBarMessage(1 /* ABM_REMOVE */, ref d);
         };
@@ -454,6 +474,9 @@ partial class BarraSuperior : Window
 
     void AlCambiarPantallas(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => { if (hwnd != IntPtr.Zero) Colocar(); })); }
     void AlCambiarRed(object s, EventArgs e) { Recursos.OlvidarRedes(); Dispatcher.BeginInvoke((Action)PonerRed); }
+    void AlCambiarCorriente(object s, EventArgs e) { Dispatcher.BeginInvoke((Action)PonerBateria); }
+    void AlCambiarVolumen(float nivel, bool mudo) { PonerVolumen(true, nivel, mudo); }
+    void AlCambiarSalida() { PonerSalida(); PonerVolumen(); }
 
     IntPtr Mensajes(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool manejado)
     {
@@ -601,7 +624,12 @@ partial class BarraSuperior : Window
     void PonerVolumen()
     {
         float nivel; bool mudo;
-        if (!Volumen.Leer(out nivel, out mudo)) { volG.Text = ""; vol.ToolTip = T.X("Sin sonido", "No audio device"); return; }
+        PonerVolumen(Volumen.Leer(out nivel, out mudo), nivel, mudo);
+    }
+
+    void PonerVolumen(bool hay, float nivel, bool mudo)
+    {
+        if (!hay) { volG.Text = ""; vol.ToolTip = T.X("Sin sonido", "No audio device"); return; }
         volG.Text = GlifoVolumen(nivel, mudo);
         vol.ToolTip = mudo ? T.X("Silenciado", "Muted") : string.Format(T.X("Volumen {0} %  (rueda del mouse para cambiarlo)", "Volume {0}%  (mouse wheel to change it)"), (int)Math.Round(nivel * 100));
     }
@@ -757,6 +785,9 @@ partial class BarraSuperior : Window
     {
         var q = RecursosElegidos();
         if (leyendoRecursos || !q.Any(x => x) || (!prueba && Visibility != Visibility.Visible)) return;
+        // Los contadores de la tarjeta de video gastan unos 3 s de procesador la primera vez que se cargan:
+        // se dejan para cuando el arranque ya pasó (mientras, GPU y VRAM muestran una raya).
+        if (!prueba && desdeArranque.ElapsedMilliseconds < EsperaGpu) q[2] = q[3] = false;
         leyendoRecursos = true;
         try
         {
