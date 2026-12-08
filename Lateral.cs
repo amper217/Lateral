@@ -99,7 +99,7 @@ partial class Barra : Window
         }
         // Los topes de consumo (Topes.cs) se ponen medio minuto después: el arranque no se frena.
         Topes.Reiniciada = a0 == "--reiniciada";
-        if (cfg.ConTopes) Despues(Topes.EsperaInicial, Topes.Empezar);
+        Despues(Topes.EsperaInicial, Topes.Arrancar);
         app.Run();
         Topes.Terminar();
         if (Actualizador.Reiniciar || Topes.Reiniciar)

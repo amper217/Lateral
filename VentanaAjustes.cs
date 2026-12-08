@@ -108,7 +108,7 @@ class VentanaAjustes : Window
             case "cenit": sub = T.X("Una sola, arriba de la pantalla: la app de enfrente, el uso de la PC, la música y la hora.", "Just one, at the top of the screen: the app in front, PC usage, music and the time."); return "Cenit";
             case "posicion": sub = T.X("En qué orilla vive, en qué monitor y cuándo se esconde.", "Which edge it lives on, which display and when it hides."); return T.X("Dónde vive", "Where it lives");
             case "apps": sub = T.X("Lo que lleva y cómo se abren las carpetas.", "What it carries and how folders open."); return T.X("Qué lleva", "What it carries");
-            case "general": sub = T.X("Idioma, arranque y actualizaciones de todo Lateral.", "Language, startup and updates for all of Lateral."); return T.X("Todo Lateral", "All of Lateral");
+            case "general": sub = T.X("Idioma, arranque, actualizaciones y consumo de todo Lateral.", "Language, startup, updates and resource use for all of Lateral."); return T.X("Todo Lateral", "All of Lateral");
             default: sub = T.X("Estilo, forma, color e íconos.", "Style, shape, color and icons."); return T.X("Cómo se ve", "How it looks");
         }
     }
@@ -791,6 +791,45 @@ class VentanaAjustes : Window
         }), T.X("Una vez al día busca una versión nueva. Solo instala versiones firmadas por el autor.", "Once a day it looks for a new version. It only installs versions signed by the author.")));
         estadoActualizar = new TextBlock { Foreground = Pincel(A), Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         a.Children.Add(estadoActualizar);
+
+        // Los topes de consumo (Topes.cs): automáticos según la PC, o a mano. Cada cambio se aplica al momento.
+        var co = Grupo(pg, T.X("Consumo", "Resource use"));
+        Poner(co, Fila(T.X("Limitar el consumo", "Limit resource use"), Interruptor(pc.ConTopes, v => { pc.ConTopes = v; Topes.Aplicar(pc); }),
+            T.X("Lateral nunca gasta más de lo que diga aquí. Lo que abres desde ella no se limita.", "Lateral never uses more than what's set here. Apps you open from it aren't limited.")));
+        if (!pc.ConTopes) return;
+        int nuc = Environment.ProcessorCount;
+        long ram = Topes.RamDeLaPC();
+        var rec = Topes.Recomendado(ram, nuc);
+        Func<double, string> nucleos = n => n.ToString("0.#") + " " + (n == 1 ? T.X("núcleo", "core") : T.X("núcleos", "cores"));
+        Poner(co, Fila(T.X("Límites", "Limits"), Opciones(new[] { "auto", "mano" }, new[] { T.X("Automáticos", "Automatic"), T.X("A mano", "Manual") }, pc.TopesAMano ? "mano" : "auto", v =>
+        {
+            pc.TopesAMano = v == "mano";
+            // A mano se empieza desde lo recomendado para esta PC (lo que ya se había tocado se respeta).
+            if (pc.TopeMemoria < 0) pc.TopeMemoria = rec.MemoriaMB;
+            if (pc.TopeProcesador < 0) pc.TopeProcesador = rec.Decimas;
+            if (pc.VigiaMemoria < 0) pc.VigiaMemoria = rec.VigiaMB;
+            if (pc.VigiaProcesador < 0) pc.VigiaProcesador = rec.VigiaPct;
+            Topes.Aplicar(pc);
+        }), string.Format(T.X("Lo recomendado para esta PC ({0} GB de memoria, {1} núcleos lógicos): {2} MB en reposo y {3} como máximo; se reinicia sola si pasa de {4} MB o si en reposo gasta más de {5}.",
+            "Recommended for this PC ({0} GB of memory, {1} logical cores): {2} MB at rest and {3} at most; it restarts itself over {4} MB, or if it uses more than {5} at rest."),
+            Math.Round(ram / 1024.0), nuc, rec.MemoriaMB, nucleos(rec.Nucleos), rec.VigiaMB, nucleos(rec.VigiaPct / 100.0))));
+        if (!pc.TopesAMano) return;
+        string sinTope = T.X("sin tope", "no cap"), nunca = T.X("nunca", "never");
+        Poner(co, Fila(T.X("Modo eficiencia en reposo", "Efficiency mode at rest"), Interruptor(pc.TopeEficiencia, v => { pc.TopeEficiencia = v; Topes.Aplicar(pc); }),
+            T.X("Cuando no la tocas, Windows le baja la velocidad y la pasa a los núcleos de bajo consumo. Despierta al instante.", "When you're not touching it, Windows slows it down and moves it to the low-power cores. It wakes instantly.")));
+        Poner(co, Fila(T.X("Memoria física en reposo", "Physical memory at rest"), Deslizador(60, 320, pc.TopeMemoria == 0 ? 320 : pc.TopeMemoria, 20,
+            v => v >= 320 ? sinTope : v + " MB", v => { pc.TopeMemoria = v >= 320 ? 0 : (int)v; Topes.Aplicar(pc); }),
+            T.X("Lo más que puede tener en la RAM cuando no la tocas; el resto pasa al archivo de paginación. Muy bajo, tarda en despertar.", "The most it may keep in RAM when you're not touching it; the rest goes to the page file. Too low and it's slow to wake.")));
+        int tope = Math.Min(2 * nuc, 32);
+        Poner(co, Fila(T.X("Procesador como máximo", "CPU at most"), Deslizador(1, tope + 1, pc.TopeProcesador == 0 ? tope + 1 : pc.TopeProcesador / 5, 1,
+            v => v > tope ? sinTope : nucleos(v / 2.0), v => { pc.TopeProcesador = v > tope ? 0 : (int)v * 5; Topes.Aplicar(pc); }),
+            string.Format(T.X("De los {0} núcleos lógicos de esta PC. Es un tope duro: muy bajo, la barra se traba cuando lo alcanza.", "Out of this PC's {0} logical cores. It's a hard cap: too low and the bar stutters when it hits it."), nuc)));
+        Poner(co, Fila(T.X("Reiniciarse si la memoria pasa de", "Restart if memory goes over"), Deslizador(100, 650, pc.VigiaMemoria == 0 ? 650 : pc.VigiaMemoria, 50,
+            v => v >= 650 ? nunca : v + " MB", v => { pc.VigiaMemoria = v >= 650 ? 0 : (int)v; Topes.Aplicar(pc); }),
+            T.X("Cinco minutos seguidos por encima es una fuga. Se reinicia sola en reposo, como mucho cada seis horas; solo se pierde lo copiado sin fijar.", "Five minutes in a row above it means a leak. It restarts itself at rest, every six hours at most; only unpinned clipboard items are lost.")));
+        Poner(co, Fila(T.X("Reiniciarse si en reposo gasta más de", "Restart if at rest it uses more than"), Deslizador(1, 11, pc.VigiaProcesador == 0 ? 11 : pc.VigiaProcesador / 10, 1,
+            v => v > 10 ? nunca : nucleos(v / 10.0), v => { pc.VigiaProcesador = v > 10 ? 0 : (int)v * 10; Topes.Aplicar(pc); }),
+            T.X("Tres minutos seguidos, sin contar el borde animado.", "Three minutes in a row, not counting the animated border.")));
     }
 
     // El ícono de PowerShell sacado del programa (una vez).

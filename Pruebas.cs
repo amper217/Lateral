@@ -127,6 +127,19 @@ static partial class Pruebas
         Ok(c.ConTopes, "de fábrica los topes van puestos");
         c.ConTopes = false; c.Guardar();
         Ok(!Config.Cargar(dir).ConTopes && File.ReadAllLines(Path.Combine(dir, "ajustes.txt")).Contains("topes=no"), "y «topes=no» en ajustes.txt los quita");
+
+        // Los números: recomendados según la PC, o los que la persona puso a mano.
+        var r4 = Topes.Recomendado(3900, 2); var r8 = Topes.Recomendado(8100, 4); var r32 = Topes.Recomendado(32500, 12);
+        Ok(r4.MemoriaMB == 100 && r4.VigiaMB == 150 && r4.Decimas == 15 && r4.VigiaPct == 50 && r4.Eficiencia, "para 4 GB y 2 núcleos: 100 MB en reposo, 1.5 núcleos y reinicio a 150 MB");
+        Ok(r8.MemoriaMB == 120 && r8.VigiaMB == 200 && r8.Decimas == 20, "para 8 GB y 4 núcleos: 120 MB, 2 núcleos y reinicio a 200 MB");
+        Ok(r32.MemoriaMB == 120 && r32.VigiaMB == 250 && r32.Decimas == 20 && Topes.Recomendado(2000, 1).Decimas == 5, "para más memoria: 120 MB, 2 núcleos y reinicio a 250 MB; con un solo núcleo, medio");
+        var cm = new Config(dir);
+        Ok(Topes.De(cm, 3900, 2).VigiaMB == 150 && Topes.De(null, 8100, 4).MemoriaMB == 120, "en automático valen los recomendados");
+        cm.TopesAMano = true; cm.TopeMemoria = 80; cm.TopeProcesador = 0; cm.VigiaProcesador = 30; cm.TopeEficiencia = false;
+        cm.Guardar();
+        var vm = Topes.De(Config.Cargar(dir), 3900, 2);
+        Ok(vm.MemoriaMB == 80 && vm.Decimas == 0 && vm.VigiaPct == 30 && !vm.Eficiencia && vm.VigiaMB == 150, "a mano valen los de la persona (0 = sin ese tope), se guardan, y lo que no tocó sigue en lo recomendado");
+        File.Delete(Path.Combine(dir, "ajustes.txt")); File.Delete(Path.Combine(dir, "ajustes.txt.bak"));
         File.Delete(Path.Combine(dir, "ajustes.txt")); File.Delete(Path.Combine(dir, "ajustes.txt.bak"));
 
         var este = Process.GetCurrentProcess();   // se guarda entero: si el recolector lo suelta, su identificador deja de valer
@@ -152,7 +165,7 @@ static partial class Pruebas
             var bloques = new List<byte[]>();
             for (int i = 0; i < 16; i++) { var b = new byte[10 << 20]; for (int j = 0; j < b.Length; j += 4096) b[j] = 1; bloques.Add(b); }
             long fisica = Process.GetCurrentProcess().WorkingSet64;
-            Ok(!ram || fisica <= Topes.MemoriaEnReposo + (2L << 20), "en reposo la memoria física no pasa del tope aunque Lateral ocupe más: " + (fisica >> 20) + " MB de " + (Topes.MemoriaPropia() >> 20));
+            Ok(!ram || fisica <= ((long)Topes.Ahora.MemoriaMB << 20) + (2L << 20), "en reposo la memoria física no pasa del tope aunque Lateral ocupe más: " + (fisica >> 20) + " MB de " + (Topes.MemoriaPropia() >> 20));
             // Lo que Lateral abre no hereda nada: ni el trabajo, ni la eficiencia, ni la prioridad.
             using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c pause") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true }))
             {
@@ -167,7 +180,7 @@ static partial class Pruebas
             Ok(!Topes.EnReposo && (!eco || Topes.Eficiencia(yo) == 0), "al tocarla despierta al instante (reposo=" + Topes.EnReposo + ", eficiencia=" + Topes.Eficiencia(yo) + ")");
             for (int k = 0; k < bloques.Count; k++) for (int j = 0; j < bloques[k].Length; j += 4096) bloques[k][j] = 2;
             fisica = Process.GetCurrentProcess().WorkingSet64;
-            Ok(fisica > Topes.MemoriaEnReposo, "y en uso el tope de memoria física se quita (no hace paginar): " + (fisica >> 20) + " MB");
+            Ok(fisica > ((long)Topes.Ahora.MemoriaMB << 20), "y en uso el tope de memoria física se quita (no hace paginar): " + (fisica >> 20) + " MB");
             bloques.Clear();
         }
         finally { Topes.Terminar(); }
@@ -555,6 +568,17 @@ static partial class Pruebas
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_cenit.png"));
             }
+            {
+                // La página General con los topes de consumo puestos a mano.
+                T.Idioma = "es";
+                var rec = Topes.Recomendado(Topes.RamDeLaPC(), Environment.ProcessorCount);
+                var c = new Config(apps.Dir) { Estilo = "rgb", Idioma = "es", TopesAMano = true, TopeMemoria = rec.MemoriaMB, TopeProcesador = rec.Decimas, VigiaMemoria = rec.VigiaMB, VigiaProcesador = rec.VigiaPct };
+                var v = new VentanaAjustes(new Barra(c, apps, true));
+                var cont = v.Captura("general");
+                var marco = new Border { Background = v.Background, Width = 860, Height = 1050, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_general.png"));
+            }
             T.Idioma = "auto";
             res.Add("vistas en " + dir);
         }
@@ -915,6 +939,13 @@ partial class Barra
         ok(Pruebas.Buscar(v.Contenido, "Mostrar Cenit") == null, "Ajustes: Cenit ya no está en General");
         ok(Pruebas.Clic(v.Contenido, "English") && T.Ingles && v.Title == "Lateral — Settings", "Ajustes: cambia a inglés al momento");
         ok(Pruebas.Clic(v.Contenido, "Español") && !T.Ingles, "Ajustes: y de regreso a español");
+        var recTopes = Topes.Recomendado(Topes.RamDeLaPC(), Environment.ProcessorCount);
+        ok(Pruebas.Buscar(v.Contenido, "Limitar el consumo") != null && Pruebas.Buscar(v.Contenido, "Automáticos") != null && Pruebas.Buscar(v.Contenido, "Procesador como máximo") == null,
+            "Ajustes: General tiene los topes de consumo, automáticos de fábrica");
+        ok(Pruebas.Clic(v.Contenido, "A mano") && Cfg.TopesAMano && Cfg.TopeMemoria == recTopes.MemoriaMB && Cfg.TopeProcesador == recTopes.Decimas && Cfg.VigiaMemoria == recTopes.VigiaMB
+            && Pruebas.Buscar(v.Contenido, "Procesador como máximo") != null && Pruebas.Buscar(v.Contenido, "Memoria física en reposo") != null,
+            "Ajustes: «A mano» muestra cada valor y empieza desde lo recomendado para esta PC");
+        ok(Pruebas.Clic(v.Contenido, "Automáticos") && !Cfg.TopesAMano && Pruebas.Buscar(v.Contenido, "Procesador como máximo") == null, "Ajustes: y «Automáticos» los vuelve a guardar");
         v.IrA("barras");
         ok(Pruebas.Clic(v.Contenido, "Restablecer ajustes") && Cfg.Estilo == "neon", "Ajustes: restablecer pide un segundo clic");
         ok(Pruebas.Clic(v.Contenido, "¿Seguro?") && Cfg.Estilo == "rgb" && Cfg.Lado == "derecha" && Cfg.Tamano == 52, "Ajustes: con el segundo clic se restablece");

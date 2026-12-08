@@ -103,8 +103,13 @@ class Config
     // Forma y letra de Cenit.
     public bool CenitIsla, CenitNegritas, CenitEsconder;            // flotante con esquinas; letras en negritas; se esconde sola
     public int CenitRadio = 10, CenitAlto = 30, CenitLetra = 12, CenitLineaGrosor = 2;
-    // Los topes de consumo (Topes.cs). No está en la ventana de Ajustes: «topes=no» en ajustes.txt los quita.
-    public bool ConTopes = true;
+    // Los topes de consumo (Topes.cs; Ajustes > General > Consumo). Automáticos: según la memoria y los núcleos de la PC.
+    // A mano: -1 = todavía sin tocar (vale el recomendado), 0 = sin ese tope.
+    public bool ConTopes = true, TopesAMano, TopeEficiencia = true;
+    public int TopeMemoria = -1;        // MB de memoria física en reposo
+    public int TopeProcesador = -1;     // décimas de núcleo como máximo
+    public int VigiaMemoria = -1;       // MB propios: por encima se reinicia
+    public int VigiaProcesador = -1;    // % de un núcleo en reposo: por encima se reinicia
     public string CenitFuente = "Segoe UI", CenitLineaLugar = "abajo", CenitFecha = "dia";
     public static readonly string[] Fuentes = { "Segoe UI", "Segoe UI Variable Display", "Bahnschrift", "Cascadia Mono", "Consolas", "Georgia" };
     public static readonly string[] FormatosFecha = { "dia", "numero", "larga" };
@@ -227,6 +232,12 @@ class Config
             case "cenitNegritas": if (v == "si" || v == "no") CenitNegritas = v == "si"; break;
             case "cenitEsconder": if (v == "si" || v == "no") CenitEsconder = v == "si"; break;
             case "topes": if (v == "si" || v == "no") ConTopes = v == "si"; break;
+            case "topesAMano": if (v == "si" || v == "no") TopesAMano = v == "si"; break;
+            case "topeEficiencia": if (v == "si" || v == "no") TopeEficiencia = v == "si"; break;
+            case "topeMemoria": if (int.TryParse(v, out n) && n >= -1 && n <= 4096) TopeMemoria = n; break;
+            case "topeProcesador": if (int.TryParse(v, out n) && n >= -1 && n <= 2560) TopeProcesador = n; break;
+            case "vigiaMemoria": if (int.TryParse(v, out n) && n >= -1 && n <= 8192) VigiaMemoria = n; break;
+            case "vigiaProcesador": if (int.TryParse(v, out n) && n >= -1 && n <= 1000) VigiaProcesador = n; break;
             case "cenitRadio": if (int.TryParse(v, out n) && n >= 0 && n <= 16) CenitRadio = n; break;
             case "cenitAlto": if (int.TryParse(v, out n) && n >= 22 && n <= 44) CenitAlto = n; break;
             case "cenitLetra": if (int.TryParse(v, out n) && n >= 10 && n <= 16) CenitLetra = n; break;
@@ -296,7 +307,8 @@ class Config
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
-            "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "topes=" + SiNo(ConTopes), "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
+            "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "topes=" + SiNo(ConTopes), "topesAMano=" + SiNo(TopesAMano), "topeEficiencia=" + SiNo(TopeEficiencia), "topeMemoria=" + TopeMemoria,
+            "topeProcesador=" + TopeProcesador, "vigiaMemoria=" + VigiaMemoria, "vigiaProcesador=" + VigiaProcesador, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
             "esconder=" + SiNo(Esconder), "reservar=" + SiNo(Reservar), "retrasoMostrar=" + RetrasoMostrar, "retrasoEsconder=" + RetrasoEsconder,
             "ocultarJuegos=" + SiNo(OcultarJuegos), "animar=" + Animar, "idioma=" + Idioma,
             "actualizar=" + SiNo(Actualizar), "ultimaBusqueda=" + UltimaBusqueda.ToString("s", CultureInfo.InvariantCulture),
