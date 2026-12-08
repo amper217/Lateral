@@ -839,6 +839,19 @@ static partial class Pruebas
         return new Border { Background = g, Child = contenido };
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+    // Una ventana que no es de Lateral: el escritorio.
+    public static IntPtr Escritorio() { var h = GetShellWindow(); return h != IntPtr.Zero ? h : GetDesktopWindow(); }
+
+    // Deja correr lo pendiente (cierres, animaciones) un rato.
+    public static void Bombear(int ms)
+    {
+        var fin = DateTime.Now.AddMilliseconds(ms);
+        do { Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { })); System.Threading.Thread.Sleep(10); }
+        while (DateTime.Now < fin);
+    }
+
     // Una canción de mentira para la vista previa y las pruebas del reproductor (nunca toca lo que suena de verdad).
     public static Musica.Pista PistaDeMuestra()
     {
@@ -1628,8 +1641,24 @@ partial class Barra
         ok(global::Iconos.Automatico(e.Ruta, e.Icono) && ((Image)((StackPanel)facturas.Child).Children[0]).Source is DrawingImage,
             "las carpetas llevan el dibujo de Lateral, no el ícono de Windows");
         ok(!global::Iconos.Automatico(e.Ruta, "otro.png"), "un ícono puesto a mano se respeta");
+        Emergentes.SinGancho = true;   // se decide con ClicEn: los clics de verdad de quien usa la PC no cuentan
+        carpeta.StaysOpen = true;
+        Emergentes.ClicEn(Pruebas.Escritorio()); Pruebas.Bombear(300);
+        ok(CarpetaAbierta, "mientras sale el menú de Windows o se arrastra un archivo, un clic afuera no cierra la carpeta");
+        carpeta.StaysOpen = false;
         carpetaCerrar.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
         ok(!CarpetaAbierta && !menuAbierto && CarpetaActual == null, "al cerrarse, la barra puede volver a esconderse");
+        Menu(new List<KeyValuePair<string, Action>> { Op("Uno", () => { }), Op("Dos", () => { }) });
+        ok(menuAbierto, "el clic derecho abre su menú");
+        Emergentes.ClicEn(new System.Windows.Interop.WindowInteropHelper(this).Handle); Pruebas.Bombear(300);
+        ok(menuAbierto, "un clic en la propia barra no lo cierra por este lado (de eso ya se encarga la barra)");
+        Emergentes.ClicEn(Pruebas.Escritorio()); Pruebas.Bombear(400);
+        ok(!menuAbierto && !Emergentes.Escuchando, "un clic en el escritorio u otra app cierra el menú, y se deja de escuchar el mouse");
+        Emergentes.SinGancho = false;
+        Menu(new List<KeyValuePair<string, Action>> { Op("Uno", () => { }) });
+        bool escuchaba = Emergentes.Escuchando;
+        Emergentes.ClicEn(Pruebas.Escritorio()); Pruebas.Bombear(400);
+        ok(escuchaba && !menuAbierto && !Emergentes.Escuchando, "con el menú abierto se escucha el mouse de todo Windows; cerrado, ya no");
         var w = new Elemento { Nombre = "System32", Ruta = @"%WINDIR%\System32" };
         Apps.Agregar(w, 0); Aplicar(); Mostrar(false);
         AbrirCarpeta(w);

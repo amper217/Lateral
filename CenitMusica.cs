@@ -63,6 +63,7 @@ partial class BarraSuperior
             tRepro = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             tRepro.Tick += (s, e) => LlenarReproductor();
         }
+        Emergentes.CerrarAlClicFuera(panelRepro);
         portadaDe = null;
         LlenarReproductor();
         panelRepro.IsOpen = true;

@@ -75,6 +75,7 @@ partial class BarraSuperior
             StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, HorizontalOffset = -150
         };
         panelClip.Closed += (s, e) => { if (Cfg.CenitEsconder && !IsMouseOver) tEsconder.Start(); };
+        Emergentes.CerrarAlClicFuera(panelClip);
         LlenarPortapapeles();
         panelClip.IsOpen = true;
     }

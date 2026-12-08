@@ -1313,6 +1313,7 @@ partial class Barra : Window
         TextElement.SetFontFamily(pop.Child, new FontFamily("Segoe UI"));
         ((Border)pop.Child).Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.45 };
         pop.Closed += (s, e) => { menuAbierto = false; PedirEsconder(); };
+        Emergentes.CerrarAlClicFuera(pop);   // un clic en cualquier lugar de la pantalla lo cierra
         pop.PlacementTarget = this;
         pop.IsOpen = true;
     }

@@ -146,6 +146,7 @@ partial class Barra
         };
         carpeta = pop;
         pop.Closed += (s, ev) => FinCarpeta(pop);
+        Emergentes.CerrarAlClicFuera(pop);
         carpetaCaja.SizeChanged += (s, ev) => { ColocarCarpeta(); };
         LlenarCarpeta(RutaReal(e));
         marco.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
