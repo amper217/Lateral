@@ -186,6 +186,26 @@ static partial class Pruebas
         finally { Topes.Terminar(); }
         GC.Collect();
         Ok(!Topes.Puestos && Topes.Eficiencia(yo) == ecoAntes && Process.GetCurrentProcess().PriorityClass == ProcessPriorityClass.Normal, "al salir todo queda como Windows lo dio (eficiencia " + ecoAntes + " -> " + Topes.Eficiencia(yo) + ")");
+        // Lo que hace la ventana de Ajustes: cambiar los números con los topes puestos, quitarlos y volverlos a poner.
+        Topes.Arrancar();
+        var ca = new Config(dir) { TopesAMano = true, TopeEficiencia = false, TopeMemoria = 0, TopeProcesador = 10, VigiaMemoria = 0, VigiaProcesador = 0 };
+        Topes.Aplicar(ca);
+        try
+        {
+            bool eco = Topes.Aceptados.Contains("eficiencia sí"), cpu = Topes.Aceptados.Contains("procesador sí");
+            Topes.Poner(true);
+            Ok(Topes.Puestos && Topes.Ahora.Decimas == 10 && Topes.Ahora.MemoriaMB == 0 && Topes.Eficiencia(yo) != 1, "desde Ajustes: con el modo eficiencia apagado, en reposo no se pone");
+            ca.TopeEficiencia = true; ca.TopeMemoria = 80;
+            Topes.Aplicar(ca);
+            Ok(Topes.EnReposo && Topes.Ahora.MemoriaMB == 80 && (!eco || Topes.Eficiencia(yo) == 1), "y al encenderlo o mover un número vale en el momento, sin salir del reposo");
+            ca.ConTopes = false;
+            Topes.Aplicar(ca);
+            Ok(!Topes.Puestos && !Topes.EnReposo && Topes.Eficiencia(yo) == ecoAntes, "al apagar «Limitar el consumo» se quitan");
+            ca.ConTopes = true;
+            Topes.Aplicar(ca);
+            Ok(Topes.Puestos && !Topes.EnReposo && Topes.Aceptados.Contains("procesador sí") == cpu && (!cpu || Topes.EstaDentro(yo)), "y al encenderlo vuelven, con el mismo trabajo: " + Topes.Aceptados);
+        }
+        finally { Topes.Terminar(); }
         GC.KeepAlive(este);
     }
 
