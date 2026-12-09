@@ -398,12 +398,18 @@ class Lista
         var a = new Lista(dir, numero);
         var lineas = Archivo.Leer(a.Ruta);
         a.Existia = lineas != null;
+        bool estabilizada = false;
         if (lineas != null)
             foreach (var l in lineas)
             {
                 var e = Elemento.Leer(l);
-                if (e != null) a.Items.Add(e);
+                if (e == null) continue;
+                // Apps de la Tienda guardadas con la carpeta de su versión: se pasan a su dirección fija.
+                string fija = Paquetes.Estable(e.Ruta);
+                if (fija != null) { e.Ruta = fija; estabilizada = true; }
+                a.Items.Add(e);
             }
+        if (estabilizada) try { a.Guardar(); } catch { }
         return a;
     }
 
@@ -430,7 +436,11 @@ class Lista
         if (Directory.Exists(ruta)) nombre = Path.GetFileName(ruta.TrimEnd('\\'));
         else nombre = Path.GetFileNameWithoutExtension(ruta);
         if (string.IsNullOrEmpty(nombre)) nombre = ruta;
-        return new Elemento { Nombre = nombre, Ruta = ruta, Icono = Iconos.Guardar(ruta, CarpetaIconos) ?? "" };
+        var e = new Elemento { Nombre = nombre, Ruta = ruta, Icono = Iconos.Guardar(ruta, CarpetaIconos) ?? "" };
+        // Un .exe de una app de la Tienda: se guarda con su dirección fija, que sobrevive a sus actualizaciones.
+        string fija = Paquetes.Estable(ruta);
+        if (fija != null) e.Ruta = fija;
+        return e;
     }
 
     // Los accesos que se agregan desde Ajustes: la Papelera y PowerShell (normal o como administrador).

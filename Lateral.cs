@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.5.1.0")]
-[assembly: AssemblyFileVersion("1.5.1.0")]
+[assembly: AssemblyVersion("1.5.2.0")]
+[assembly: AssemblyFileVersion("1.5.2.0")]
 
 partial class Barra : Window
 {
@@ -1089,6 +1089,9 @@ partial class Barra : Window
     void Abrir(Elemento e, bool admin)
     {
         CerrarSelector();
+        // Una app de la Tienda que se actualizó mientras Lateral estaba abierta: se busca su versión nueva.
+        string fija = e.Falta ? Paquetes.Estable(e.Ruta) : null;
+        if (fija != null) { e.Ruta = fija; GuardarApps(); }
         if (e.Falta)
         {
             if (MessageBox.Show(string.Format(T.X("«{0}» ya no está en tu computadora:\n{1}\n\n¿La quito de la barra?", "\"{0}\" is no longer on your computer:\n{1}\n\nRemove it from the bar?"), e.Nombre, e.Ruta),

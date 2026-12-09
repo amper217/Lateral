@@ -372,14 +372,30 @@ static class Paquetes
         int i = aumid.IndexOf('!');
         if (i <= 0 || i == aumid.Length - 1) return null;
         string familia = aumid.Substring(0, i), app = aumid.Substring(i + 1);
+        try
+        {
+            foreach (var carpeta in CarpetasDe(familia))
+            {
+                string exe = ExeDelManifiesto(carpeta, app);
+                if (exe != null) return exe;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    // Las carpetas instaladas de una familia de paquetes (normalmente una: la versión actual).
+    static List<string> CarpetasDe(string familia)
+    {
+        var res = new List<string>();
         uint n = 0, largo = 0;
         GetPackagesByPackageFamily(familia, ref n, null, ref largo, IntPtr.Zero);
-        if (n == 0 || largo == 0) return null;
+        if (n == 0 || largo == 0) return res;
         var nombres = new IntPtr[n];
         IntPtr buf = Marshal.AllocHGlobal((int)largo * 2);
         try
         {
-            if (GetPackagesByPackageFamily(familia, ref n, nombres, ref largo, buf) != 0) return null;
+            if (GetPackagesByPackageFamily(familia, ref n, nombres, ref largo, buf) != 0) return res;
             for (int k = 0; k < n; k++)
             {
                 string completo = Marshal.PtrToStringUni(nombres[k]);
@@ -387,13 +403,61 @@ static class Paquetes
                 GetPackagePathByFullName(completo, ref l2, null);
                 if (l2 == 0) continue;
                 var sb = new StringBuilder((int)l2);
-                if (GetPackagePathByFullName(completo, ref l2, sb) != 0) continue;
-                string exe = ExeDelManifiesto(sb.ToString(), app);
-                if (exe != null) return exe;
+                if (GetPackagePathByFullName(completo, ref l2, sb) == 0) res.Add(sb.ToString());
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+        return res;
+    }
+
+    // Una ruta dentro de C:\Program Files\WindowsApps\<paquete>\… lleva la versión de la app en el nombre de la
+    // carpeta, así que deja de existir cuando la app se actualiza (le pasó a Claude). La convierte en
+    // shell:AppsFolder\Familia!App, que no cambia. Devuelve null si no es de la Tienda o no se encuentra la app.
+    public static string Estable(string ruta)
+    {
+        if (string.IsNullOrEmpty(ruta)) return null;
+        int i = ruta.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return null;
+        string resto = ruta.Substring(i + @"\WindowsApps\".Length);
+        int barra = resto.IndexOf('\\');
+        if (barra <= 0) return null;
+        string completo = resto.Substring(0, barra), rel = resto.Substring(barra + 1);
+        string familia = FamiliaDe(completo);
+        if (familia == null) return null;
+        try
+        {
+            foreach (var carpeta in CarpetasDe(familia))
+            {
+                string id = AppDelManifiesto(carpeta, rel);
+                if (id != null) return @"shell:AppsFolder\" + familia + "!" + id;
             }
         }
         catch { }
-        finally { Marshal.FreeHGlobal(buf); }
+        return null;
+    }
+
+    // "Claude_18.35363.2.0_x64__pzs8sxrjxfjjc" -> "Claude_pzs8sxrjxfjjc" (nombre + editor, sin versión ni arquitectura).
+    public static string FamiliaDe(string nombreCompleto)
+    {
+        int g = nombreCompleto.IndexOf('_'), h = nombreCompleto.LastIndexOf("__", StringComparison.Ordinal);
+        if (g <= 0 || h <= g || h + 2 >= nombreCompleto.Length) return null;
+        return nombreCompleto.Substring(0, g) + "_" + nombreCompleto.Substring(h + 2);
+    }
+
+    // El Id de la app del manifiesto cuyo Executable es "rel" (la ruta del .exe dentro del paquete).
+    static string AppDelManifiesto(string carpeta, string rel)
+    {
+        string manifiesto = System.IO.Path.Combine(carpeta, "AppxManifest.xml");
+        if (!File.Exists(manifiesto)) return null;
+        var doc = new System.Xml.XmlDocument();
+        doc.Load(manifiesto);
+        string buscado = rel.Replace('/', '\\').TrimStart('\\');
+        foreach (System.Xml.XmlElement a in doc.GetElementsByTagName("*"))
+        {
+            if (a.LocalName != "Application") continue;
+            string exe = a.GetAttribute("Executable").Replace('/', '\\').TrimStart('\\');
+            if (exe.Length > 0 && string.Equals(exe, buscado, StringComparison.OrdinalIgnoreCase)) return a.GetAttribute("Id");
+        }
         return null;
     }
 

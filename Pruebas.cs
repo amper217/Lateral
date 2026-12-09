@@ -400,6 +400,20 @@ static partial class Pruebas
         Ok(c2.Sticker == "" && !Stickers.Activo(c2), "sticker vacío = sin sticker");
         c2.Linea("sticker=marenova"); c2.Linea("lado=arriba");
         Ok(!Stickers.Activo(c2), "en la barra de arriba no sale el sticker");
+        Ok(Paquetes.FamiliaDe("Claude_18.35363.2.0_x64__pzs8sxrjxfjjc") == "Claude_pzs8sxrjxfjjc" && Paquetes.FamiliaDe("raro") == null
+            && Paquetes.Estable(@"C:\Windows\notepad.exe") == null && Paquetes.Estable(@"C:\Program Files\WindowsApps\NoExiste_1.0.0.0_x64__abc\app.exe") == null,
+            "las apps de la Tienda se reconocen por su familia, sin la versión");
+        // Con una app de la Tienda que trae Windows (la Calculadora), una ruta de una versión vieja se pasa a su dirección fija.
+        string calc = Paquetes.ExeDe("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
+        if (calc != null && calc.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            var partes = calc.Split('\\');
+            int k = Array.FindIndex(partes, x => x.Equals("WindowsApps", StringComparison.OrdinalIgnoreCase)) + 1;
+            var vieja = (string[])partes.Clone();
+            vieja[k] = "Microsoft.WindowsCalculator_1.0.0.0_x64__8wekyb3d8bbwe";
+            Ok(Paquetes.Estable(string.Join("\\", vieja)) == @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+                "una app de la Tienda que se actualizó se sigue encontrando");
+        }
         var c3 = new Config(dir);
         bool deFabrica = c3.IconoBandeja;
         c3.Linea("iconoBandeja=no");
