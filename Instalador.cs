@@ -42,7 +42,7 @@ class Instalador : Window
     readonly CheckBox opcion;
     readonly Border boton;
     readonly TextBlock botonTexto;
-    bool terminado, ocupado;
+    bool terminado, ocupado, actualiza;
 
     [STAThread]
     static int Main(string[] args)
@@ -100,6 +100,7 @@ class Instalador : Window
         cuerpo.Children.Add(Texto(X("Tu barra lateral de apps y juegos", "Your side bar for apps and games"), 13, Claro, false));
 
         bool yaEsta = File.Exists(Path.Combine(dir, "Lateral.exe"));
+        actualiza = yaEsta;
         cuerpo.Children.Add(Espacio(18));
         if (desinstalar)
         {
@@ -195,7 +196,9 @@ class Instalador : Window
                 if (error != null) { estado.Text = X("No se pudo: ", "Couldn't do it: ") + error; estado.Foreground = new SolidColorBrush(Rojo); opcion.IsEnabled = true; return; }
                 terminado = true; botonTexto.Text = X("Cerrar", "Close");
                 estado.Text = desinstalar ? X("Listo. Lateral se desinstaló.", "Done. Lateral was uninstalled.")
-                    : X("¡Listo! Lateral ya está en el borde derecho de tu pantalla.\nSuelta tus apps encima para agregarlas.", "Done! Lateral is now on the right edge of your screen.\nDrop your apps on it to add them.");
+                    : actualiza ? X("¡Listo! Lateral se actualizó y tus apps siguen ahí.", "Done! Lateral was updated and your apps are still there.")
+                    : X("¡Listo! Lateral está en el borde derecho: suelta ahí tus apps y juegos.\nCuando ya tenga apps se esconde en la orilla: acerca el mouse y sale.\nLa barra de arriba es Cenit, también de Lateral (se apaga en Ajustes).",
+                        "Done! Lateral is on the right edge: drop your apps and games there.\nOnce it has apps it hides at the edge: move the mouse there and it slides out.\nThe bar at the top is Cenit, also part of Lateral (turn it off in Settings).");
                 estado.Foreground = new SolidColorBrush(Verde);
                 if (desinstalar) BorrarmeAlCerrar();
             }));

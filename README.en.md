@@ -4,6 +4,10 @@
 
 [Español](README.md)
 
+**[⬇ Download Lateral-Setup.exe](https://github.com/amper217/Lateral/releases/latest/download/Lateral-Setup.exe)** · Windows 10 and 11 · open it on your computer, not on your phone.
+
+If Windows says *"Windows protected your PC"*, click **More info** and then **Run anyway**. It shows up because Lateral is new and not widely known, not because something is wrong with it.
+
 ![Lateral in its six styles](docs/capturas/rgb.png)
 
 ## What it does
@@ -31,15 +35,14 @@
 
 ## Install
 
-1. Download **Lateral-Setup.exe** from the [releases page](https://github.com/amper217/Lateral/releases/latest).
-2. Open it and click **Install**. No administrator rights needed.
-3. Lateral shows up on the right edge of your screen. Drop your apps on it.
+1. Download **[Lateral-Setup.exe](https://github.com/amper217/Lateral/releases/latest/download/Lateral-Setup.exe)** on your computer. It's all you need: the other files on the [releases page](https://github.com/amper217/Lateral/releases/latest) (the .zip, the .sig, the PDF and the source code) aren't needed.
+2. Open it. If you see *"Windows protected your PC"*, click **More info** and then **Run anyway**.
+3. Click **Install**. No administrator rights needed.
+4. Lateral shows up on the right edge of your screen with a box that says *Drop your apps here*: drag your programs and games onto it. Once it has apps it hides at the edge; move the mouse there and it slides out. The bar at the top is Cenit, also part of Lateral (turn it off in Settings).
 
 Closed it? Open it from the Start menu. If it's already running, opening it again opens its Settings.
 
 Uninstall it from *Settings > Apps* like any program.
-
-Windows SmartScreen may warn that it's an uncommon program: click *More info > Run anyway*.
 
 ### Automatic updates (optional)
 

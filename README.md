@@ -4,6 +4,10 @@
 
 [English](README.en.md)
 
+**[⬇ Descargar Lateral-Setup.exe](https://github.com/amper217/Lateral/releases/latest/download/Lateral-Setup.exe)** · Windows 10 y 11 · ábrelo en tu computadora, no en el celular.
+
+Si Windows dice *"Windows protegió su PC"*, da clic en **Más información** y luego en **Ejecutar de todas formas**. Sale porque Lateral es nueva y poco conocida, no porque tenga algo malo.
+
 ![Lateral en sus seis estilos](docs/capturas/rgb.png)
 
 ## Qué hace
@@ -31,15 +35,14 @@
 
 ## Instalar
 
-1. Baja **Lateral-Setup.exe** de la [página de versiones](https://github.com/amper217/Lateral/releases/latest).
-2. Ábrelo y dale **Instalar**. No necesita permisos de administrador.
-3. Lateral aparece en el borde derecho de tu pantalla. Suelta tus apps encima.
+1. Baja **[Lateral-Setup.exe](https://github.com/amper217/Lateral/releases/latest/download/Lateral-Setup.exe)** en tu computadora. Es lo único que necesitas: los demás archivos de la [página de versiones](https://github.com/amper217/Lateral/releases/latest) (el .zip, el .sig, el PDF y el código) no hacen falta.
+2. Ábrelo. Si sale *"Windows protegió su PC"*, da clic en **Más información** y luego en **Ejecutar de todas formas**.
+3. Dale **Instalar**. No necesita permisos de administrador.
+4. Lateral aparece en el borde derecho de tu pantalla con un recuadro que dice *Suelta aquí tus apps*: arrastra encima tus programas y juegos. Cuando ya tiene apps se esconde en la orilla; acerca el mouse y sale. La barra de arriba es Cenit, también de Lateral (se apaga en Ajustes).
 
 ¿Ya la tienes abierta y la cerraste? Ábrela desde el menú Inicio. Si está abierta, abrirla otra vez abre sus Ajustes.
 
 Se desinstala desde *Configuración > Aplicaciones* como cualquier programa.
-
-Windows SmartScreen puede avisar que es un programa poco conocido: dale *Más información > Ejecutar de todas formas*.
 
 ### Actualizar sola (opcional)
 
