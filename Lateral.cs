@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
 
 partial class Barra : Window
 {
