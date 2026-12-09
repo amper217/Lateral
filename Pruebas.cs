@@ -778,6 +778,16 @@ static partial class Pruebas
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_general.png"));
             }
+            foreach (var sec in new[] { "barras", "cenit", "apariencia", "posicion", "apps", "general" })
+            {
+                // Cada página de Ajustes entera, para la guía de uso (docs\guia_uso).
+                T.Idioma = "es";
+                var v = new VentanaAjustes(new Barra(new Config(apps.Dir) { Estilo = "rgb", Idioma = "es" }, apps, true));
+                var cont = v.Captura(sec);
+                var marco = new Border { Background = v.Background, Width = 860, Height = 3000, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_pagina_" + sec + ".png"));
+            }
             {
                 // La página de Apps: agregar, importar y exportar.
                 T.Idioma = "es";

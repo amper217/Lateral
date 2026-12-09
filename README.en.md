@@ -48,6 +48,8 @@ Closed it? Open it from the Start menu. If it's already running, opening it agai
 
 Uninstall it from *Settings > Apps* like any program.
 
+**How do I use it?** The [user guide](docs/guia/Guia-de-uso-Lateral.pdf) (PDF, in Spanish) covers everything: adding and arranging apps, stacks and folders, styles and stickers, position, multiple bars, Cenit, the icon next to the clock, and a FAQ.
+
 ### Automatic updates (optional)
 
 Off by default. If you turn them on in Settings, once a day it checks this repository and **only installs versions signed by the author**: the zip carries a 3072-bit RSA signature that is checked before opening it. To skip the wait, *Settings > General > Check for updates* checks right away, even when they're off.

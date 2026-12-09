@@ -48,6 +48,8 @@ Si Windows dice *"Windows protegió su PC"*, da clic en **Más información** y 
 
 Se desinstala desde *Configuración > Aplicaciones* como cualquier programa.
 
+**¿Cómo se usa?** La [guía de uso](docs/guia/Guia-de-uso-Lateral.pdf) (PDF, en español) explica todo: agregar y acomodar tus apps, pilas y carpetas, estilos y stickers, posición, varias barras, Cenit, el ícono junto al reloj y preguntas frecuentes.
+
 ### Actualizar sola (opcional)
 
 Viene apagada. Si la enciendes en Ajustes, una vez al día revisa este repositorio y **solo instala versiones firmadas por el autor**: el zip trae una firma RSA de 3072 bits que se revisa antes de abrirlo. Para no esperar al día siguiente, *Ajustes > General > Buscar actualización* revisa al momento, aunque esté apagada.

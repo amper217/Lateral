@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Lateral — Guía de uso</title>
+<style>
+:root{--bg:#0F1116;--riel:#14171F;--card:#171A23;--ficha:#1C202A;--line:#272B38;--txt:#E8EBF2;--dim:#80889D;--acc:#6E82FF;--acc2:#B9A6FF;
+  --rgb:linear-gradient(90deg,#FF2D55,#FF9F0A,#FFE620,#30E06A,#20D5FF,#6E82FF,#C03BFF,#FF2D55)}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+@page{size:816px 1056px;margin:0}
+html,body{background:var(--bg);font-family:'Segoe UI',sans-serif;color:var(--txt);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{position:relative;width:816px;height:1056px;overflow:hidden;page-break-after:always;padding:112px 64px 90px;
+  background:radial-gradient(900px 520px at 100% 0%,rgba(110,130,255,.10),transparent 60%),radial-gradient(700px 480px at 0% 100%,rgba(192,59,255,.07),transparent 60%),var(--bg)}
+.page:last-child{page-break-after:auto}
+.page::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(180deg,#FF2D55,#FF9F0A,#FFE620,#30E06A,#20D5FF,#6E82FF,#C03BFF)}
+
+.top{position:absolute;top:40px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.brand img{height:30px}
+.sect{font-family:'Cascadia Mono',Consolas,monospace;font-size:11px;letter-spacing:1px;color:var(--acc)}
+.foot{position:absolute;bottom:34px;left:64px;right:64px;display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);border-top:1px solid var(--line);padding-top:12px}
+.foot b{color:var(--txt);font-weight:600}
+
+.kicker{font-family:'Cascadia Mono',Consolas,monospace;font-size:11.5px;letter-spacing:1px;color:var(--acc);display:flex;align-items:center;gap:10px}
+.kicker::before{content:"";width:16px;height:2px;background:var(--acc)}
+.h2{font-weight:700;font-size:36px;line-height:1.1;letter-spacing:-.5px;margin-top:10px}
+.lead{font-size:14px;line-height:1.6;color:var(--dim);margin-top:10px;max-width:620px}
+p,li{font-size:12.8px;line-height:1.6;color:#B4BACA}
+b,strong{color:var(--txt);font-weight:600}
+.path{font-weight:600;color:var(--acc2)}
+.k{display:inline-block;font-weight:600;font-size:11.5px;color:var(--txt);background:var(--ficha);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;line-height:1.55}
+.mono{font-family:'Cascadia Mono',Consolas,monospace;font-size:11.5px;color:var(--txt);background:var(--ficha);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+
+/* portada */
+.cover{display:flex;flex-direction:column;padding:70px 64px 64px 76px}
+.cover .mid{flex:1;display:flex;flex-direction:column;justify-content:center}
+.cover .icon{width:104px;height:104px;filter:drop-shadow(0 0 28px rgba(110,130,255,.45))}
+.cover .ttl{font-weight:800;font-size:88px;letter-spacing:-3px;line-height:1;margin-top:26px}
+.cover .rgb{height:5px;width:340px;border-radius:3px;background:var(--rgb);margin:22px 0 22px}
+.cover .sub{font-size:20px;line-height:1.5;color:var(--dim);max-width:560px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:30px}
+.pill{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 14px;font-weight:600;font-size:12px;color:var(--txt)}
+.pill.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.cover .bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-top:1px solid var(--line);padding-top:22px}
+.cover .bottom .l{font-family:'Cascadia Mono',Consolas,monospace;font-size:10px;letter-spacing:1px;color:var(--acc)}
+.cover .bottom .v{font-size:13.5px;font-weight:600;margin-top:5px}
+
+/* pasos */
+.step{display:grid;grid-template-columns:46px 1fr;gap:18px;margin-top:26px}
+.num{width:40px;height:40px;border-radius:11px;background:var(--card);border:1.5px solid var(--acc);color:var(--txt);font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(110,130,255,.35)}
+.step h3{font-weight:700;font-size:18px;line-height:1.25;margin:2px 0 6px}
+.step ol,.step ul{margin:8px 0 0 18px}
+.step li{margin-top:3px}
+li::marker{color:var(--acc)}
+
+.box{border:1px solid var(--line);border-radius:12px;padding:13px 17px;background:var(--card);margin-top:14px}
+.box .t{font-weight:700;font-size:12.8px;color:var(--txt);margin-bottom:3px}
+.box.tip{border-color:rgba(110,130,255,.45);background:linear-gradient(135deg,rgba(110,130,255,.14),rgba(192,59,255,.08)),var(--card)}
+
+.req{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
+.req>div{border:1px solid var(--line);border-radius:12px;padding:13px 12px;background:var(--card)}
+.req .n{font-weight:700;font-size:15px;color:var(--txt)}
+.req .l{font-size:10.8px;color:var(--dim);margin-top:4px;line-height:1.4}
+
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0B0D12;display:flex;justify-content:center}
+.shot img{display:block;max-width:100%}
+.cap{font-size:10px;color:var(--dim);margin-top:6px;text-align:center}
+.smart{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;width:420px;background:#fff}
+.smart .bar{background:#1F4E9C;color:#fff;font-weight:700;font-size:14px;padding:14px 18px}
+.smart .body{padding:14px 18px;font-size:11.5px;color:#444;line-height:1.5}
+.smart .lnk{color:#0066CC;font-weight:600;text-decoration:underline}
+.smart .btns{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 14px}
+.smart .btn{border:1.5px solid #ccc;border-radius:5px;padding:5px 14px;font-size:11px;font-weight:600;color:#222}
+.smart .btn.on{border-color:#0066CC;color:#0066CC}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:22px;align-items:start}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;margin-top:18px}
+.feat{display:flex;gap:11px;align-items:flex-start}
+.feat .ck{flex-shrink:0;width:22px;height:22px;border-radius:7px;background:var(--acc);color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.feat .t{font-weight:700;font-size:12.8px}
+.feat .d{font-size:11.6px;color:var(--dim);line-height:1.5;margin-top:1px}
+
+.faq{margin-top:14px;border-top:1px solid var(--line)}
+.faq .q{padding:11px 0;border-bottom:1px solid var(--line)}
+.faq .q .t{font-weight:700;font-size:13px}
+.faq .q p{margin-top:3px}
+
+.end{margin-top:24px;border-radius:14px;padding:2px;background:var(--rgb)}
+.end>div{background:var(--card);border-radius:12px;padding:22px 28px;display:flex;justify-content:space-between;align-items:center}
+.end .t{font-weight:700;font-size:19px}
+.end .d{color:var(--dim);font-size:12px;margin-top:4px}
+.end .lab{font-family:'Cascadia Mono',Consolas,monospace;font-size:10px;letter-spacing:1px;color:var(--acc);text-align:right}
+.end .val{font-weight:600;font-size:13px;margin-top:4px}
+
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
+.tres>div{border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:var(--card)}
+.tres .n{font-weight:700;font-size:14.5px;color:var(--txt)}
+.tres .l{font-size:11.4px;color:var(--dim);margin-top:5px;line-height:1.45}
+h3.s{font-weight:700;font-size:17px;line-height:1.25;margin-top:20px;color:var(--txt)}
+.lista{margin:6px 0 0 18px}
+.lista li{margin-top:3px}
+.op{display:grid;grid-template-columns:180px 1fr;gap:7px 16px;margin-top:14px}
+.op dt{font-weight:600;font-size:12.4px;color:var(--txt);line-height:1.5}
+.op dd{font-size:12.2px;color:#B4BACA;line-height:1.5}
+.menu{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px}
+.menu div{padding:4px 10px;font-size:12px;color:var(--txt)}
+.menu .sep{height:1px;background:var(--line);padding:0;margin:4px 8px}
+.shot img{height:auto}
+</style>
+</head>
+<body>
+
+<!-- 1 · PORTADA -->
+<section class="page cover">
+  <div class="mid">
+    <img class="icon" src="img/icono_lateral.png" alt="" />
+    <div class="ttl">Lateral</div>
+    <div class="rgb"></div>
+    <div class="sub">Guía de uso: todo lo que puedes hacer con tus barras, Cenit y el ícono junto al reloj, y cómo dejarlas a tu gusto.</div>
+    <div class="pills">
+      <span class="pill on">Versión 1.5.1</span>
+      <span class="pill">Tus apps</span>
+      <span class="pill">Apariencia</span>
+      <span class="pill">Posición</span>
+      <span class="pill">Cenit</span>
+      <span class="pill">Ajustes generales</span>
+    </div>
+  </div>
+  <div class="bottom">
+    <div><div class="l">GUÍA</div><div class="v">Uso y personalización</div></div>
+    <div><div class="l">ANTES</div><div class="v">Instálala con la guía de instalación</div></div>
+    <div><div class="l">DESCARGA</div><div class="v">github.com/amper217/Lateral</div></div>
+  </div>
+</section>
+
+<!-- 2 · LO BÁSICO -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">01 / LO BÁSICO</span></div>
+  <div class="kicker">LO BÁSICO</div>
+  <div class="h2">Las tres partes de Lateral</div>
+  <p class="lead">Todo se cambia desde una sola ventana, <b>Ajustes</b>, y se aplica al momento: no hay botón de Aplicar ni hay que reiniciar.</p>
+  <div class="tres">
+    <div><div class="n">La barra</div><div class="l">Tus apps, carpetas y accesos en una orilla de la pantalla. Puedes tener hasta 4, una por orilla.</div></div>
+    <div><div class="n">Cenit</div><div class="l">Una barra fina arriba: la app de enfrente, la música, el portapapeles, la red, el volumen, la hora y el uso de la PC.</div></div>
+    <div><div class="n">El ícono junto al reloj</div><div class="l">Abre Ajustes con un clic. Con clic derecho: mostrar u ocultar, buscar actualización, reiniciar o cerrar.</div></div>
+  </div>
+
+  <h3 class="s">Cómo abrir Ajustes</h3>
+  <ul class="lista">
+    <li><b>Clic derecho en un espacio libre de la barra</b> → <b>Ajustes</b>.</li>
+    <li><b>Un clic en el ícono de Lateral</b> junto al reloj de Windows. Si no lo ves, está dentro de la flechita <span class="k">^</span>: arrástralo junto al reloj para dejarlo a la vista.</li>
+    <li><b>Abre Lateral otra vez</b> desde el menú Inicio: si ya está abierta, no se duplica, se abre Ajustes.</li>
+  </ul>
+
+  <h3 class="s">Lo que siempre sirve</h3>
+  <div class="op">
+    <dt>Mostrar u ocultar</dt><dd>El atajo <span class="k">Ctrl</span> <span class="k">Alt</span> <span class="k">L</span> saca o esconde todas tus barras. Se cambia en Ajustes → Posición.</dd>
+    <dt>Si la barra no se ve</dt><dd>Lleva el mouse a la orilla donde está: si se esconde sola, sale al llegar. Con un juego o un video en pantalla completa se oculta; la tecla <span class="k">Windows</span> la vuelve a mostrar.</dd>
+    <dt>Cerrar Lateral</dt><dd>Clic derecho en la barra → <b>Salir</b>, o en el ícono junto al reloj → <b>Cerrar Lateral</b>. Si escondiste la barra de tareas de Windows, vuelve como estaba. Para abrirla otra vez, búscala en el menú Inicio.</dd>
+    <dt>Cada barra, sus ajustes</dt><dd>Apariencia, Posición y Apps cambian la barra que eliges en la página <b>Barras</b>. Cenit y General son de todo Lateral.</dd>
+  </div>
+
+  <div class="two" style="margin-top:18px">
+    <div class="shot"><img src="img/otras.png" alt="" style="height:250px" /></div>
+    <div>
+      <div class="box tip" style="margin-top:0">
+        <div class="t">La primera vez</div>
+        <p>La barra sale con un recuadro que dice <b>Suelta aquí tus apps</b>. Arrastra ahí accesos del escritorio, programas o carpetas, o usa el botón para buscarlos. Más en la página siguiente.</p>
+      </div>
+      <div class="box">
+        <div class="t">Clic derecho en un espacio libre</div>
+        <p>Agregar app, Agregar separador, Nueva pila, Ajustes, Esconder sola (o Fijar) y Salir.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>2</span></div>
+</section>
+
+<!-- 3 · TUS APPS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">02 / TUS APPS</span></div>
+  <div class="kicker">AJUSTES → APPS</div>
+  <div class="h2">Agregar y acomodar tus apps</div>
+  <p class="lead">La barra lleva programas, juegos, carpetas, archivos, páginas y accesos de Windows. Se arregla con el mouse, directo sobre la barra.</p>
+
+  <h3 class="s">Agregar</h3>
+  <ul class="lista">
+    <li><b>Suelta</b> sobre la barra un acceso del escritorio, un <span class="mono">.exe</span>, una carpeta o un archivo. Cae donde lo sueltes.</li>
+    <li><b>Agregar app…</b> (clic derecho en la barra o en Ajustes → Apps) para buscarlo en un cuadro de diálogo.</li>
+    <li><b>Agregar carpetas</b> (Ajustes → Apps): suéltalas en el recuadro o escribe la ruta, por ejemplo <span class="mono">%USERPROFILE%\Descargas</span>.</li>
+    <li>Los juegos de Steam y las apps de la Tienda de Microsoft también funcionan: suelta su acceso directo.</li>
+  </ul>
+  <div class="shot" style="margin-top:12px"><img src="img/uso_apps_0.png" alt="" /></div>
+
+  <h3 class="s">Acomodar</h3>
+  <ul class="lista">
+    <li><b>Arrastra</b> un ícono para cambiarlo de lugar. Para quitarlo: clic derecho → <b>Quitar de la barra</b>.</li>
+    <li><b>Separadores:</b> clic derecho en un ícono → <b>Agregar separador</b>. Dividen la barra en grupos.</li>
+  </ul>
+
+  <h3 class="s">Clic derecho en un ícono</h3>
+  <div class="two" style="margin-top:10px">
+    <div class="menu">
+      <div>Abrir</div><div>Abrir como administrador</div><div>Siempre como administrador</div><div>Abrir ubicación</div>
+      <div class="sep"></div>
+      <div>Cambiar nombre…</div><div>Cambiar ícono…</div><div>Agregar separador</div><div>Mover a la pila «…»</div>
+      <div class="sep"></div>
+      <div>Quitar de la barra</div>
+    </div>
+    <div class="op" style="grid-template-columns:120px 1fr;margin-top:0">
+      <dt>Administrador</dt><dd>Ábrela así una vez, o marca <b>Siempre como administrador</b> y la barra lo recuerda.</dd>
+      <dt>Cambiar ícono</dt><dd>Usa una imagen (<span class="mono">.png</span>, <span class="mono">.jpg</span>, <span class="mono">.ico</span>) o el ícono de otro programa.</dd>
+      <dt>Carpetas</dt><dd>En vez de administrador sale <b>Abrir en el Explorador</b>.</dd>
+      <dt>Papelera</dt><dd>Su clic derecho trae <b>Vaciar papelera</b>.</dd>
+    </div>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>3</span></div>
+</section>
+
+<!-- 4 · PILAS, ACCESOS Y APPS ABIERTAS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">02 / TUS APPS</span></div>
+  <div class="kicker">AJUSTES → APPS</div>
+  <div class="h2">Pilas, accesos y apps abiertas</div>
+
+  <h3 class="s">Pilas</h3>
+  <p>Una pila junta varias apps en un solo ícono que se abre como un panel. Créala con <b>+ Nueva pila</b> (Ajustes → Apps) o con clic derecho en la barra → <b>Nueva pila…</b>. Después suelta apps sobre ella, o usa <b>Mover a la pila</b> en el clic derecho de una app.</p>
+
+  <h3 class="s">Accesos especiales</h3>
+  <p>Un clic los agrega al final de la barra. La Papelera se abre con clic y se vacía con clic derecho; Apagar y Reiniciar preguntan antes.</p>
+  <div class="shot" style="margin-top:10px"><img src="img/uso_apps_3.png" alt="" style="width:470px" /></div>
+
+  <h3 class="s">Apps abiertas</h3>
+  <div class="op">
+    <dt>Puntito</dt><dd>Marca las apps que están abiertas, como en un dock.</dd>
+    <dt>Las que no fijaste</dt><dd>Con <b>Mostrar las que no están en la barra</b>, cada programa abierto sale con su ícono, al final o entre dos de tus grupos (<b>Dónde van</b>). Clic derecho → <b>Fijar en la barra</b> para dejarlo.</dd>
+    <dt>Vista de sus ventanas</dt><dd>Al pasar el mouse, una vista en vivo de cada ventana: clic para ir a ella, <b>✕</b> para cerrarla.</dd>
+    <dt>Clic en una app abierta</dt><dd><b>Trae su ventana</b>: si ya está enfrente se minimiza, y con varias ventanas pasa a la siguiente. O <b>Abre otra</b>.</dd>
+    <dt>Clic derecho</dt><dd><b>Cerrar ventana</b>, <b>Cerrar todas sus ventanas</b> o <b>Finalizar proceso</b> (como en el Administrador de tareas).</dd>
+    <dt>Soltar un archivo</dt><dd>Arrastra un archivo hasta el ícono de una app abierta: su ventana sale al frente para que lo sueltes ahí.</dd>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>4</span></div>
+</section>
+
+<!-- 5 · CARPETAS Y LLEVARTE TUS APPS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">02 / TUS APPS</span></div>
+  <div class="kicker">AJUSTES → APPS</div>
+  <div class="h2">Carpetas en un panel</div>
+  <p class="lead">Una carpeta en la barra puede abrir sus archivos en un panel junto a la barra, sin abrir el Explorador.</p>
+  <div class="shot" style="margin-top:16px"><img src="img/uso_apps_5.png" alt="" /></div>
+  <div class="op">
+    <dt>Al abrir una carpeta</dt><dd><b>Sus archivos junto a la barra</b> (el panel) o <b>El Explorador</b>.</dd>
+    <dt>Columnas y orden</dt><dd>De 3 a 6 columnas, por nombre, fecha, tipo o tamaño, al revés y con las carpetas primero. El orden también se cambia en la fila de arriba del propio panel.</dd>
+    <dt>Dentro del panel</dt><dd>Clic abre. <b>Clic derecho</b> trae el menú de Windows de ese archivo (copiar, compartir, comprimir…). <b>Arrastra</b> un archivo fuera del panel para copiarlo o soltarlo en otra app.</dd>
+  </div>
+
+  <h3 class="s" style="margin-top:26px">Llevarte tus apps a otra barra o a otra PC</h3>
+  <div class="op">
+    <dt>Exportar barra.txt…</dt><dd>Guarda las apps de la barra, con sus separadores y la opción de administrador, y copia sus íconos a una carpeta junto al archivo (por ejemplo <span class="mono">barra_iconos</span>). Llévate los dos.</dd>
+    <dt>Importar barra.txt…</dt><dd>Los carga en la barra que tengas elegida, con sus íconos. También sirve con el <span class="mono">barra.txt</span> de otras barras que usaban ese formato.</dd>
+  </div>
+  <div class="box tip">
+    <div class="t">Dónde están los botones</div>
+    <p>Ajustes → <b>Apps</b>, en el primer grupo: Agregar app…, Importar barra.txt…, Exportar barra.txt… y Abrir carpeta de Lateral.</p>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>5</span></div>
+</section>
+
+<!-- 6 · APARIENCIA: ESTILOS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">03 / APARIENCIA</span></div>
+  <div class="kicker">AJUSTES → APARIENCIA</div>
+  <div class="h2">Estilo, forma y color</div>
+  <p class="lead">Diecisiete estilos: once de color o cristal y seis de material. Cada barra puede tener el suyo.</p>
+  <div class="shot" style="margin-top:14px"><img src="img/uso_apariencia_0.png" alt="" style="width:500px" /></div>
+  <div class="op">
+    <dt>Velocidad del degradado</dt><dd>Qué tan rápido corre el color por el borde (Gamer RGB, Aurora y los que se mueven).</dd>
+    <dt>Animar el borde</dt><dd><b>Siempre</b>, <b>Solo abierta</b> (escondida no gasta nada) o <b>Nunca</b>.</dd>
+    <dt>Difuminar lo de atrás</dt><dd>Vidrio de verdad en los estilos de cristal: lo de atrás se ve borroso. Necesita Windows 11.</dd>
+    <dt>Opacidad del fondo</dt><dd>De 30 a 100 %. Los materiales siempre son sólidos.</dd>
+    <dt>Forma</dt><dd><b>En punta</b>, <b>Redondeada</b> o <b>Recta</b>, y el <b>grosor del borde</b> de 0 a 6 px.</dd>
+    <dt>Color de acento</dt><dd>En los estilos que lo usan (Neón, Oscuro, Claro, Cristal…): el color del borde.</dd>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>6</span></div>
+</section>
+
+<!-- 7 · MATERIALES, STICKER E ÍCONOS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">03 / APARIENCIA</span></div>
+  <div class="kicker">AJUSTES → APARIENCIA</div>
+  <div class="h2">Materiales, sticker e íconos</div>
+  <div class="two" style="grid-template-columns:200px 1fr;margin-top:16px">
+    <div class="shot"><img src="img/materiales_mini.png" alt="" style="width:200px" /></div>
+    <div>
+      <h3 class="s" style="margin-top:0">Fondos de material</h3>
+      <p><b>Madera</b> (como la cubierta de un barco, con barandales), <b>agua</b>, <b>metal</b>, <b>tierra</b>, <b>lava</b> y <b>hielo</b>. Son sólidos y cada uno trae su mueble alrededor de la barra. Cenit también puede usarlos.</p>
+      <h3 class="s">Sticker</h3>
+      <p>Enciende <b>Mostrar un sticker</b> y elige una de las ocho criaturas, en <b>Ilustrado</b> o <b>Pixel art</b>. Se asoma por la orilla con las manos apoyadas y puede quedar encima de otras ventanas. En la barra de arriba no sale.</p>
+      <div class="shot" style="margin-top:10px"><img src="img/uso_apariencia_2.png" alt="" /></div>
+    </div>
+  </div>
+  <h3 class="s">Íconos</h3>
+  <div class="op">
+    <dt>Tamaño</dt><dd>De 32 a 72 px.</dd>
+    <dt>Zoom al pasar el mouse</dt><dd>El ícono crece y sus vecinos lo acompañan (el efecto muelle).</dd>
+    <dt>Separación</dt><dd>Espacio entre íconos, de 0 a 20 px.</dd>
+    <dt>Al abrir una app</dt><dd><b>Rebote</b>, <b>Destello</b> o <b>Nada</b>.</dd>
+    <dt>Si no caben todos</dt><dd><b>Se achican</b> hasta caber en la orilla, o <b>Se desplazan</b> con la rueda del mouse.</dd>
+    <dt>Nombres de las apps</dt><dd><b>Al pasar</b> el mouse, <b>Siempre</b> o <b>Nunca</b>.</dd>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>7</span></div>
+</section>
+
+<!-- 8 · POSICIÓN Y BARRAS -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">04 / POSICIÓN</span></div>
+  <div class="kicker">AJUSTES → POSICIÓN Y BARRAS</div>
+  <div class="h2">Dónde va y cuándo se esconde</div>
+  <div class="two" style="margin-top:16px">
+    <div>
+      <div class="shot"><img src="img/uso_posicion_0.png" alt="" /></div>
+      <div class="op" style="grid-template-columns:110px 1fr">
+        <dt>Orilla</dt><dd>Izquierda, abajo, derecha o arriba. Las apagadas ya las usa otra barra.</dd>
+        <dt>Lugar</dt><dd>Al principio, centrada o al final de la orilla.</dd>
+        <dt>Monitor</dt><dd>El principal, uno en especial o <b>donde esté el mouse</b>.</dd>
+      </div>
+    </div>
+    <div>
+      <div class="op" style="grid-template-columns:120px 1fr;margin-top:0">
+        <dt>Esconderse sola</dt><dd>Queda una franja en el borde y sale al pasar el mouse. Con las <b>esperas</b> ajustas cuánto tarda en salir (evita abrirla sin querer) y en esconderse.</dd>
+        <dt>Apartar su espacio</dt><dd>Si no se esconde, puede apartar su lugar como la barra de tareas: las ventanas maximizadas no la tapan.</dd>
+        <dt>Atajo</dt><dd>Ctrl+Alt+L, Win+Alt+L, Ctrl+Alt+Espacio, Ctrl+Shift+Espacio o ninguno.</dd>
+        <dt>Pantalla completa</dt><dd>Se oculta con juegos y videos en pantalla completa en su monitor (no con ventanas maximizadas).</dd>
+      </div>
+    </div>
+  </div>
+  <h3 class="s" style="margin-top:24px">Varias barras</h3>
+  <p>En la página <b>Barras</b> eliges qué barra estás cambiando y agregas otra con <b>+ Añadir barra</b>: hasta 4, una por orilla, cada una con sus apps y ajustes. Ahí también puedes <b>Restablecer sus ajustes</b> (sus apps se quedan) o <b>Quitar la barra</b>.</p>
+  <div class="two" style="margin-top:12px">
+    <div class="shot"><img src="img/uso_barras_0.png" alt="" /></div>
+    <div class="shot"><img src="img/horizontal.png" alt="" style="height:200px" /></div>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>8</span></div>
+</section>
+
+<!-- 9 · CENIT: QUÉ MUESTRA -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">05 / CENIT</span></div>
+  <div class="kicker">AJUSTES → CENIT</div>
+  <div class="h2">Cenit, la barra de arriba</div>
+  <p class="lead">Una barra fina en el monitor principal. Aparta su espacio y se esconde con los juegos en pantalla completa. Se apaga con <b>Mostrar Cenit</b>.</p>
+  <div class="op" style="grid-template-columns:150px 1fr">
+    <dt>App de enfrente</dt><dd>El nombre de la app que estás usando.</dd>
+    <dt>Música</dt><dd>Lo que suena en Spotify, el navegador u otro reproductor. Clic en el título: el reproductor con portada, avance y botones.</dd>
+    <dt>Íconos ocultos</dt><dd>La flecha abre los íconos de la bandeja de Windows (Discord, Steam…).</dd>
+    <dt>Portapapeles</dt><dd>Lo último que copiaste (hasta 10: texto, imágenes o archivos). Un clic lo vuelve a copiar; lo que <b>fijes</b> no se borra. Lo privado de los administradores de contraseñas no se guarda.</dd>
+    <dt>Audífonos y altavoz</dt><dd>Un clic pasa el sonido a la otra salida; clic derecho para elegir entre todas.</dd>
+    <dt>Red, volumen y batería</dt><dd>Clic abre los ajustes rápidos de Windows. La rueda del mouse sobre el volumen lo sube o lo baja.</dd>
+    <dt>Fecha y hora</dt><dd>Clic para el calendario y las notificaciones. Elige el formato, 24 horas y segundos.</dd>
+    <dt>Uso de la PC</dt><dd>CPU, RAM, GPU, memoria de video, velocidad de la red y espacio libre. Clic abre el Administrador de tareas.</dd>
+  </div>
+  <div class="shot" style="margin-top:14px"><img src="img/reproductor.png" alt="" style="width:560px" /></div>
+  <div class="cap">El reproductor de Cenit, en un estilo oscuro y uno claro.</div>
+  <div class="box tip">
+    <div class="t">Dónde va cada cosa</div>
+    <p>Cada pieza va a la izquierda, al centro o a la derecha. Si algo choca con otra app que dibuja en la esquina (como las estadísticas de NVIDIA), muévelo al centro.</p>
+  </div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>9</span></div>
+</section>
+
+<!-- 10 · CENIT: CÓMO SE VE -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">05 / CENIT</span></div>
+  <div class="kicker">AJUSTES → CENIT</div>
+  <div class="h2">Cenit a tu gusto</div>
+  <div class="op" style="grid-template-columns:140px 1fr;margin-top:18px">
+    <dt>Colores</dt><dd>Su propio <b>estilo</b> (o el de la barra), <b>color de fondo</b>, <b>transparencia</b> de 0 a 90 %, color de las <b>letras</b> y de la <b>línea</b>.</dd>
+    <dt>Forma</dt><dd><b>Flotante</b>: separada de las orillas, con esquinas redondeadas y sombra. <b>Alto</b> de 22 a 44 px y una línea de 0 a 4 px, abajo o arriba.</dd>
+    <dt>Letra</dt><dd>Seis tipos de letra, tamaño de 10 a 16 pt y negritas.</dd>
+    <dt>Esconderse sola</dt><dd>Queda una franja fina arriba y sale al llegar con el mouse. También desde su clic derecho, junto con <b>Ajustes de Cenit…</b></dd>
+  </div>
+  <div class="shot" style="margin-top:14px"><img src="img/uso_cenit_3.png" alt="" style="width:560px" /></div>
+
+  <h3 class="s" style="margin-top:22px">Temas</h3>
+  <p>Cuando Cenit quede como te gusta, escribe un nombre y dale <b>Guardar como tema</b>. Tus temas salen en una lista para ponerlos con un clic o borrarlos.</p>
+  <ul class="lista">
+    <li><b>Copiar para otra PC</b> copia el tema como texto: pégalo en un mensaje o un archivo.</li>
+    <li>En la otra PC, copia ese texto y dale <b>Pegar tema</b>.</li>
+  </ul>
+  <div class="shot" style="margin-top:12px"><img src="img/uso_cenit_1.png" alt="" style="width:560px" /></div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>10</span></div>
+</section>
+
+<!-- 11 · GENERAL -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">06 / GENERAL</span></div>
+  <div class="kicker">AJUSTES → GENERAL</div>
+  <div class="h2">Todo Lateral</div>
+  <div class="shot" style="margin-top:16px"><img src="img/uso_general_0.png" alt="" style="width:600px" /></div>
+  <div class="op" style="grid-template-columns:170px 1fr">
+    <dt>Idioma</dt><dd>Automático (el de Windows), español o inglés.</dd>
+    <dt>Iniciar con Windows</dt><dd>Se abre sola al entrar a tu sesión.</dd>
+    <dt>Ícono junto al reloj</dt><dd>Clic: Ajustes. Clic derecho: Ajustes, mostrar u ocultar las barras, mostrar u ocultar Cenit, buscar actualización, reiniciar Lateral y cerrarla.</dd>
+    <dt>Ocultar la barra de tareas</dt><dd>Esconde la de Windows mientras Lateral está abierta. Al cerrar Lateral vuelve como estaba.</dd>
+  </div>
+  <h3 class="s" style="margin-top:20px">Actualizaciones</h3>
+  <div class="op" style="grid-template-columns:170px 1fr">
+    <dt>Actualizar sola</dt><dd>Una vez al día busca una versión nueva y la instala cuando la barra se esconde. Solo instala versiones firmadas por el autor.</dd>
+    <dt>Buscar actualización</dt><dd>Busca al momento, aunque la automática esté apagada, y dice cuándo buscó por última vez.</dd>
+  </div>
+  <h3 class="s" style="margin-top:20px">Consumo</h3>
+  <p>Con <b>Limitar el consumo</b>, Lateral nunca gasta más de lo que digas: entra en el modo eficiencia de Windows cuando no la usas, tiene un tope de memoria y de procesador, y se reinicia sola si algo se queda gastando de más. Los límites <b>automáticos</b> se ajustan a tu PC; <b>A mano</b> los cambias tú. Lo que abres desde Lateral no se limita.</p>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>11</span></div>
+</section>
+
+<!-- 12 · PROBLEMAS COMUNES -->
+<section class="page">
+  <div class="top"><div class="brand"><img src="img/icono_lateral.png" alt="" />Lateral</div><span class="sect">07 / AYUDA</span></div>
+  <div class="kicker">SI ALGO NO SALE</div>
+  <div class="h2">Preguntas frecuentes</div>
+  <div class="faq">
+    <div class="q"><div class="t">Abro Lateral y no pasa nada</div><p>Windows pudo bloquearla. Clic derecho en el archivo → <b>Propiedades</b> → marca <b>Desbloquear</b> → Aceptar. Revisa también Seguridad de Windows → <b>Historial de protección</b>.</p></div>
+    <div class="q"><div class="t">No veo el ícono junto al reloj</div><p>Está dentro de la flechita <span class="k">^</span>. Arrástralo junto al reloj. Si no está ni ahí, revisa Ajustes → General → <b>Ícono junto al reloj</b>.</p></div>
+    <div class="q"><div class="t">La barra no aparece</div><p>Presiona <span class="k">Ctrl</span> <span class="k">Alt</span> <span class="k">L</span> o lleva el mouse a su orilla. Si estás en un juego o video en pantalla completa, se oculta a propósito.</p></div>
+    <div class="q"><div class="t">Quiero dejar una barra como venía</div><p>Ajustes → Barras → <b>Restablecer sus ajustes</b>. Tus apps se quedan.</p></div>
+    <div class="q"><div class="t">Cerré Lateral, ¿cómo la abro?</div><p>Desde el menú Inicio: escribe <b>Lateral</b>. Si tienes <b>Iniciar con Windows</b>, se abre sola la próxima vez que entres.</p></div>
+    <div class="q"><div class="t">¿Dónde guarda mis cosas?</div><p>Junto a <span class="mono">Lateral.exe</span> (instalada, en <span class="mono">%LOCALAPPDATA%\Lateral</span>): <span class="mono">lateral.txt</span> son tus apps, <span class="mono">ajustes.txt</span> tus ajustes, <span class="mono">iconos\</span> los íconos y <span class="mono">pilas\</span> tus pilas; las barras 2 a 4 usan <span class="mono">lateral2.txt</span>, <span class="mono">ajustes2.txt</span>… Para respaldar todo, copia esa carpeta. Ajustes → Apps → <b>Abrir carpeta de Lateral</b> te lleva ahí.</p></div>
+    <div class="q"><div class="t">¿Cómo la desinstalo?</div><p>Desde <b>Configuración → Aplicaciones</b>, como cualquier programa.</p></div>
+  </div>
+  <div class="end"><div>
+    <div><div class="t">¿Algo no funciona como dice aquí?</div><div class="d">Cuéntalo en la página de Lateral, en la pestaña Issues.</div></div>
+    <div><div class="lab">PÁGINA</div><div class="val">github.com/amper217/Lateral</div></div>
+  </div></div>
+  <div class="foot"><span><b>Lateral</b> · Guía de uso</span><span>github.com/amper217/Lateral</span><span>12</span></div>
+</section>
+
+</body>
+</html>
