@@ -57,19 +57,24 @@ static class Actualizador
     // Solo la copia instalada (Lateral.exe) se actualiza; las de prueba (Lateral_nueva.exe) no.
     static bool EsInstalada { get { return string.Equals(Path.GetFileName(ExeActual), "Lateral.exe", StringComparison.OrdinalIgnoreCase); } }
 
-    // Se llama cada minuto: busca una vez al día, o al momento si acabas de activarla.
-    public static void Revisar(Barra m, bool ahora)
+    // Se llama cada minuto: busca una vez al día, o al momento si acabas de activarla. aMano = el botón
+    // "Buscar actualización": busca aunque la actualización automática esté apagada, y en una copia que no se
+    // actualiza sola (Lateral_nueva.exe, por ejemplo) solo dice si hay versión nueva, sin bajarla.
+    public static void Revisar(Barra m, bool ahora, bool aMano = false)
     {
-        if (!m.Cfg.Actualizar || buscando || Pendiente != null) return;
+        if (aMano && Pendiente != null) { m.TrasBuscar("lista la " + VersionPendiente, true); return; }
+        if (aMano && buscando) return;
+        if ((!m.Cfg.Actualizar && !aMano) || buscando || Pendiente != null) return;
         if (!ahora && (DateTime.Now - m.Cfg.UltimaBusqueda).TotalHours < 24) return;
-        if (!EsInstalada) { if (ahora) m.TrasBuscar("solo se actualiza la copia instalada", true); return; }
+        if (!EsInstalada && !aMano) { if (ahora) m.TrasBuscar("solo se actualiza la copia instalada", true); return; }
+        bool preparar = EsInstalada;
         buscando = true;
         m.Cfg.UltimaBusqueda = DateTime.Now;
         try { m.Cfg.Guardar(); } catch { }
         ThreadPool.QueueUserWorkItem(_ =>
         {
             string res;
-            try { res = Buscar(true); } catch (Exception ex) { res = "error: " + ex.Message; }
+            try { res = Buscar(preparar); } catch (Exception ex) { res = "error: " + ex.Message; }
             m.Dispatcher.BeginInvoke((Action)(() => { buscando = false; Barra.Log("actualización: " + res); m.TrasBuscar(res, ahora); }));
         });
     }

@@ -19,6 +19,7 @@ Si Windows dice *"Windows protegió su PC"*, da clic en **Más información** y 
 - **Carpetas y pilas:** una carpeta se abre en un panel propio, con las columnas, el orden y los archivos ocultos a tu gusto. Clic derecho en un archivo da el menú de Windows, y arrastrarlo afuera lo copia. Una pila junta varias apps en un solo ícono.
 - **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas. Si quieres, las que no fijaste también salen en la barra, al final o entre tus grupos. Con clic derecho cierras sus ventanas o finalizas el proceso, como en el Administrador de tareas.
 - **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
+- **Ícono junto al reloj:** un clic abre Ajustes; con clic derecho muestras u ocultas las barras y Cenit, buscas actualización, reinicias o cierras Lateral (y la barra de tareas de Windows vuelve como estaba).
 - **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.
 - **Diecisiete estilos:** Gamer RGB (arcoíris que corre por el borde), Aurora, Atardecer, Océano, Gamer GX, Neón con tu color, Oscuro, Claro, Cristal, Cristal oscuro y Cristal blanco, más seis de material, sólidos y con su mueble: madera (como la cubierta de un barco, con barandales), agua, metal, tierra, lava y hielo. Tres formas: en punta, redondeada o recta.
 - **Un sticker si quieres:** una criatura que se asoma por la orilla de la barra con las manos apoyadas. Ocho para elegir, en dibujo ilustrado o en pixel art.
@@ -49,11 +50,11 @@ Se desinstala desde *Configuración > Aplicaciones* como cualquier programa.
 
 ### Actualizar sola (opcional)
 
-Viene apagada. Si la enciendes en Ajustes, una vez al día revisa este repositorio y **solo instala versiones firmadas por el autor**: el zip trae una firma RSA de 3072 bits que se revisa antes de abrirlo.
+Viene apagada. Si la enciendes en Ajustes, una vez al día revisa este repositorio y **solo instala versiones firmadas por el autor**: el zip trae una firma RSA de 3072 bits que se revisa antes de abrirlo. Para no esperar al día siguiente, *Ajustes > General > Buscar actualización* revisa al momento, aunque esté apagada.
 
 ### Si usabas otra barra con `barra.txt`
 
-*Ajustes > Apps > Importar barra.txt…* trae tus apps con sus íconos, el borde y si se escondía.
+*Ajustes > Apps > Importar barra.txt…* trae tus apps con sus íconos, el borde y si se escondía. Al revés, *Exportar barra.txt…* guarda las apps de una barra con sus íconos (en una carpeta junto al archivo), para pasarlas a otra barra o a otra PC.
 
 ## Dónde guarda tus cosas
 

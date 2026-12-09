@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 
 partial class Barra : Window
 {
@@ -87,6 +87,7 @@ partial class Barra : Window
         var b = new Barra(cfg, apps, false);
         b.Iniciar(false, a0 == "--ajustes", a0 == "--actualizada");
         b.Show();
+        IconoBandeja.Iniciar(cfg.IconoBandeja);
         // Las otras barras (2 a 4), si existen: cada una con su ajustesN.txt, lateralN.txt e iconosN\.
         for (int n = 2; n <= MaxBarras; n++)
         {
@@ -102,12 +103,13 @@ partial class Barra : Window
         Despues(Topes.EsperaInicial, Topes.Arrancar);
         app.Run();
         Topes.Terminar();
-        if (Actualizador.Reiniciar || Topes.Reiniciar)
+        if (Actualizador.Reiniciar || Topes.Reiniciar || Reabrir)
         {
             try { unico.ReleaseMutex(); unico.Dispose(); unico = null; } catch { }
             // La versión nueva siempre es Lateral.exe; el vigilante de los topes vuelve a abrir este mismo programa.
             string exe = Actualizador.Reiniciar ? Path.Combine(Dir, "Lateral.exe") : Assembly.GetEntryAssembly().Location;
-            try { Process.Start(new ProcessStartInfo(exe, Actualizador.Reiniciar ? "--actualizada" : "--reiniciada") { WorkingDirectory = Dir }); }
+            string arg = Actualizador.Reiniciar ? "--actualizada" : Topes.Reiniciar ? "--reiniciada" : "";
+            try { Process.Start(new ProcessStartInfo(exe, arg) { WorkingDirectory = Dir }); }
             catch (Exception ex) { Log("error: no pude volver a abrir Lateral: " + ex.Message); }
         }
         GC.KeepAlive(unico);
@@ -190,10 +192,12 @@ partial class Barra : Window
     }
 
     // Salir de Lateral: cierra todas las barras.
+    public static bool Reabrir;   // "Reiniciar Lateral" del ícono de la bandeja: al cerrar se vuelve a abrir
     public static void Salir()
     {
         if (saliendo) return;
         saliendo = true;
+        IconoBandeja.Terminar();
         if (Ajustes != null) Ajustes.Close();
         foreach (var x in Todas.ToArray()) x.Close();
         Portapapeles.AlSalir();
@@ -1717,6 +1721,13 @@ partial class Barra : Window
         if (Actualizador.Pendiente != null) InstalarActualizacion();
     }
 
+    // El botón "Buscar actualización" de Ajustes: busca ya, aunque "Actualizar sola" esté apagado.
+    public void BuscarActualizacionAhora()
+    {
+        Actualizador.Revisar(this, true, true);
+        if (Actualizador.Pendiente != null) InstalarActualizacion();
+    }
+
     public void TrasBuscar(string res, bool ahora)
     {
         if (Ajustes != null) Ajustes.MostrarActualizacion(res);
@@ -2026,7 +2037,7 @@ static class Estilos
         using (var dc = g.Open())
         {
             dc.DrawRoundedRectangle(new SolidColorBrush(Alfa(p.Acento == Colors.White ? Color.FromRgb(0x5A, 0x6B, 0xFF) : p.Acento, 0xD0)), null, new Rect(0, 0, 64, 64), 14, 14);
-            var ft = new FormattedText(l, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 34, Brushes.White);
+            var ft = new FormattedText(l, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 34, Brushes.White, 1.0);
             dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
         }
         var di = new DrawingImage(g);

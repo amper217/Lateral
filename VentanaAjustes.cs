@@ -638,6 +638,7 @@ class VentanaAjustes : Window
         var botones = new WrapPanel { Margin = new Thickness(18, 0, 8, 10) };
         botones.Children.Add(Boton(T.X("Agregar app…", "Add app…"), () => { b.AgregarApp(b.Apps.Items.Count); Rehacer(); }));
         botones.Children.Add(Boton(T.X("Importar barra.txt…", "Import barra.txt…"), Importar));
+        botones.Children.Add(Boton(T.X("Exportar barra.txt…", "Export barra.txt…"), Exportar));
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         g.Children.Add(botones);
 
@@ -806,6 +807,8 @@ class VentanaAjustes : Window
             try { ConWindows.Cambiar(v); }
             catch (Exception ex) { MessageBox.Show(ex.Message, "Lateral"); }
         })));
+        Poner(g, Fila(T.X("Ícono junto al reloj", "Icon next to the clock"), Interruptor(pc.IconoBandeja, v => { pc.IconoBandeja = v; IconoBandeja.Aplicar(v); }),
+            T.X("Clic para abrir Ajustes; clic derecho para mostrar u ocultar, buscar actualización, reiniciar o cerrar Lateral.", "Click to open Settings; right-click to show or hide, check for updates, restart or quit Lateral.")));
         Poner(g, Fila(T.X("Ocultar la barra de tareas de Windows", "Hide the Windows taskbar"), Interruptor(pc.OcultarTareas, v => pc.OcultarTareas = v),
             T.X("Mientras Lateral esté abierta. Al salir vuelve como estaba.", "While Lateral is open. It comes back as it was when you quit.")));
         var a = Grupo(pg, T.X("Actualizaciones", "Updates"));
@@ -814,6 +817,13 @@ class VentanaAjustes : Window
             pc.Actualizar = v;
             if (v) Dispatcher.BeginInvoke((Action)(() => { MostrarActualizacion("buscando"); Primera.RevisarActualizacion(true); }));
         }), T.X("Una vez al día busca una versión nueva. Solo instala versiones firmadas por el autor.", "Once a day it looks for a new version. It only installs versions signed by the author.")));
+        var buscar = Boton(T.X("Buscar actualización", "Check for updates"), () =>
+        {
+            MostrarActualizacion("buscando");
+            Primera.BuscarActualizacionAhora();
+        });
+        buscar.Margin = new Thickness(0);
+        Poner(a, Fila(T.X("Buscar ahora", "Check now"), buscar, UltimaBusqueda(pc)));
         estadoActualizar = new TextBlock { Foreground = Pincel(A), Margin = new Thickness(18, 0, 18, 12), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         a.Children.Add(estadoActualizar);
 
@@ -1225,6 +1235,31 @@ class VentanaAjustes : Window
         catch (Exception ex) { MessageBox.Show(this, T.X("No pude importarla: ", "Couldn't import it: ") + ex.Message, "Lateral"); }
     }
 
+    static string UltimaBusqueda(Config pc)
+    {
+        if (pc.UltimaBusqueda.Year < 2000) return T.X("Aún no ha buscado.", "It hasn't checked yet.");
+        var d = pc.UltimaBusqueda;
+        string cuando = d.Date == DateTime.Today ? T.X("hoy", "today") : d.Date == DateTime.Today.AddDays(-1) ? T.X("ayer", "yesterday") : d.ToString("d");
+        return string.Format(T.X("Última búsqueda: {0} a las {1}.", "Last checked: {0} at {1}."), cuando, d.ToString("HH:mm"));
+    }
+
+    void Exportar()
+    {
+        var d = new SaveFileDialog
+        {
+            Title = T.X("Exportar las apps de esta barra", "Export this bar's apps"), FileName = "barra.txt", DefaultExt = ".txt",
+            Filter = T.X("Textos", "Text files") + "|*.txt"
+        };
+        if (d.ShowDialog(this) != true) return;
+        try
+        {
+            int n = b.Apps.Exportar(d.FileName);
+            MessageBox.Show(this, string.Format(T.X("Listo: exporté {0} apps. Sus íconos quedaron en la carpeta {1}, junto al archivo; llévate los dos.",
+                "Done: exported {0} apps. Their icons are in the {1} folder next to the file; take both with you."), n, System.IO.Path.GetFileNameWithoutExtension(d.FileName) + "_iconos"), "Lateral");
+        }
+        catch (Exception ex) { MessageBox.Show(this, T.X("No pude exportarla: ", "Couldn't export it: ") + ex.Message, "Lateral"); }
+    }
+
     public void MostrarActualizacion(string res)
     {
         if (estadoActualizar == null) return;
@@ -1233,6 +1268,8 @@ class VentanaAjustes : Window
         else if (res.StartsWith("al día")) t = T.X("Estás al día.", "You're up to date.");
         else if (res.StartsWith("lista la")) t = T.X("Hay versión nueva: se instala cuando la barra se esconda.", "There's a new version: it installs when the bar hides.");
         else if (res.StartsWith("solo se actualiza")) t = T.X("Solo se actualiza la copia instalada (Lateral.exe).", "Only the installed copy (Lateral.exe) updates itself.");
+        else if (res.StartsWith("hay versión nueva: ")) t = string.Format(T.X("Salió la {0}. Esta copia no se actualiza sola: baja el instalador de la página de Lateral.",
+            "Version {0} is out. This copy doesn't update itself: get the installer from Lateral's page."), res.Substring(19));
         else if (res.StartsWith("error")) t = T.X("No pude revisar. ¿Hay internet?", "Couldn't check. Are you online?");
         else t = T.X("No hay una versión firmada nueva.", "No new signed version.");
         estadoActualizar.Text = t;

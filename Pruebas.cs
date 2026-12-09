@@ -400,6 +400,10 @@ static partial class Pruebas
         Ok(c2.Sticker == "" && !Stickers.Activo(c2), "sticker vacío = sin sticker");
         c2.Linea("sticker=marenova"); c2.Linea("lado=arriba");
         Ok(!Stickers.Activo(c2), "en la barra de arriba no sale el sticker");
+        var c3 = new Config(dir);
+        bool deFabrica = c3.IconoBandeja;
+        c3.Linea("iconoBandeja=no");
+        Ok(deFabrica && !c3.IconoBandeja && Array.IndexOf(c3.Lineas(), "iconoBandeja=no") >= 0, "el ícono de la bandeja viene encendido y se puede apagar");
     }
 
     public static int Datos(string dirArg)
@@ -524,6 +528,23 @@ static partial class Pruebas
             Ok(l6.Items[0].Icono != l6.Items[3].Icono, "dos apps con la misma ruta no comparten el ícono importado");
             var px = PixelCentral(l6.RutaIcono(l6.Items[0]));
             Ok(px.R > 200 && px.G < 120, "el ícono importado es el de la barra vieja");
+
+            // Exportar y volver a importar en otra barra: mismas apps, separadores, íconos y "como administrador".
+            l6.Items[1].Admin = true;
+            string exportada = Path.Combine(dir, "exportada", "mis apps.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(exportada));
+            int ne = l6.Exportar(exportada);
+            var l7 = new Lista(Path.Combine(dir, "reimportada"));
+            int ni = l7.Importar(exportada, null);
+            bool iguales = ne == 3 && ni == 3 && l7.Items.Count == l6.Items.Count;
+            for (int i = 0; iguales && i < l6.Items.Count; i++)
+                iguales = l7.Items[i].Separador == l6.Items[i].Separador && l7.Items[i].Nombre == l6.Items[i].Nombre
+                    && l7.Items[i].Ruta == l6.Items[i].Ruta && l7.Items[i].Admin == l6.Items[i].Admin;
+            Ok(iguales, "exportar y volver a importar deja la misma barra");
+            Ok(File.Exists(Path.Combine(dir, "exportada", "mis apps_iconos", l6.Items[0].Icono)) && !File.ReadAllText(exportada).Contains(l6.CarpetaIconos),
+                "los íconos se exportan a su carpeta, con rutas relativas");
+            var px7 = PixelCentral(l7.RutaIcono(l7.Items[0]));
+            Ok(px7.R > 200 && px7.G < 120, "el ícono reimportado es el mismo");
 
             // Actualizador: firmas, versiones e instalar encima.
             ProbarActualizador(dir);
@@ -756,6 +777,15 @@ static partial class Pruebas
                 var marco = new Border { Background = v.Background, Width = 860, Height = 1050, Child = cont };
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_general.png"));
+            }
+            {
+                // La página de Apps: agregar, importar y exportar.
+                T.Idioma = "es";
+                var v = new VentanaAjustes(new Barra(new Config(apps.Dir) { Estilo = "rgb", Idioma = "es" }, apps, true));
+                var cont = v.Captura("apps");
+                var marco = new Border { Background = v.Background, Width = 860, Height = 700, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_apps.png"));
             }
             {
                 // El reproductor de Cenit con una canción de mentira, en un estilo oscuro y uno claro.

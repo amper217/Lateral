@@ -121,6 +121,7 @@ class Config
     public static readonly string[] ClavesTema = { "cenitEstilo", "cenitFondo", "cenitLinea", "cenitTexto", "cenitTransparencia", "cenitIsla", "cenitRadio",
         "cenitAlto", "cenitFuente", "cenitLetra", "cenitNegritas", "cenitLineaGrosor", "cenitLineaLugar" };
     public bool OcultarTareas;             // esconde la barra de tareas de Windows mientras Lateral está abierta
+    public bool IconoBandeja = true;       // el ícono de Lateral junto al reloj (IconoBandeja.cs)
     public string Desborde = "achicar";    // si no caben los íconos: achicar (se ajustan) o desplazar (con la rueda)
     public string Lado = "derecha";        // derecha, izquierda, arriba, abajo (una barra por orilla)
     public string Monitor = "principal";   // principal, mouse o el nombre del monitor (\\.\DISPLAY2)
@@ -211,6 +212,7 @@ class Config
             case "sticker": if (v == "" || Array.IndexOf(Stickers.Nombres, v) >= 0) Sticker = v; break;
             case "stickerVersion": if (Array.IndexOf(Stickers.Versiones, v) >= 0) StickerVersion = v; break;
             case "ocultarTareas": if (v == "si" || v == "no") OcultarTareas = v == "si"; break;
+            case "iconoBandeja": if (v == "si" || v == "no") IconoBandeja = v == "si"; break;
             case "superior": if (v == "si" || v == "no") Superior = v == "si"; break;
             case "supApp": if (v == "si" || v == "no") SupApp = v == "si"; break;
             case "supMusica": if (v == "si" || v == "no") SupMusica = v == "si"; break;
@@ -314,7 +316,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "panelInverso=" + SiNo(PanelInverso), "panelCarpetasPrimero=" + SiNo(PanelCarpetasPrimero), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "sticker=" + Sticker, "stickerVersion=" + StickerVersion, "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "sticker=" + Sticker, "stickerVersion=" + StickerVersion, "ocultarTareas=" + SiNo(OcultarTareas), "iconoBandeja=" + SiNo(IconoBandeja), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "topes=" + SiNo(ConTopes), "topesAMano=" + SiNo(TopesAMano), "topeEficiencia=" + SiNo(TopeEficiencia), "topeMemoria=" + TopeMemoria,
             "topeProcesador=" + TopeProcesador, "vigiaMemoria=" + VigiaMemoria, "vigiaProcesador=" + VigiaProcesador, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,
@@ -531,9 +533,38 @@ class Lista
             if (ico.Length > 0 && !Path.IsPathRooted(ico)) ico = Path.Combine(origen, ico);
             e.Icono = (ico.Length > 0 && File.Exists(ico) ? Iconos.Guardar(ico, CarpetaIconos, e.Ruta) : null)
                       ?? Iconos.Guardar(e.Ruta, CarpetaIconos) ?? "";
+            e.Admin = p.Length >= 4 && p[3].Trim() == "admin";
             Items.Add(e);
             n++;
         }
+        return n;
+    }
+
+    // Lo contrario de Importar: escribe las apps en un barra.txt y copia sus íconos a una carpeta junto a él
+    // ("barra_iconos" si el archivo se llama barra.txt), con rutas relativas para poder llevarlo a otra PC.
+    // Devuelve cuántas apps escribió. Las abiertas sin fijar no se exportan.
+    public int Exportar(string barraTxt)
+    {
+        string destino = Path.GetDirectoryName(Path.GetFullPath(barraTxt));
+        string sub = Path.GetFileNameWithoutExtension(barraTxt) + "_iconos";
+        var l = new List<string> { "# Apps exportadas de Lateral: Nombre|icono|ruta (\"---\" = separador). Se cargan con Ajustes > Apps > Importar." };
+        int n = 0;
+        foreach (var e in Items)
+        {
+            if (e.Separador) { l.Add("---"); continue; }
+            if (e.Suelta != null) continue;
+            string ico = "", fuente = RutaIcono(e);
+            if (fuente != null && File.Exists(fuente))
+            {
+                Directory.CreateDirectory(Path.Combine(destino, sub));
+                string nombre = Path.GetFileName(fuente);
+                File.Copy(fuente, Path.Combine(destino, sub, nombre), true);
+                ico = Path.Combine(sub, nombre);
+            }
+            l.Add(new Elemento { Nombre = e.Nombre, Icono = ico, Ruta = e.Ruta, Admin = e.Admin }.Linea());
+            n++;
+        }
+        File.WriteAllLines(barraTxt, l.ToArray(), new UTF8Encoding(true));
         return n;
     }
 }

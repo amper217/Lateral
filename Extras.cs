@@ -506,7 +506,7 @@ static class Especial
             else
             {
                 var ft = new FormattedText(Glifo(ruta), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface("Segoe MDL2 Assets"), 28, Brushes.White);
+                    new Typeface("Segoe MDL2 Assets"), 28, Brushes.White, 1.0);
                 dc.DrawText(ft, new Point(32 - ft.Width / 2, 32 - ft.Height / 2));
             }
         }

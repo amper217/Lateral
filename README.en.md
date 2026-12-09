@@ -20,6 +20,7 @@ If Windows says *"Windows protected your PC"*, click **More info** and then **Ru
 - **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows. If you want, apps you did not pin show up too, at the end or between your groups. Right-click to close their windows or end the task, like Task Manager.
 - **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
 - **When the icons don't fit**, they shrink or the bar scrolls: your choice.
+- **Icon next to the clock:** one click opens Settings; right-click to show or hide the bars and Cenit, check for updates, restart or quit Lateral (and the Windows taskbar comes back as it was).
 - **Seventeen styles:** Gamer RGB (a rainbow running along the border), Aurora, Sunset, Ocean, Gamer GX, Neon in your color, Dark, Light, Glass, Dark glass and White glass, plus six solid material styles with their own trim: wood (like a ship's deck, with railings), water, metal, earth, lava and ice. Three shapes: angled, rounded or square.
 - **An optional sticker:** a creature peeking over the edge of the bar with its hands resting on it. Eight to choose from, illustrated or in pixel art.
 - **Settings apply instantly**, no Apply button: side (right or left), display, position, icon size, zoom, names, show and hide delays, language (Spanish or English) and start with Windows.
@@ -49,7 +50,11 @@ Uninstall it from *Settings > Apps* like any program.
 
 ### Automatic updates (optional)
 
-Off by default. If you turn them on in Settings, once a day it checks this repository and **only installs versions signed by the author**: the zip carries a 3072-bit RSA signature that is checked before opening it.
+Off by default. If you turn them on in Settings, once a day it checks this repository and **only installs versions signed by the author**: the zip carries a 3072-bit RSA signature that is checked before opening it. To skip the wait, *Settings > General > Check for updates* checks right away, even when they're off.
+
+### Moving your apps
+
+*Settings > Apps > Export barra.txt…* saves a bar's apps with their icons (in a folder next to the file), and *Import barra.txt…* loads them on another bar or another PC.
 
 ## Where your stuff lives
 
