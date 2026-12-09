@@ -357,7 +357,7 @@ partial class BarraSuperior : Window
         palCenit = pal;
         // El tinte del estilo (en los cristales va encima del difuminado, como en las barras).
         var sf = pal.Fondo as SolidColorBrush;
-        Color fc = sf != null ? sf.Color : Color.FromArgb(0xF0, 0x10, 0x11, 0x16);
+        Color fc = sf != null ? sf.Color : pal.Base.A > 0 ? pal.Base : Color.FromArgb(0xF0, 0x10, 0x11, 0x16);
         if (Cfg.CenitFondo != "")
         {
             var cu = Estilos.ColorDe(Cfg.CenitFondo, fc);
@@ -366,6 +366,13 @@ partial class BarraSuperior : Window
         fc = Color.FromArgb((byte)Math.Round(fc.A * (1 - Cfg.CenitTransparencia / 100.0)), fc.R, fc.G, fc.B);
         Brush texto = LetrasPara(fc, pal, Cfg.CenitTexto);
         fondo.Background = new SolidColorBrush(fc);
+        // Los fondos de material (madera, lava…) llevan su textura, con la transparencia que se elija.
+        if (sf == null && pal.Base.A > 0 && Cfg.CenitFondo == "")
+        {
+            var tx = pal.Fondo.Clone();
+            tx.Opacity = 1 - Cfg.CenitTransparencia / 100.0;
+            fondo.Background = tx;
+        }
         // Flotante ("isla"): separada de las orillas, con esquinas y sombra.
         bool isla = Cfg.CenitIsla;
         fondo.Margin = isla ? new Thickness(MargenIsla, AireIsla, MargenIsla, AireIsla) : new Thickness(0);

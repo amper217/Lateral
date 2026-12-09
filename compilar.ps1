@@ -14,6 +14,8 @@ $refs = @("/r:$fw\WPF\PresentationFramework.dll", "/r:$fw\WPF\UIAutomationClient
           "/r:$env:WINDIR\System32\WinMetadata\Windows.UI.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd",
           "/r:$env:WINDIR\System32\WinMetadata\Windows.Graphics.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.System.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Media.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Storage.winmd")
 $fuentes = Get-ChildItem "$dir\*.cs" | Where-Object Name -ne 'Instalador.cs' | ForEach-Object FullName
+# Las texturas y los stickers van dentro del programa: arte\texturas\madera.jpg -> "texturas.madera.jpg".
+$recursos = Get-ChildItem "$dir\arte" -Recurse -File -Include *.jpg, *.png | ForEach-Object { "/resource:$($_.FullName),$($_.FullName.Substring($dir.Length + 6).Replace('\', '.'))" }
 
 # El ícono se dibuja con el propio programa: la primera vez se compila sin ícono para poder hacerlo.
 if (-not (Test-Path "$dir\lateral.ico")) {
@@ -24,7 +26,7 @@ if (-not (Test-Path "$dir\lateral.ico")) {
     if (-not (Test-Path "$dir\lateral.ico")) { throw 'No se pudo dibujar lateral.ico' }
 }
 
-& "$fw\csc.exe" /nologo /target:winexe /optimize+ /win32icon:"$dir\lateral.ico" /out:$out @refs @fuentes
+& "$fw\csc.exe" /nologo /target:winexe /optimize+ /win32icon:"$dir\lateral.ico" /out:$out @refs @recursos @fuentes
 if ($LASTEXITCODE) { throw 'No compiló: revisa los errores de arriba.' }
 
 $p = Start-Process $out -ArgumentList '--vista', "`"$dir\vista`"" -PassThru -Wait
@@ -32,7 +34,7 @@ if ($p.ExitCode) { throw "La vista previa falló (código $($p.ExitCode)): revis
 
 # Las capturas del README salen de las vistas.
 New-Item -ItemType Directory -Force "$dir\docs\capturas" | Out-Null
-foreach ($n in 'rgb', 'otras', 'ajustes_es', 'ajustes_en', 'cristal', 'claro', 'cristal_oscuro', 'cristal_blanco', 'aurora', 'muelle', 'horizontal') { Copy-Item "$dir\vista\vista_$n.png" "$dir\docs\capturas\$n.png" -Force }
+foreach ($n in 'rgb', 'otras', 'ajustes_es', 'ajustes_en', 'cristal', 'claro', 'cristal_oscuro', 'cristal_blanco', 'aurora', 'muelle', 'horizontal', 'materiales') { Copy-Item "$dir\vista\vista_$n.png" "$dir\docs\capturas\$n.png" -Force }
 
 if ($Prueba) {
     foreach ($caso in 'datos', 'iconos', 'barra') {

@@ -20,7 +20,8 @@ Si Windows dice *"Windows protegió su PC"*, da clic en **Más información** y 
 - **Apps abiertas:** un punto marca las que están abiertas, y un clic las trae al frente, las minimiza o pasa entre sus ventanas. Si quieres, las que no fijaste también salen en la barra, al final o entre tus grupos. Con clic derecho cierras sus ventanas o finalizas el proceso, como en el Administrador de tareas.
 - **Atajo de teclado** para mostrarla u ocultarla (Ctrl+Alt+L de fábrica) y, si quieres, esconde la barra de tareas de Windows.
 - **Si no caben todos los íconos**, se achican o la barra se desplaza: tú eliges.
-- **Once estilos:** Gamer RGB (arcoíris que corre por el borde), Aurora, Atardecer, Océano, Gamer GX, Neón con tu color, Oscuro, Claro, Cristal, Cristal oscuro y Cristal blanco. Tres formas: en punta, redondeada o recta.
+- **Diecisiete estilos:** Gamer RGB (arcoíris que corre por el borde), Aurora, Atardecer, Océano, Gamer GX, Neón con tu color, Oscuro, Claro, Cristal, Cristal oscuro y Cristal blanco, más seis de material, sólidos y con su mueble: madera (como la cubierta de un barco, con barandales), agua, metal, tierra, lava y hielo. Tres formas: en punta, redondeada o recta.
+- **Un sticker si quieres:** una criatura que se asoma por la orilla de la barra con las manos apoyadas. Ocho para elegir, en dibujo ilustrado o en pixel art.
 - **Ajustes que se aplican al momento**, sin botón Aplicar: lado (derecha o izquierda), monitor, altura, tamaño de los íconos, zoom, nombres, retrasos para mostrarse y esconderse, idioma (español o inglés) e iniciar con Windows.
 - **Cenit, una barra arriba (viene encendida, se apaga en Ajustes):** la app de enfrente, la música que suena, los íconos ocultos de la bandeja, red, volumen, batería, un botón para pasar de audífonos a altavoz con un clic, la fecha y la hora, y el uso de la PC (CPU, RAM, GPU, VRAM, red y disco). Cada cosa va a la izquierda, al centro o a la derecha. Su portapapeles guarda lo último que copiaste (hasta 10: texto, imágenes o archivos), con un clic vuelve a copiar algo y lo que fijes no se borra. Tiene su propio estilo, colores, transparencia, letra, alto, modo flotante, temas que guardas y copias a otra PC, y puede esconderse sola.
 - **Puede apartar su espacio** como la barra de tareas, para que las ventanas no queden debajo.
@@ -32,6 +33,8 @@ Si Windows dice *"Windows protegió su PC"*, da clic en **Más información** y 
 | Detalles | Ajustes |
 |---|---|
 | ![Primera vez, nombres, tamaños](docs/capturas/otras.png) | ![Ventana de Ajustes](docs/capturas/ajustes_es.png) |
+
+![Fondos de madera, agua, metal, tierra, lava y hielo, con stickers](docs/capturas/materiales.png)
 
 ## Instalar
 

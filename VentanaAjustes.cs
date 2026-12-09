@@ -303,7 +303,8 @@ class VentanaAjustes : Window
     static string NombreEstilo(string e)
     {
         string[] nombres = { "Gamer RGB", "Aurora", T.X("Atardecer", "Sunset"), T.X("Océano", "Ocean"), "Gamer GX", T.X("Neón", "Neon"), T.X("Oscuro", "Dark"), T.X("Claro", "Light"),
-            T.X("Cristal", "Glass"), T.X("Cristal oscuro", "Smoked glass"), T.X("Cristal blanco", "Frosted glass") };
+            T.X("Cristal", "Glass"), T.X("Cristal oscuro", "Smoked glass"), T.X("Cristal blanco", "Frosted glass"),
+            T.X("Madera", "Wood"), T.X("Agua", "Water"), "Metal", T.X("Tierra", "Earth"), "Lava", T.X("Hielo", "Ice") };
         int i = Array.IndexOf(Config.Estilos, e);
         return i >= 0 ? nombres[i] : e;
     }
@@ -525,7 +526,8 @@ class VentanaAjustes : Window
                 !Barra.VidrioPosible ? T.X("Necesita Windows 11: aquí el cristal se ve sólido.", "Needs Windows 11: here the glass looks solid.")
                 : Barra.TransparenciaDeWindows() ? T.X("Vidrio de verdad: lo que hay detrás se ve borroso.", "Real glass: whatever is behind looks blurred.")
                     : T.X("Los efectos de transparencia de Windows están apagados: se ve sólido.", "Windows transparency effects are off: it looks solid.")));
-        Poner(g, Fila(T.X("Opacidad del fondo", "Background opacity"), Deslizador(30, 100, cfg.Opacidad, 5, v => v + " %", v => cfg.Opacidad = (int)v)));
+        if (!Materiales.Es(cfg.Estilo))
+            Poner(g, Fila(T.X("Opacidad del fondo", "Background opacity"), Deslizador(30, 100, cfg.Opacidad, 5, v => v + " %", v => cfg.Opacidad = (int)v)));
 
         var f = Grupo(pg, T.X("Forma y color", "Shape and color"));
         var formas = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
@@ -536,7 +538,27 @@ class VentanaAjustes : Window
         }
         f.Children.Add(formas);
         Poner(f, Fila(T.X("Grosor del borde", "Border thickness"), Deslizador(0, 6, cfg.Borde, 1, v => v == 0 ? T.X("del estilo", "style's") : v + " px", v => cfg.Borde = v)));
-        if (!Config.Corre(cfg.Estilo) && cfg.Estilo != "gx") Poner(f, Bloque(T.X("Color de acento", "Accent color"), SelectorColor()));
+        if (!Config.Corre(cfg.Estilo) && cfg.Estilo != "gx" && !Materiales.Es(cfg.Estilo)) Poner(f, Bloque(T.X("Color de acento", "Accent color"), SelectorColor()));
+
+        var st = Grupo(pg, "Sticker");
+        Poner(st, Fila(T.X("Mostrar un sticker", "Show a sticker"), Interruptor(cfg.Sticker != "", v => cfg.Sticker = v ? Stickers.Nombres[0] : ""),
+            T.X("Una criatura que se asoma por la orilla de la barra. Puede quedar encima de otras ventanas.",
+                "A creature peeking over the edge of the bar. It may sit on top of other windows.")));
+        if (cfg.Sticker != "" && cfg.Lado == "arriba")
+            Nota(pg, T.X("En la barra de arriba no sale el sticker: no tiene orilla donde asomarse.", "The sticker doesn't show on a top bar: there's no edge to peek over."));
+        if (cfg.Sticker != "")
+        {
+            Poner(st, Fila(T.X("Dibujo", "Art"), Opciones(Stickers.Versiones, new[] { T.X("Ilustrado", "Illustrated"), "Pixel art" }, cfg.StickerVersion, v => cfg.StickerVersion = v)));
+            var lista = new WrapPanel { Margin = new Thickness(16, 16, 6, 6) };
+            foreach (var n in Stickers.Nombres)
+            {
+                string nv = n;
+                var im = new Image { Source = Stickers.Imagen(nv, cfg.StickerVersion), Width = 64, Height = 64, Stretch = Stretch.Uniform };
+                RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
+                lista.Children.Add(Ficha(im, Stickers.Texto(nv), nv == cfg.Sticker, false, () => { cfg.Sticker = nv; Cambio(); Rehacer(); }, 100));
+            }
+            st.Children.Add(lista);
+        }
 
         var ic = Grupo(pg, T.X("Íconos", "Icons"));
         Poner(ic, Fila(T.X("Tamaño", "Size"), Deslizador(32, 72, cfg.Tamano, 4, v => v + " px", v => cfg.Tamano = (int)v)));

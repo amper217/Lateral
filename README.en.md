@@ -20,7 +20,8 @@ If Windows says *"Windows protected your PC"*, click **More info** and then **Ru
 - **Open apps:** a dot marks the ones that are running, and a click brings them to the front, minimizes them or cycles their windows. If you want, apps you did not pin show up too, at the end or between your groups. Right-click to close their windows or end the task, like Task Manager.
 - **Keyboard shortcut** to show or hide it (Ctrl+Alt+L by default) and, if you want, it hides the Windows taskbar.
 - **When the icons don't fit**, they shrink or the bar scrolls: your choice.
-- **Eleven styles:** Gamer RGB (a rainbow running along the border), Aurora, Sunset, Ocean, Gamer GX, Neon in your color, Dark, Light, Glass, Dark glass and White glass. Three shapes: angled, rounded or square.
+- **Seventeen styles:** Gamer RGB (a rainbow running along the border), Aurora, Sunset, Ocean, Gamer GX, Neon in your color, Dark, Light, Glass, Dark glass and White glass, plus six solid material styles with their own trim: wood (like a ship's deck, with railings), water, metal, earth, lava and ice. Three shapes: angled, rounded or square.
+- **An optional sticker:** a creature peeking over the edge of the bar with its hands resting on it. Eight to choose from, illustrated or in pixel art.
 - **Settings apply instantly**, no Apply button: side (right or left), display, position, icon size, zoom, names, show and hide delays, language (Spanish or English) and start with Windows.
 - **Cenit, a top bar (on by default, can be turned off in Settings):** the app in front, the music playing, the hidden tray icons, network, volume, battery, a one-click headphones/speaker switch, the date and time, and PC usage (CPU, RAM, GPU, VRAM, network and disk). Each part goes left, center or right. Its clipboard keeps what you copied last (up to 10: text, images or files), copies something again with a click, and anything you pin stays. It has its own style, colors, transparency, font, height, floating mode, themes you save and copy to another PC, and it can auto-hide.
 - **It can reserve its space** like the taskbar, so windows don't end up under it.
@@ -32,6 +33,8 @@ If Windows says *"Windows protected your PC"*, click **More info** and then **Ru
 | Details | Settings |
 |---|---|
 | ![First run, names, sizes](docs/capturas/otras.png) | ![Settings window](docs/capturas/ajustes_en.png) |
+
+![Wood, water, metal, earth, lava and ice backgrounds, with stickers](docs/capturas/materiales.png)
 
 ## Install
 

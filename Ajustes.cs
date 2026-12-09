@@ -92,6 +92,8 @@ class Config
     public string Animacion = "rebote";    // al abrir una app: rebote, brillo o nada
     public int Separacion = 2;             // px entre íconos (0 a 20)
     public double Borde;                   // grosor del borde (0 = el del estilo; 1 a 6)
+    public string Sticker = "";            // la criatura que se asoma por la orilla ("" = sin sticker; ver Stickers.Nombres)
+    public string StickerVersion = "ilustrado";   // ilustrado o pixel
     public bool Superior = true;           // la barra de arriba (viene encendida): app de enfrente, música, red, volumen, batería, fecha y hora
     public bool SupApp = true, SupMusica = true, SupSistema = true, SupFecha = true, Sup24 = true, SupSegundos, SupOcultos = true, SupAudio = true, SupPortapapeles = true;
     public bool SupCpu, SupRam, SupGpu, SupVram, SupVel, SupDisco;
@@ -137,7 +139,8 @@ class Config
     public bool Actualizar;                // actualización automática (apagada de inicio)
     public DateTime UltimaBusqueda = DateTime.MinValue;
 
-    public static readonly string[] Estilos = { "rgb", "aurora", "atardecer", "oceano", "gx", "neon", "oscuro", "claro", "cristal", "cristal_oscuro", "cristal_blanco" };
+    public static readonly string[] Estilos = { "rgb", "aurora", "atardecer", "oceano", "gx", "neon", "oscuro", "claro", "cristal", "cristal_oscuro", "cristal_blanco",
+        "madera", "agua", "metal", "tierra", "lava", "hielo" };
     // Los que tienen un borde de varios colores que corre (usan Velocidad y Animar, no el color de acento).
     public static bool Corre(string estilo) { return estilo == "rgb" || estilo == "aurora" || estilo == "atardecer" || estilo == "oceano"; }
     public static readonly string[] Formas = { "punta", "redondeada", "recta" };
@@ -205,6 +208,8 @@ class Config
             case "animacion": if (v == "rebote" || v == "brillo" || v == "nada") Animacion = v; break;
             case "separacion": if (int.TryParse(v, out n) && n >= 0 && n <= 20) Separacion = n; break;
             case "borde": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && (d == 0 || (d >= 1 && d <= 6))) Borde = d; break;
+            case "sticker": if (v == "" || Array.IndexOf(Stickers.Nombres, v) >= 0) Sticker = v; break;
+            case "stickerVersion": if (Array.IndexOf(Stickers.Versiones, v) >= 0) StickerVersion = v; break;
             case "ocultarTareas": if (v == "si" || v == "no") OcultarTareas = v == "si"; break;
             case "superior": if (v == "si" || v == "no") Superior = v == "si"; break;
             case "supApp": if (v == "si" || v == "no") SupApp = v == "si"; break;
@@ -309,7 +314,7 @@ class Config
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "panelInverso=" + SiNo(PanelInverso), "panelCarpetasPrimero=" + SiNo(PanelCarpetasPrimero), "desborde=" + Desborde,
             "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
-            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
+            "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "sticker=" + Sticker, "stickerVersion=" + StickerVersion, "ocultarTareas=" + SiNo(OcultarTareas), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "topes=" + SiNo(ConTopes), "topesAMano=" + SiNo(TopesAMano), "topeEficiencia=" + SiNo(TopeEficiencia), "topeMemoria=" + TopeMemoria,
             "topeProcesador=" + TopeProcesador, "vigiaMemoria=" + VigiaMemoria, "vigiaProcesador=" + VigiaProcesador, "lado=" + Lado, "monitor=" + Monitor, "altura=" + Altura,

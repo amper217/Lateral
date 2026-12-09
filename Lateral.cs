@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.4.3.0")]
-[assembly: AssemblyFileVersion("1.4.3.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 partial class Barra : Window
 {
@@ -217,6 +217,7 @@ partial class Barra : Window
     readonly Rectangle pegado = new Rectangle { Fill = Casi };   // la orilla pegada al borde del monitor
     public Grid Caja;
     Canvas decor, capa;
+    FrameworkElement sticker;               // la criatura que se asoma (Materiales.cs), o null
     StackPanel panel;
     TranslateTransform desliza;             // el desplazamiento cuando no caben todas las apps (rueda del mouse)
     double desborde;                        // cuánto no cabe (0 = caben todas)
@@ -244,7 +245,16 @@ partial class Barra : Window
     // En la barra vertical que se arma, ¿la orilla pegada al monitor queda a la izquierda? (izquierda, y abajo ya girada)
     public bool OrillaIzq { get { return Cfg.Lado == "izquierda" || Cfg.Lado == "abajo"; } }
 
-    public double Fuera { get { return Cfg.Zoom ? Math.Max(MargenFuera, Math.Ceiling((ZoomMax - 1) * (Cfg.Tamano + 32)) + 6) : MargenFuera; } }
+    public double Fuera
+    {
+        get
+        {
+            double f = Cfg.Zoom ? Math.Max(MargenFuera, Math.Ceiling((ZoomMax - 1) * (Cfg.Tamano + 32)) + 6) : MargenFuera;
+            // Con sticker, la ventana crece lo que la criatura sale de la barra (puede quedar encima de otras ventanas).
+            if (Stickers.Activo(Cfg)) f = Math.Max(f, Stickers.Espacio(Cfg));
+            return f;
+        }
+    }
 
     public Barra(Config cfg, Lista apps, bool vista)
     {
@@ -519,6 +529,8 @@ partial class Barra : Window
         cajaW = Math.Ceiling(Caja.DesiredSize.Width);
         cajaH = Math.Ceiling(Caja.DesiredSize.Height);
         Caja.Width = cajaW; Caja.Height = cajaH;
+        sticker = Stickers.Hacer(Cfg, cajaW, cajaH, Hueco);
+        if (sticker != null) Caja.Children.Add(sticker);
     }
 
     // Rehace la barra con los ajustes y apps actuales y la vuelve a colocar.
@@ -759,6 +771,7 @@ partial class Barra : Window
         estiradoArriba = arriba; estiradoAbajo = abajo;
         decor.Margin = new Thickness(0, -arriba, 0, -abajo);
         Estilos.Dibujar(decor, cajaW, cajaH + arriba + abajo, Cfg, Pal, OrillaIzq);
+        if (sticker != null) sticker.RenderTransform = new TranslateTransform(0, -arriba);   // se va con la orilla
         if (Pal != null && Pal.Vidrio) { raiz.UpdateLayout(); ActualizarVidrio(); }
     }
 
@@ -1459,7 +1472,8 @@ partial class Barra : Window
         double ancho = franja ? Asoma : fullW;
         var wa = m.Trabajo;
         double inicio = hor ? wa.Left : wa.Top, tramo = hor ? wa.Width : wa.Height, pos;
-        if (Cfg.Altura == "arriba") pos = inicio - fuera + 10;
+        // Pegada arriba, una barra vertical con sticker baja lo que él sale, para que se vea completo.
+        if (Cfg.Altura == "arriba") pos = inicio - fuera + 10 + (!hor && Stickers.Activo(Cfg) ? Stickers.Espacio(Cfg) : 0);
         else if (Cfg.Altura == "abajo") pos = inicio + tramo - largo + fuera - 10;
         else pos = inicio + (tramo - largo) / 2;
         double left, top, w, h;
@@ -1741,6 +1755,7 @@ class Paleta
     public byte[] Filo;                 // el filo de luz: alfa en sus esquinas y lados, como Muelle
     public Color ColorFilo = Colors.White;
     public double Grosor = 2;
+    public Color Base;                  // los fondos de material: su color de fondo promedio (para Cenit y las letras)
 }
 
 static class Estilos
@@ -1769,6 +1784,13 @@ static class Estilos
         p.Texto = Solido(Color.FromRgb(0xEE, 0xF1, 0xFF));
         p.Tenue = Solido(Color.FromRgb(0x8A, 0x90, 0xA8));
         p.TipFondo = Solido(Color.FromArgb(0xF4, 0x12, 0x14, 0x1B));
+        // Madera, agua, metal, tierra, lava y hielo: textura sólida (sin opacidad) y sus propios colores.
+        if (Materiales.Es(c.Estilo))
+        {
+            Materiales.Pintar(p, c.Estilo);
+            if (c.Borde > 0) p.Grosor = c.Borde;
+            return p;
+        }
         switch (c.Estilo)
         {
             case "gx":
@@ -1927,6 +1949,7 @@ static class Estilos
         if (w < 30 || h < 30) return;
         double i = Barra.Hueco, cw = w - 2 * i, ch = h - 2 * i;
         var forma = Forma(c.Forma, i, i, cw, ch);
+        Materiales.Adornar(decor, i, cw, ch, c);
         if (p.Filo != null)
         {
             DibujarCristal(decor, forma, w, h, c, p, izq);

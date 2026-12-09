@@ -1,4 +1,4 @@
-﻿// Pruebas sin ventanas (como las de Pixbeast). Cada una trabaja en la carpeta que le digas, la vacía primero,
+﻿// Pruebas sin ventanas. Cada una trabaja en la carpeta que le digas, la vacía primero,
 // escribe resultado.txt ahí mismo y sale con código 1 si algo falló. Nunca usar una carpeta dentro de AppData.
 using System;
 using System.Collections.Generic;
@@ -370,6 +370,38 @@ static partial class Pruebas
     }
 
     // ================================================================ --prueba-datos
+    // Los fondos de material y los stickers: van dentro del exe y se guardan bien en los ajustes.
+    static void ProbarMateriales(string dir)
+    {
+        bool texturas = true;
+        foreach (var m in Materiales.Todos)
+        {
+            var p = Estilos.Hacer(new Config(dir) { Estilo = m, Opacidad = 30 }, new TranslateTransform());
+            var ib = p.Fondo as ImageBrush;
+            if (ib == null || ib.Opacity < 1 || p.Filo == null || p.Base.A == 0) texturas = false;
+        }
+        Ok(texturas, "los 6 fondos de material traen su textura, sólida aunque la opacidad esté en 30 %");
+        bool stickers = true;
+        foreach (var v in Stickers.Versiones)
+            foreach (var n in Stickers.Nombres)
+            {
+                var b = Stickers.Imagen(n, v);
+                if (b == null || b.PixelHeight < 100 || (v == "pixel" && b.PixelWidth % 4 != 0)) stickers = false;
+            }
+        Ok(stickers, "los 16 stickers (8 ilustrados y 8 en pixel art) están dentro del programa");
+        var c = new Config(dir);
+        c.Linea("estilo=lava"); c.Linea("sticker=gaialith"); c.Linea("stickerVersion=pixel");
+        var c2 = new Config(dir);
+        foreach (var l in c.Lineas()) c2.Linea(l);
+        Ok(c2.Estilo == "lava" && c2.Sticker == "gaialith" && c2.StickerVersion == "pixel", "el estilo de material y el sticker se guardan y se leen");
+        c2.Linea("sticker=otro"); c2.Linea("stickerVersion=3d");
+        Ok(c2.Sticker == "gaialith" && c2.StickerVersion == "pixel", "un sticker o un dibujo que no existe no se acepta");
+        c2.Linea("sticker=");
+        Ok(c2.Sticker == "" && !Stickers.Activo(c2), "sticker vacío = sin sticker");
+        c2.Linea("sticker=marenova"); c2.Linea("lado=arriba");
+        Ok(!Stickers.Activo(c2), "en la barra de arriba no sale el sticker");
+    }
+
     public static int Datos(string dirArg)
     {
         string dir = null;
@@ -501,6 +533,7 @@ static partial class Pruebas
             ProbarOrdenDeCarpeta(dir);
             ProbarConsumo();
             ProbarMusica();
+            ProbarMateriales(dir);
         }
         catch (Exception ex) { return Fallo(dir ?? dirArg, "prueba-datos", ex); }
         return Terminar(dir, "prueba-datos");
@@ -672,6 +705,18 @@ static partial class Pruebas
             horizontales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_oscuro", Acento = "#FF4FA8", Lado = "abajo", Nombres = "siempre", Tamano = 44 }, apps, -1));
             horizontales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "cristal_blanco", Forma = "redondeada", Lado = "abajo" }, apps, 2));
             Guardar(Fondo(horizontales, "horizontal"), Path.Combine(dir, "vista_horizontal.png"));
+            // Los fondos de material, con su mueble y un sticker (ilustrado y pixel art, intercalados).
+            var materiales = new StackPanel { Margin = new Thickness(10) };
+            for (int m = 0; m < Materiales.Todos.Length; m++)
+                materiales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = Materiales.Todos[m], Forma = "redondeada", Lado = "abajo",
+                    Sticker = Stickers.Nombres[m], StickerVersion = m % 2 == 0 ? "ilustrado" : "pixel" }, apps, -1));
+            materiales.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "metal", Lado = "arriba" }, apps, -1));
+            var paradas = new StackPanel { Orientation = Orientation.Horizontal };
+            paradas.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "madera", Lado = "derecha", Sticker = "arboreo" }, apps, -1));
+            paradas.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "hielo", Forma = "redondeada", Lado = "izquierda", Sticker = "tempestad", StickerVersion = "pixel" }, apps, 2));
+            paradas.Children.Add(ConMuelle(new Config(apps.Dir) { Estilo = "lava", Lado = "derecha", Sticker = "solarion", StickerVersion = "pixel" }, apps, 3));
+            materiales.Children.Add(paradas);
+            Guardar(Fondo(materiales, "materiales"), Path.Combine(dir, "vista_materiales.png"));
             // La ventana de Ajustes, en español y en inglés.
             foreach (var idioma in new[] { "es", "en" })
             {
@@ -682,6 +727,15 @@ static partial class Pruebas
                 var marco = new Border { Background = v.Background, Width = 860, Height = 700, Child = cont };
                 TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
                 Guardar(marco, Path.Combine(dir, "vista_ajustes_" + idioma + ".png"));
+            }
+            {
+                // Apariencia con un fondo de material y el sticker encendido, entera.
+                T.Idioma = "es";
+                var v = new VentanaAjustes(new Barra(new Config(apps.Dir) { Estilo = "madera", Idioma = "es", Sticker = "solarion" }, apps, true));
+                var cont = v.Captura("apariencia");
+                var marco = new Border { Background = v.Background, Width = 860, Height = 2000, Child = cont };
+                TextElement.SetForeground(marco, v.Foreground); TextElement.SetFontFamily(marco, v.FontFamily); TextElement.SetFontSize(marco, v.FontSize);
+                Guardar(marco, Path.Combine(dir, "vista_ajustes_sticker.png"));
             }
             {
                 // La página de Cenit, entera.
@@ -802,7 +856,7 @@ static partial class Pruebas
         b.Flujo.Y = 0.12;
         var caja = b.Caja;
         ((Panel)caja.Parent).Children.Remove(caja);
-        var borde = new Border { Child = caja, Margin = new Thickness(b.Fuera) };
+        var borde = new SinRecorte { Child = caja, Margin = new Thickness(b.Fuera) };
         if (b.Horizontal) borde.LayoutTransform = new RotateTransform(-90);   // como la gira Colocar()
         borde.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         borde.Arrange(new Rect(borde.DesiredSize));
@@ -1116,6 +1170,17 @@ partial class Barra
             "Ajustes: Aurora corre y trae su velocidad, sin color de acento");
         ok(Pruebas.Clic(v.Contenido, "Cristal blanco") && Cfg.Estilo == "cristal_blanco" && !Pal.Animado && Pruebas.Buscar(v.Contenido, "Color de acento") != null, "Ajustes: Cristal blanco usa el color de acento");
         ok(Pruebas.Clic(v.Contenido, "Neón") && Cfg.Estilo == "neon" && Pruebas.Buscar(v.Contenido, "Color de acento") != null, "Ajustes: con el estilo Neón aparece el color de acento");
+        ok(Pruebas.Clic(v.Contenido, "Madera") && Cfg.Estilo == "madera" && Pal.Fondo is ImageBrush && Pruebas.Buscar(v.Contenido, "Color de acento") == null
+            && Pruebas.Buscar(v.Contenido, "Opacidad del fondo") == null, "Ajustes: Madera es sólida, sin opacidad ni color de acento");
+        {
+            int sinSticker = ancho();
+            Cfg.Sticker = Stickers.Nombres[0]; Aplicar(); v.Rehacer();
+            ok(ancho() >= sinSticker, string.Format("Ajustes: con sticker la ventana tiene lugar para él ({0} → {1} px)", sinSticker, ancho()));
+            ok(Pruebas.Clic(v.Contenido, "Gaialith") && Cfg.Sticker == "gaialith" && Pruebas.Clic(v.Contenido, "Pixel art") && Cfg.StickerVersion == "pixel",
+                "Ajustes: se elige el sticker y su dibujo");
+            Cfg.Sticker = ""; Cfg.StickerVersion = "ilustrado"; Aplicar(); v.Rehacer();
+        }
+        ok(Pruebas.Clic(v.Contenido, "Neón") && Cfg.Estilo == "neon", "Ajustes: de vuelta a Neón");
         ok(Pruebas.Clic(v.Contenido, "Siempre") && Cfg.Nombres == "siempre" && ancho() > antes, string.Format("Ajustes: con nombres siempre visibles la barra se ensancha ({0} → {1} px)", antes, ancho()));
         Cfg.Tamano = 72; CambiarAjustes();
         int grande = ancho();
@@ -1817,3 +1882,6 @@ static class VentanaFalsa
 
     public static void Destruir(IntPtr h) { string a; if (archivos.TryGetValue(h, out a)) { try { File.Delete(a); } catch { } archivos.Remove(h); } }
 }
+
+// Para las vistas: un borde que no recorta lo que sale de la barra (el mueble y el sticker).
+class SinRecorte : Border { protected override Geometry GetLayoutClip(Size tamano) { return null; } }
