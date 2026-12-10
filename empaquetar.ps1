@@ -69,8 +69,10 @@ if ($p.ExitCode -or -not (Test-Path "$prueba\Lateral.exe") -or -not (Test-Path "
 Set-Content "$prueba\lateral.txt" 'mis apps'
 $p = Start-Process $setup -ArgumentList '/probar', "`"$prueba`"" -PassThru -Wait
 if ($p.ExitCode -or -not (Test-Path "$prueba\Lateral_anterior.exe") -or (Get-Content "$prueba\lateral.txt") -ne 'mis apps') { throw 'La prueba de actualizar falló.' }
+New-Item -ItemType Directory -Force "$prueba\escritorio" | Out-Null; Set-Content "$prueba\escritorio\Juego.lnk" 'acceso'   # uno que Lateral quitó del escritorio
 $p = Start-Process $setup -ArgumentList '/probar', "`"$prueba`"", '/desinstalar' -PassThru -Wait
 if ($p.ExitCode -or (Test-Path "$prueba\Lateral.exe") -or (Test-Path "$prueba\lateral.txt")) { throw 'La prueba de desinstalar falló.' }
+if (-not (Test-Path "$prueba\_escritorio_prueba\Juego.lnk") -or (Test-Path "$prueba\escritorio")) { throw 'Al desinstalar no volvieron al escritorio los accesos.' }
 New-Item -ItemType Directory -Force (Join-Path $dir 'docs\capturas') | Out-Null
 $p = Start-Process $setup -ArgumentList '/vista', "`"$dir\docs\capturas\instalador.png`"" -PassThru -Wait
 Write-Host 'Instalador probado: instala, actualiza sin tocar tus apps y desinstala.' -ForegroundColor Cyan

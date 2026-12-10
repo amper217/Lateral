@@ -641,6 +641,9 @@ class VentanaAjustes : Window
         botones.Children.Add(Boton(T.X("Exportar barra.txt…", "Export barra.txt…"), Exportar));
         botones.Children.Add(Boton(T.X("Abrir carpeta de Lateral", "Open Lateral's folder"), () => { try { Process.Start("explorer.exe", "\"" + Barra.Dir.TrimEnd('\\') + "\""); } catch { } }));
         g.Children.Add(botones);
+        Poner(g, Fila(T.X("Quitar del escritorio lo que sueltes", "Remove what you drop from the desktop"), Interruptor(cfg.QuitarDelEscritorio, v => cfg.QuitarDelEscritorio = v),
+            T.X("Un acceso que arrastras del escritorio a la barra se guarda en Lateral y deja de verse en el escritorio. Si lo quitas de la barra, vuelve.",
+                "A shortcut you drag from the desktop to the bar is kept in Lateral and no longer shows on the desktop. Remove it from the bar and it comes back.")));
 
         var ab = Grupo(pg, T.X("Apps abiertas", "Open apps"));
         Poner(ab, Fila(T.X("Puntito en las apps abiertas", "Dot on open apps"), Interruptor(cfg.Indicador, v => cfg.Indicador = v), T.X("Como en un dock: sabes qué está abierto.", "Like a dock: you see what's open.")));

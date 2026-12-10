@@ -408,6 +408,26 @@ static partial class Pruebas
             && !Ventanas.MismaApp(ds + "Discord.exe", @"C:\Otra\app-1.0\Discord.exe") && !Ventanas.MismaApp(@"C:\Windows\notepad.exe", ds + @"app-1.0.9272\Discord.exe")
             && !Ventanas.MismaApp(ds + "Discord.exe", ds + @"otra\Discord.exe"),
             "Discord abierto se reconoce aunque su acceso abra el lanzador");
+        // Un acceso soltado desde el escritorio pasa a la carpeta de Lateral y vuelve al quitarlo (en carpetas de prueba).
+        string escAntes = DelEscritorio.Escritorio, raiz = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lateral_esc_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string esc = System.IO.Path.Combine(raiz, "Escritorio"), lat = System.IO.Path.Combine(raiz, "Lateral");
+            Directory.CreateDirectory(esc); Directory.CreateDirectory(lat);
+            DelEscritorio.Escritorio = esc;
+            string acc = System.IO.Path.Combine(esc, "Juego.lnk"), doc = System.IO.Path.Combine(esc, "notas.txt");
+            File.WriteAllText(acc, "x"); File.WriteAllText(doc, "x");
+            Ok(DelEscritorio.EnElEscritorio(acc) && !DelEscritorio.EnElEscritorio(doc) && !DelEscritorio.EnElEscritorio(System.IO.Path.Combine(lat, "Juego.lnk")),
+                "solo los accesos sueltos en el escritorio se quitan de ahí");
+            string g = DelEscritorio.Guardar(acc, lat);
+            Ok(g != null && !File.Exists(acc) && File.Exists(g) && DelEscritorio.EsGuardado(g, lat) && !DelEscritorio.EsGuardado(acc, lat),
+                "el acceso del escritorio pasa a la carpeta escritorio de Lateral");
+            File.WriteAllText(acc, "otro");   // mientras, apareció otro con el mismo nombre en el escritorio
+            string v = DelEscritorio.Devolver(g);
+            Ok(v != null && !File.Exists(g) && File.Exists(acc) && System.IO.Path.GetFileName(v) == "Juego (2).lnk",
+                "al quitarlo de la barra vuelve al escritorio sin pisar otro con su nombre");
+        }
+        finally { DelEscritorio.Escritorio = escAntes; try { Directory.Delete(raiz, true); } catch { } }
         // Con una app de la Tienda que trae Windows (la Calculadora), una ruta de una versión vieja se pasa a su dirección fija.
         string calc = Paquetes.ExeDe("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
         if (calc != null && calc.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1713,6 +1733,35 @@ partial class Barra
     static Lista Muestra2(string dir) { return Pruebas.MuestraPublica(dir); }
 
     // Panel de carpetas: abre la carpeta junto a la barra, entra a una subcarpeta, regresa y se cierra.
+    // Arrastrar un ícono a otra barra (la otra, sin ventana: sin pantalla cae al final). Al terminar todo queda como estaba.
+    public void PruebaOtraBarra(Action<bool, string> ok, string dir)
+    {
+        var sinPunto = new Point(double.NaN, double.NaN);
+        var l2 = new Lista(dir, 2);
+        var otra = new Barra(new Config(dir, 2) { Estilo = "rgb" }, l2, true);
+        Directory.CreateDirectory(Apps.CarpetaIconos);
+        File.WriteAllText(Path.Combine(Apps.CarpetaIconos, "viajera.png"), "x");
+        var e = new Elemento { Nombre = "Viajera", Icono = "viajera.png", Ruta = Path.Combine(Environment.SystemDirectory, "notepad.exe") };
+        Apps.Agregar(e, Apps.Items.Count);
+        string nombre = e.Nombre, icono = e.Icono;
+        int n = Apps.Items.Count;
+        ok(PasarA(otra, e, sinPunto) && Apps.Items.Count == n - 1 && !Apps.Items.Contains(e) && l2.Items.Count == 1 && l2.Items[0].Nombre == nombre
+            && File.Exists(Path.Combine(l2.CarpetaIconos, icono)) && File.ReadAllText(l2.Ruta).Contains(nombre),
+            "una app arrastrada a otra barra pasa allá con su ícono");
+        var pila = NuevaPila("Pila viajera");
+        File.WriteAllText(Path.Combine(pila.Ruta, "dentro.txt"), "x");
+        string vieja = pila.Ruta;
+        ok(PasarA(otra, pila, sinPunto) && !Directory.Exists(vieja) && l2.Items.Count == 2 && otra.EsPila(l2.Items[1])
+            && File.Exists(Path.Combine(l2.Items[1].Ruta, "dentro.txt")) && !Apps.Items.Contains(pila),
+            "una pila pasa a la otra barra con lo que tiene adentro");
+        ok(otra.PasarA(this, l2.Items[0], sinPunto) && l2.Items.Count == 1 && Apps.Items.Count == n && Apps.Items[n - 1].Nombre == nombre,
+            "y se puede regresar");
+        Apps.Quitar(n - 1);
+        try { Directory.Delete(l2.Items[0].Ruta, true); } catch { }
+        GuardarApps();
+        Aplicar();
+    }
+
     public void PruebaCarpeta(Action<bool, string> ok, string dir)
     {
         string c = Pruebas.CarpetaDeMuestra(dir);
@@ -1871,7 +1920,7 @@ static partial class Pruebas
             b.Loaded += (s, e) => Barra.Despues(800, () =>
             {
                 Ok(!Topes.HayVentanaAjena() && !Barra.AlgunaOcupada(), "la barra en pantalla, sin tocarla, no impide el reposo (ni cuenta como ventana ajena ni como ocupada)");
-                try { b.Autoprueba(Ok, dir); b.PruebaCarpeta(Ok, dir); b.PruebaAjustes(Ok); }
+                try { b.Autoprueba(Ok, dir); b.PruebaOtraBarra(Ok, dir); b.PruebaCarpeta(Ok, dir); b.PruebaAjustes(Ok); }
                 catch (Exception ex) { Ok(false, "excepción: " + ex); }
                 // Los ajustes se guardan solos un instante después del último cambio.
                 Barra.Despues(1200, () =>

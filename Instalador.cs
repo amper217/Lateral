@@ -367,6 +367,7 @@ class Instalador : Window
                 }
             try { Registry.CurrentUser.DeleteSubKey(Clave, false); } catch { }
         }
+        DevolverAlEscritorio();
         var archivos = new List<string> { "Lateral.exe", "Lateral_anterior.exe", "Lateral_nueva.exe", "lateral.ico", "LICENSE", "LEEME.txt", "README.txt", "log.txt" };
         var carpetas = new List<string>();
         if (datos)
@@ -377,6 +378,30 @@ class Instalador : Window
         foreach (var f in archivos) { var r = Path.Combine(dir, f); if (File.Exists(r)) File.Delete(r); }
         foreach (var c in carpetas) { var r = Path.Combine(dir, c); if (Directory.Exists(r)) Directory.Delete(r, true); }
     }
+
+    // Los accesos que Lateral quitó del escritorio (carpeta escritorio\) vuelven a él: sin la barra no se verían en ninguna parte.
+    void DevolverAlEscritorio()
+    {
+        string c = Path.Combine(dir, "escritorio");
+        if (!Directory.Exists(c)) return;
+        string esc = prueba ? Path.Combine(dir, "_escritorio_prueba") : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        Directory.CreateDirectory(esc);
+        foreach (var f in Directory.GetFiles(c))
+        {
+            try
+            {
+                string n = Path.GetFileNameWithoutExtension(f), x = Path.GetExtension(f), d = Path.Combine(esc, n + x);
+                for (int i = 2; File.Exists(d); i++) d = Path.Combine(esc, n + " (" + i + ")" + x);
+                File.Move(f, d);
+            }
+            catch { }
+        }
+        try { Directory.Delete(c); } catch { }   // solo si quedó vacía
+        try { SHChangeNotify(0x00001000 /* SHCNE_UPDATEDIR */, 0x0005 | 0x1000 /* SHCNF_PATHW | SHCNF_FLUSH */, esc, null); } catch { }   // que el escritorio los muestre ya
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern void SHChangeNotify(int evento, uint banderas, string uno, string dos);
 
     // El desinstalador no se puede borrar a sí mismo mientras corre: lo borra un momento después de cerrarse,
     // y con él la carpeta si quedó vacía.

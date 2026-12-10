@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.5.3.0")]
-[assembly: AssemblyFileVersion("1.5.3.0")]
+[assembly: AssemblyVersion("1.5.4.0")]
+[assembly: AssemblyFileVersion("1.5.4.0")]
 
 partial class Barra : Window
 {
@@ -873,6 +873,16 @@ partial class Barra : Window
                 arrastrando = true; el.Opacity = 0.55; CerrarSelector();
                 if (alEmpezar != null) alEmpezar();
             }
+            // Llevado hasta otra barra: esa se muestra y marca dónde caería; al soltar, pasa allá.
+            var pt = PointToScreen(e.GetPosition(this));
+            var otra = (el.Tag as Elemento) != null && ((Elemento)el.Tag).Suelta == null ? BarraEn(pt) : null;
+            if (otra != destinoArrastre)
+            {
+                if (destinoArrastre != null) destinoArrastre.DejarIcono();
+                destinoArrastre = otra;
+                if (marca != null && otra != null) marca.Visibility = Visibility.Collapsed;
+            }
+            if (otra != null) { otra.RecibirIcono(pt); return; }
             Reordenar(el, p.Y);
         };
         MouseButtonEventHandler soltar = (s, e) =>
@@ -893,6 +903,22 @@ partial class Barra : Window
         if (!arrastrando) return;
         arrastrando = false;
         el.Opacity = 1;
+        var otra = destinoArrastre;
+        destinoArrastre = null;
+        if (otra != null)
+        {
+            otra.DejarIcono();
+            var e = el.Tag as Elemento;
+            Point pt;
+            try { pt = PointToScreen(Mouse.GetPosition(this)); } catch { pt = new Point(double.NaN, double.NaN); }
+            if (e != null && BarraEn(pt) == otra && PasarA(otra, e, pt))
+            {
+                GuardarApps();
+                Aplicar();
+                PedirEsconder();
+                return;
+            }
+        }
         // Mientras se arrastra, el efecto muelle no sigue al mouse; al soltar se recalcula desde donde quedó
         // el mouse, si no el ícono se queda grande hasta que algo más mueva la barra.
         var m = Mouse.GetPosition(panel);
@@ -901,6 +927,77 @@ partial class Barra : Window
         ActivarEfecto();
         GuardarApps();
         if (!IsMouseOver) PedirEsconder();
+    }
+
+    // ---------------------------------------------------------------- de una barra a otra
+    Barra destinoArrastre;   // la otra barra sobre la que va el ícono que se arrastra
+
+    // La otra barra que está bajo ese punto de la pantalla (en píxeles), si no está esta encima.
+    Barra BarraEn(Point pantalla)
+    {
+        if (double.IsNaN(pantalla.X)) return null;
+        Win.RECT r;
+        if (hwnd != IntPtr.Zero && Win.GetWindowRect(hwnd, out r) && Dentro(r, pantalla)) return null;
+        foreach (var x in Todas)
+        {
+            if (x == this || x.hwnd == IntPtr.Zero || x.FueraDePantalla || x.vista || !x.IsVisible) continue;
+            if (Win.GetWindowRect(x.hwnd, out r) && Dentro(r, pantalla)) return x;
+        }
+        return null;
+    }
+
+    static bool Dentro(Win.RECT r, Point p) { return p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B; }
+
+    // Otra barra trae un ícono hasta aquí: se muestra (si estaba escondida) y marca dónde caería.
+    void RecibirIcono(Point pantalla)
+    {
+        tEsconder.Stop(); tMostrar.Stop();
+        if (!abierta || franja) { QuitarEfecto(); Mostrar(true); }
+        try { MostrarMarca(panel.PointFromScreen(pantalla).Y); } catch { }
+    }
+
+    void DejarIcono()
+    {
+        if (marca != null) marca.Visibility = Visibility.Collapsed;
+        PedirEsconder();
+    }
+
+    // Pasa una app (o separador, o pila) de esta barra a la otra, donde se soltó. Cada barra tiene su carpeta de
+    // íconos y de pilas: se lleva su ícono y, si es una pila, la carpeta con lo que tiene adentro.
+    bool PasarA(Barra otra, Elemento e, Point pantalla)
+    {
+        int i = Apps.Items.IndexOf(e);
+        if (i < 0 || e.Suelta != null) return false;
+        var n = new Elemento { Nombre = e.Nombre, Icono = e.Icono, Ruta = e.Ruta, Admin = e.Admin, Separador = e.Separador };
+        try
+        {
+            if (!e.Separador && !string.IsNullOrEmpty(e.Icono) && !System.IO.Path.IsPathRooted(e.Icono))
+            {
+                string de = Apps.RutaIcono(e);
+                if (File.Exists(de))
+                {
+                    Directory.CreateDirectory(otra.Apps.CarpetaIconos);
+                    string a = System.IO.Path.Combine(otra.Apps.CarpetaIconos, e.Icono);
+                    if (!File.Exists(a)) File.Copy(de, a);
+                }
+            }
+            if (!e.Separador && EsPila(e))
+            {
+                Directory.CreateDirectory(otra.CarpetaPilas);
+                string nueva = Accesos.Libre(otra.CarpetaPilas, System.IO.Path.GetFileName(RutaReal(e).TrimEnd('\\')), "");
+                Directory.Move(RutaReal(e), nueva);
+                n.Ruta = nueva;
+            }
+        }
+        catch (Exception ex) { Log("error: no pude pasar «" + e.Nombre + "» a la barra " + otra.Cfg.Numero + ": " + ex.Message); return false; }
+        int pos;
+        try { pos = otra.Fija(otra.Indice(otra.panel.PointFromScreen(pantalla).Y)); } catch { pos = otra.Apps.Items.Count; }
+        otra.Apps.Agregar(n, pos);
+        otra.GuardarApps();
+        otra.Aplicar();
+        Apps.Quitar(Apps.Items.IndexOf(e));
+        Log((e.Separador ? "separador" : "«" + e.Nombre + "»") + " pasó de la barra " + Cfg.Numero + " a la " + otra.Cfg.Numero);
+        return true;
     }
 
     // En qué lugar de las apps fijas (Apps.Items) cae un lugar del panel: no cuenta las apps abiertas sin fijar.
@@ -1075,7 +1172,20 @@ partial class Barra : Window
         {
             foreach (var f in archivos)
             {
-                try { Apps.Agregar(Apps.Crear(f), pos++); }
+                try
+                {
+                    // Un acceso del escritorio: se guarda en Lateral y sale del escritorio (si así se eligió).
+                    string ruta = f, nombre = null;
+                    if (Cfg.QuitarDelEscritorio && !vista && DelEscritorio.EnElEscritorio(f))
+                    {
+                        string guardado = DelEscritorio.Guardar(f, Apps.Dir);
+                        if (guardado != null) { ruta = guardado; nombre = System.IO.Path.GetFileNameWithoutExtension(f); Log("escritorio: " + System.IO.Path.GetFileName(f) + " pasó a la barra"); }
+                        else Log("escritorio: no pude mover " + System.IO.Path.GetFileName(f) + "; se queda también en el escritorio");
+                    }
+                    var e = Apps.Crear(ruta);
+                    if (nombre != null) e.Nombre = nombre;
+                    Apps.Agregar(e, pos++);
+                }
                 catch (Exception ex) { Log("error: no pude agregar " + f + ": " + ex.Message); }
             }
         }
@@ -1158,6 +1268,18 @@ partial class Barra : Window
         Apps.Quitar(Apps.Items.IndexOf(e));
         GuardarApps();
         Aplicar();
+        DevolverAlEscritorio(e);
+    }
+
+    // Un acceso que vino del escritorio vuelve a él al quitarlo de la barra (si ninguna otra barra lo usa).
+    public static void DevolverAlEscritorio(Elemento e)
+    {
+        if (e == null || e.Separador || !DelEscritorio.EsGuardado(e.Ruta, Dir)) return;
+        foreach (var x in Todas)
+            foreach (var o in x.Apps.Items)
+                if (string.Equals(o.Ruta, e.Ruta, StringComparison.OrdinalIgnoreCase)) return;
+        string r = DelEscritorio.Devolver(e.Ruta);
+        Log(r != null ? "escritorio: " + System.IO.Path.GetFileName(r) + " volvió al escritorio" : "escritorio: no pude devolver " + e.Ruta);
     }
 
     void AgregarSeparador(int pos)

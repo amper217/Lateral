@@ -86,6 +86,7 @@ class Config
     public string Atajo = "ctrl+alt+l";    // atajo para mostrar u ocultar las barras (ver Barra.Atajos); "nada" = sin atajo
     public bool Indicador = true;          // un puntito junto a las apps abiertas
     public bool Abiertas;                  // las apps abiertas que no están fijadas salen al final, como en la barra de tareas
+    public bool QuitarDelEscritorio = true; // un acceso soltado desde el escritorio se guarda en Lateral y sale del escritorio
     public int AbiertasLugar;              // 0 = al final; 1 = antes del último grupo (tras el último separador); 2 = antes de los dos últimos…
     public bool VistaVentanas = true;      // al pasar el mouse por una app abierta, una vista de cada ventana
     public string AlClic = "traer";        // clic en una app abierta: traer (su ventana) o nueva (abre otra)
@@ -203,6 +204,7 @@ class Config
             case "atajo": if (Array.IndexOf(Barra.Atajos, v) >= 0) Atajo = v; break;
             case "indicador": if (v == "si" || v == "no") Indicador = v == "si"; break;
             case "abiertas": if (v == "si" || v == "no") Abiertas = v == "si"; break;
+            case "quitarDelEscritorio": if (v == "si" || v == "no") QuitarDelEscritorio = v == "si"; break;
             case "abiertasLugar": { int x; if (int.TryParse(v, out x)) AbiertasLugar = Math.Max(0, Math.Min(20, x)); } break;
             case "alClic": if (v == "traer" || v == "nueva") AlClic = v; break;
             case "vistaVentanas": if (v == "si" || v == "no") VistaVentanas = v == "si"; break;
@@ -315,7 +317,7 @@ class Config
             "velocidad=" + Velocidad.ToString(CultureInfo.InvariantCulture), "opacidad=" + Opacidad, "tamano=" + Tamano,
             "zoom=" + SiNo(Zoom), "difuminar=" + SiNo(Difuminar), "nombres=" + Nombres, "carpetas=" + Carpetas,
             "panelColumnas=" + PanelColumnas, "panelOrden=" + PanelOrden, "panelOcultos=" + SiNo(PanelOcultos), "panelInverso=" + SiNo(PanelInverso), "panelCarpetasPrimero=" + SiNo(PanelCarpetasPrimero), "desborde=" + Desborde,
-            "atajo=" + Atajo, "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
+            "atajo=" + Atajo, "quitarDelEscritorio=" + SiNo(QuitarDelEscritorio), "indicador=" + SiNo(Indicador), "abiertas=" + SiNo(Abiertas), "abiertasLugar=" + AbiertasLugar, "alClic=" + AlClic, "vistaVentanas=" + SiNo(VistaVentanas), "animacion=" + Animacion, "separacion=" + Separacion,
             "borde=" + Borde.ToString(CultureInfo.InvariantCulture), "sticker=" + Sticker, "stickerVersion=" + StickerVersion, "ocultarTareas=" + SiNo(OcultarTareas), "iconoBandeja=" + SiNo(IconoBandeja), "superior=" + SiNo(Superior), "supApp=" + SiNo(SupApp), "supMusica=" + SiNo(SupMusica), "supSistema=" + SiNo(SupSistema), "supFecha=" + SiNo(SupFecha), "sup24=" + SiNo(Sup24), "supSegundos=" + SiNo(SupSegundos), "supOcultos=" + SiNo(SupOcultos), "supPortapapeles=" + SiNo(SupPortapapeles), "supAudio=" + SiNo(SupAudio), "supCpu=" + SiNo(SupCpu), "supRam=" + SiNo(SupRam), "supGpu=" + SiNo(SupGpu), "supVram=" + SiNo(SupVram), "supVel=" + SiNo(SupVel), "supDisco=" + SiNo(SupDisco), "lugarApp=" + LugarApp, "lugarUso=" + LugarUso, "lugarMusica=" + LugarMusica, "lugarBandeja=" + LugarBandeja, "lugarReloj=" + LugarReloj, "cenitEstilo=" + CenitEstilo, "cenitFondo=" + CenitFondo, "cenitLinea=" + CenitLinea, "cenitTexto=" + CenitTexto, "cenitTransparencia=" + CenitTransparencia, "cenitIsla=" + SiNo(CenitIsla), "cenitRadio=" + CenitRadio, "cenitAlto=" + CenitAlto,
             "cenitFuente=" + CenitFuente, "cenitLetra=" + CenitLetra, "cenitNegritas=" + SiNo(CenitNegritas), "cenitLineaGrosor=" + CenitLineaGrosor,
             "cenitLineaLugar=" + CenitLineaLugar, "cenitFecha=" + CenitFecha, "cenitEsconder=" + SiNo(CenitEsconder), "topes=" + SiNo(ConTopes), "topesAMano=" + SiNo(TopesAMano), "topeEficiencia=" + SiNo(TopeEficiencia), "topeMemoria=" + TopeMemoria,
@@ -379,6 +381,76 @@ class Elemento
             if (r.Contains("://") || r.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || r.StartsWith("lateral:")) return false;
             try { return !File.Exists(r) && !Directory.Exists(r); } catch { return true; }
         }
+    }
+}
+
+// Los accesos (.lnk, .url) que se sueltan en la barra desde el escritorio se mueven a la carpeta escritorio\ de
+// Lateral: salen del escritorio sin borrarse, y vuelven a él si se quitan de la barra o al desinstalar.
+// Solo el escritorio de la persona: el público es de todos y moverlo pide administrador.
+static class DelEscritorio
+{
+    public static string Escritorio = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);   // las pruebas lo cambian
+    public static string Carpeta(string dir) { return Path.Combine(dir, "escritorio"); }
+
+    public static bool EsAcceso(string ruta)
+    {
+        string x = Path.GetExtension(ruta ?? "").ToLowerInvariant();
+        return x == ".lnk" || x == ".url" || x == ".appref-ms";
+    }
+
+    static bool EstaEn(string ruta, string carpeta)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(ruta) || string.IsNullOrEmpty(carpeta)) return false;
+            string d = Path.GetDirectoryName(Path.GetFullPath(Environment.ExpandEnvironmentVariables(ruta)));
+            return d != null && string.Equals(d.TrimEnd('\\'), Path.GetFullPath(carpeta).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    // Un acceso suelto en el escritorio (no en una carpeta del escritorio).
+    public static bool EnElEscritorio(string ruta) { return EsAcceso(ruta) && File.Exists(ruta) && EstaEn(ruta, Escritorio); }
+    // Un acceso que Lateral guardó al quitarlo del escritorio.
+    public static bool EsGuardado(string ruta, string dir) { return EsAcceso(ruta) && EstaEn(ruta, Carpeta(dir)); }
+
+    // Lo mueve a la carpeta de Lateral. Devuelve la ruta nueva, o null si no se pudo (entonces se queda donde estaba).
+    public static string Guardar(string ruta, string dir) { return Mover(ruta, Carpeta(dir)); }
+    // Lo devuelve al escritorio. Devuelve la ruta nueva, o null si no se pudo.
+    public static string Devolver(string ruta) { return Mover(Environment.ExpandEnvironmentVariables(ruta), Escritorio); }
+
+    static string Mover(string ruta, string carpeta)
+    {
+        try
+        {
+            if (!File.Exists(ruta) || string.IsNullOrEmpty(carpeta)) return null;
+            Directory.CreateDirectory(carpeta);
+            string nombre = Path.GetFileNameWithoutExtension(ruta), ext = Path.GetExtension(ruta);
+            string destino = Path.Combine(carpeta, nombre + ext);
+            for (int i = 2; File.Exists(destino); i++) destino = Path.Combine(carpeta, nombre + " (" + i + ")" + ext);
+            File.Move(ruta, destino);
+            Avisar(ruta, destino);
+            return destino;
+        }
+        catch { return null; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern void SHChangeNotify(int evento, uint banderas, string uno, string dos);
+
+    // Le dice al Explorador (y al escritorio) que el archivo se fue de una carpeta y llegó a otra: si no, el escritorio
+    // lo sigue mostrando hasta que se actualiza a mano.
+    static void Avisar(string de, string a)
+    {
+        try
+        {
+            const uint Ruta = 0x0005 /* SHCNF_PATHW */, AlMomento = 0x1000 /* SHCNF_FLUSH */;
+            SHChangeNotify(0x00000004 /* SHCNE_DELETE */, Ruta | AlMomento, de, null);
+            SHChangeNotify(0x00000002 /* SHCNE_CREATE */, Ruta | AlMomento, a, null);
+            SHChangeNotify(0x00001000 /* SHCNE_UPDATEDIR */, Ruta | AlMomento, Path.GetDirectoryName(de), null);
+            SHChangeNotify(0x00001000 /* SHCNE_UPDATEDIR */, Ruta | AlMomento, Path.GetDirectoryName(a), null);
+        }
+        catch { }
     }
 }
 
