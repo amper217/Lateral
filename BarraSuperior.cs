@@ -247,15 +247,16 @@ partial class BarraSuperior : Window
         redG = Glifo("");
         red = Pieza(redG, () => Especial.TeclaWindows(0x41 /* A: ajustes rápidos */));
         volG = Glifo("");
-        vol = Pieza(volG, () => Especial.TeclaWindows(0x41));
+        const string AjustesRapidos = "ms-actioncenter:controlcenter/&showFooter=true";
+        vol = Pieza(volG, () => Especial.Panel(0x41, AjustesRapidos));
         vol.MouseWheel += (s, e) => { e.Handled = true; Volumen.Cambiar(e.Delta > 0 ? 0.02f : -0.02f); PonerVolumen(); };
         batG = Glifo("");
         batT = new TextBlock { FontSize = 12, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         var bp = new StackPanel { Orientation = Orientation.Horizontal };
         bp.Children.Add(batG); bp.Children.Add(batT);
-        bat = Pieza(bp, () => Especial.TeclaWindows(0x41));
+        bat = Pieza(bp, () => Especial.Panel(0x41, AjustesRapidos));
         relojT = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        reloj = Pieza(relojT, () => Especial.TeclaWindows(0x4E /* N: calendario y notificaciones */));
+        reloj = Pieza(relojT, () => Especial.Panel(0x4E /* N: calendario y notificaciones */, "ms-actioncenter:"));
         reloj.Margin = new Thickness(6, 3, 0, 3);
         Acomodar(null);
 

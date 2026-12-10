@@ -403,6 +403,11 @@ static partial class Pruebas
         Ok(Paquetes.FamiliaDe("Claude_18.35363.2.0_x64__pzs8sxrjxfjjc") == "Claude_pzs8sxrjxfjjc" && Paquetes.FamiliaDe("raro") == null
             && Paquetes.Estable(@"C:\Windows\notepad.exe") == null && Paquetes.Estable(@"C:\Program Files\WindowsApps\NoExiste_1.0.0.0_x64__abc\app.exe") == null,
             "las apps de la Tienda se reconocen por su familia, sin la versión");
+        string ds = @"C:\Users\x\AppData\Local\Discord\";
+        Ok(Ventanas.MismaApp(ds + "Discord.exe", ds + @"app-1.0.9272\Discord.exe") && Ventanas.MismaApp(ds + "Update.exe", ds + @"app-1.0.9272\Discord.exe")
+            && !Ventanas.MismaApp(ds + "Discord.exe", @"C:\Otra\app-1.0\Discord.exe") && !Ventanas.MismaApp(@"C:\Windows\notepad.exe", ds + @"app-1.0.9272\Discord.exe")
+            && !Ventanas.MismaApp(ds + "Discord.exe", ds + @"otra\Discord.exe"),
+            "Discord abierto se reconoce aunque su acceso abra el lanzador");
         // Con una app de la Tienda que trae Windows (la Calculadora), una ruta de una versión vieja se pasa a su dirección fija.
         string calc = Paquetes.ExeDe("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
         if (calc != null && calc.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0)

@@ -318,6 +318,49 @@ static class Ventanas
         }
         return r;
     }
+    // Programas que se actualizan solos con Squirrel (Discord, Slack, GitHub Desktop): el acceso abre un lanzador
+    // (Discord\\Discord.exe o Discord\\Update.exe), pero la ventana es de Discord\\app-1.0.9272\\Discord.exe.
+    // Sin esto la barra no ve que ya está abierto y, en vez de traer la ventana, lo vuelve a lanzar.
+    public static bool MismaApp(string fija, string corriendo)
+    {
+        if (string.IsNullOrEmpty(fija) || string.IsNullOrEmpty(corriendo)) return false;
+        if (string.Equals(fija, corriendo, StringComparison.OrdinalIgnoreCase)) return true;
+        try
+        {
+            string dirApp = System.IO.Path.GetDirectoryName(corriendo);
+            if (string.IsNullOrEmpty(dirApp) || !System.IO.Path.GetFileName(dirApp).StartsWith("app-", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(System.IO.Path.GetDirectoryName(dirApp), System.IO.Path.GetDirectoryName(fija), StringComparison.OrdinalIgnoreCase)) return false;
+            string nf = System.IO.Path.GetFileName(fija);
+            return nf.Equals(System.IO.Path.GetFileName(corriendo), StringComparison.OrdinalIgnoreCase) || nf.Equals("Update.exe", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr proceso, uint acceso, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int clase, out int valor, int largo, out int devuelto);
+
+    // ¿La ventana del frente es de un programa abierto como administrador (el Administrador de tareas, por ejemplo)?
+    // Windows no deja que un programa normal le mande teclas: Win+N o Win+A no harían nada.
+    public static bool AlFrenteEsAdmin()
+    {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return false;
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        if (pid == 0 || pid == (uint)Process.GetCurrentProcess().Id) return false;
+        IntPtr p = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
+        if (p == IntPtr.Zero) return true;   // ni eso deja ver: va más arriba que Lateral
+        IntPtr t = IntPtr.Zero;
+        try
+        {
+            if (!OpenProcessToken(p, 8 /* TOKEN_QUERY */, out t)) return true;
+            int elevado, n;
+            return GetTokenInformation(t, 20 /* TokenElevation */, out elevado, 4, out n) && elevado != 0;
+        }
+        catch { return false; }
+        finally { if (t != IntPtr.Zero) CloseHandle(t); CloseHandle(p); }
+    }
+
     public static void Activar(IntPtr h)
     {
         if (IsIconic(h)) ShowWindow(h, 9 /* RESTORE */);
@@ -487,6 +530,15 @@ static class Especial
 
     // Pulsa la tecla Windows (sola o con otra): abre el menú Inicio o la búsqueda como lo hace el teclado,
     // aunque la barra de tareas esté escondida.
+    // Un panel de Windows (notificaciones con Win+N, ajustes rápidos con Win+A). Con una ventana de administrador
+    // al frente Windows ignora las teclas simuladas: entonces se abre por su dirección.
+    public static void Panel(byte tecla, string direccion)
+    {
+        if (Ventanas.AlFrenteEsAdmin())
+            try { Process.Start(new ProcessStartInfo(direccion) { UseShellExecute = true }); return; } catch { }
+        TeclaWindows(tecla);
+    }
+
     public static void TeclaWindows(byte otra)
     {
         const byte LWIN = 0x5B; const uint ARRIBA = 2;
@@ -876,6 +928,9 @@ partial class Barra
         foreach (var k in ordenAbiertas)
         {
             if (fijas.Contains(k) || !abiertas.ContainsKey(k)) continue;
+            bool fija = false;
+            foreach (var f in fijas) if (Ventanas.MismaApp(f, k)) { fija = true; break; }
+            if (fija) continue;
             string n = System.IO.Path.GetFileName(k).ToLowerInvariant();
             // Las apps de la Tienda viven dentro de ApplicationFrameHost (no tiene ícono propio); lo demás es de Windows.
             if (n == "applicationframehost.exe" || n == "textinputhost.exe" || Ventanas.EsMenuDeWindows("", k)) continue;   // por si no se halló la app del marco
@@ -962,8 +1017,11 @@ partial class Barra
     static List<IntPtr> VentanasDe(Elemento e)
     {
         var exe = Ventanas.ExeDe(e);
+        if (exe == null) return null;
         List<IntPtr> l;
-        return exe != null && abiertas.TryGetValue(exe, out l) ? l : null;
+        if (abiertas.TryGetValue(exe, out l)) return l;
+        foreach (var kv in abiertas) if (Ventanas.MismaApp(exe, kv.Key)) return kv.Value;   // Discord y otros con lanzador
+        return null;
     }
 
     void PintarPuntos()
