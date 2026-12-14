@@ -409,7 +409,7 @@ static partial class Pruebas
             && !Ventanas.MismaApp(ds + "Discord.exe", ds + @"otra\Discord.exe"),
             "Discord abierto se reconoce aunque su acceso abra el lanzador");
         // Un acceso soltado desde el escritorio pasa a la carpeta de Lateral y vuelve al quitarlo (en carpetas de prueba).
-        string escAntes = DelEscritorio.Escritorio, raiz = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lateral_esc_" + Guid.NewGuid().ToString("N"));
+        string escAntes = DelEscritorio.Escritorio, pubAntes = DelEscritorio.Publico, raiz = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lateral_esc_" + Guid.NewGuid().ToString("N"));
         try
         {
             string esc = System.IO.Path.Combine(raiz, "Escritorio"), lat = System.IO.Path.Combine(raiz, "Lateral");
@@ -426,8 +426,20 @@ static partial class Pruebas
             string v = DelEscritorio.Devolver(g);
             Ok(v != null && !File.Exists(g) && File.Exists(acc) && System.IO.Path.GetFileName(v) == "Juego (2).lnk",
                 "al quitarlo de la barra vuelve al escritorio sin pisar otro con su nombre");
+            // Uno del escritorio público (lo que un instalador deja "para todos") también sale, y vuelve allá.
+            string pub = System.IO.Path.Combine(raiz, "Publico");
+            Directory.CreateDirectory(pub);
+            DelEscritorio.Publico = pub;
+            string pacc = System.IO.Path.Combine(pub, "Remoto.lnk");
+            File.WriteAllText(pacc, "x");
+            string pg = DelEscritorio.EnElEscritorio(pacc) ? DelEscritorio.Guardar(pacc, lat) : null;
+            Ok(pg != null && !File.Exists(pacc) && DelEscritorio.EsGuardado(pg, lat) && pg.StartsWith(DelEscritorio.CarpetaPublico(lat), StringComparison.OrdinalIgnoreCase),
+                "un acceso del escritorio público también sale y se guarda aparte");
+            string pv = DelEscritorio.Devolver(pg);
+            Ok(pv != null && File.Exists(pacc) && !File.Exists(System.IO.Path.Combine(esc, "Remoto.lnk")),
+                "el del escritorio público vuelve al público, no al de la persona");
         }
-        finally { DelEscritorio.Escritorio = escAntes; try { Directory.Delete(raiz, true); } catch { } }
+        finally { DelEscritorio.Escritorio = escAntes; DelEscritorio.Publico = pubAntes; try { Directory.Delete(raiz, true); } catch { } }
         // Con una app de la Tienda que trae Windows (la Calculadora), una ruta de una versión vieja se pasa a su dirección fija.
         string calc = Paquetes.ExeDe("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
         if (calc != null && calc.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0)

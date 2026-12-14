@@ -386,11 +386,14 @@ class Elemento
 
 // Los accesos (.lnk, .url) que se sueltan en la barra desde el escritorio se mueven a la carpeta escritorio\ de
 // Lateral: salen del escritorio sin borrarse, y vuelven a él si se quitan de la barra o al desinstalar.
-// Solo el escritorio de la persona: el público es de todos y moverlo pide administrador.
+// También los del escritorio público (los que un instalador pone "para todos los usuarios"): esos se guardan en
+// escritorio\publico\ para volver allá. Si Windows no deja moverlos (en muchas PCs pide administrador), se quedan.
 static class DelEscritorio
 {
     public static string Escritorio = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);   // las pruebas lo cambian
+    public static string Publico = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
     public static string Carpeta(string dir) { return Path.Combine(dir, "escritorio"); }
+    public static string CarpetaPublico(string dir) { return Path.Combine(Carpeta(dir), "publico"); }
 
     public static bool EsAcceso(string ruta)
     {
@@ -410,14 +413,20 @@ static class DelEscritorio
     }
 
     // Un acceso suelto en el escritorio (no en una carpeta del escritorio).
-    public static bool EnElEscritorio(string ruta) { return EsAcceso(ruta) && File.Exists(ruta) && EstaEn(ruta, Escritorio); }
+    public static bool EnElEscritorio(string ruta) { return EsAcceso(ruta) && File.Exists(ruta) && (EstaEn(ruta, Escritorio) || EstaEn(ruta, Publico)); }
     // Un acceso que Lateral guardó al quitarlo del escritorio.
-    public static bool EsGuardado(string ruta, string dir) { return EsAcceso(ruta) && EstaEn(ruta, Carpeta(dir)); }
+    public static bool EsGuardado(string ruta, string dir) { return EsAcceso(ruta) && (EstaEn(ruta, Carpeta(dir)) || EstaEn(ruta, CarpetaPublico(dir))); }
 
     // Lo mueve a la carpeta de Lateral. Devuelve la ruta nueva, o null si no se pudo (entonces se queda donde estaba).
-    public static string Guardar(string ruta, string dir) { return Mover(ruta, Carpeta(dir)); }
-    // Lo devuelve al escritorio. Devuelve la ruta nueva, o null si no se pudo.
-    public static string Devolver(string ruta) { return Mover(Environment.ExpandEnvironmentVariables(ruta), Escritorio); }
+    public static string Guardar(string ruta, string dir) { return Mover(ruta, EstaEn(ruta, Publico) ? CarpetaPublico(dir) : Carpeta(dir)); }
+    // Lo devuelve al escritorio de donde vino (si al público no se puede, al de la persona). Devuelve la ruta nueva, o null.
+    public static string Devolver(string ruta)
+    {
+        ruta = Environment.ExpandEnvironmentVariables(ruta);
+        string r = null;
+        if (string.Equals(Path.GetFileName(Path.GetDirectoryName(ruta) ?? ""), "publico", StringComparison.OrdinalIgnoreCase)) r = Mover(ruta, Publico);
+        return r ?? Mover(ruta, Escritorio);
+    }
 
     static string Mover(string ruta, string carpeta)
     {

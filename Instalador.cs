@@ -385,19 +385,30 @@ class Instalador : Window
         string c = Path.Combine(dir, "escritorio");
         if (!Directory.Exists(c)) return;
         string esc = prueba ? Path.Combine(dir, "_escritorio_prueba") : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        Directory.CreateDirectory(esc);
-        foreach (var f in Directory.GetFiles(c))
+        string pub = prueba ? esc : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+        string cp = Path.Combine(c, "publico");   // los que vinieron del escritorio público
+        if (Directory.Exists(cp))
         {
-            try
-            {
-                string n = Path.GetFileNameWithoutExtension(f), x = Path.GetExtension(f), d = Path.Combine(esc, n + x);
-                for (int i = 2; File.Exists(d); i++) d = Path.Combine(esc, n + " (" + i + ")" + x);
-                File.Move(f, d);
-            }
-            catch { }
+            foreach (var f in Directory.GetFiles(cp)) if (!MoverA(f, pub)) MoverA(f, esc);
+            try { Directory.Delete(cp); } catch { }
         }
+        foreach (var f in Directory.GetFiles(c)) MoverA(f, esc);
         try { Directory.Delete(c); } catch { }   // solo si quedó vacía
-        try { SHChangeNotify(0x00001000 /* SHCNE_UPDATEDIR */, 0x0005 | 0x1000 /* SHCNF_PATHW | SHCNF_FLUSH */, esc, null); } catch { }   // que el escritorio los muestre ya
+        foreach (var e in new[] { esc, pub })
+            try { SHChangeNotify(0x00001000 /* SHCNE_UPDATEDIR */, 0x0005 | 0x1000 /* SHCNF_PATHW | SHCNF_FLUSH */, e, null); } catch { }   // que el escritorio los muestre ya
+    }
+
+    static bool MoverA(string f, string carpeta)
+    {
+        try
+        {
+            Directory.CreateDirectory(carpeta);
+            string n = Path.GetFileNameWithoutExtension(f), x = Path.GetExtension(f), d = Path.Combine(carpeta, n + x);
+            for (int i = 2; File.Exists(d); i++) d = Path.Combine(carpeta, n + " (" + i + ")" + x);
+            File.Move(f, d);
+            return true;
+        }
+        catch { return false; }
     }
 
     [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
