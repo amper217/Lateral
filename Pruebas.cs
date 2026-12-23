@@ -440,6 +440,26 @@ static partial class Pruebas
                 "el del escritorio público vuelve al público, no al de la persona");
         }
         finally { DelEscritorio.Escritorio = escAntes; DelEscritorio.Publico = pubAntes; try { Directory.Delete(raiz, true); } catch { } }
+        // Pantalla completa: un video de Opera/Chrome sigue marcado como maximizado; Codex maximizado no se confunde.
+        var monPc = new Win.RECT { L = 0, T = 0, R = 1920, B = 1080 };
+        var exacta = new Win.RECT { L = 0, T = 0, R = 1920, B = 1080 };
+        var maxi = new Win.RECT { L = -9, T = -9, R = 1929, B = 1089 };
+        var chica = new Win.RECT { L = 100, T = 100, R = 900, B = 700 };
+        Ok(Barra.EsPantallaCompleta(true, 0x170B0000, exacta, monPc, 2)            // Opera con un video de YouTube
+            && Barra.EsPantallaCompleta(false, 0x160B0000, exacta, monPc, 0)      // un juego en ventana sin bordes
+            && Barra.EsPantallaCompleta(true, 0x17CF0000, maxi, monPc, 3)         // un juego de verdad (Direct3D)
+            && !Barra.EsPantallaCompleta(true, 0x170B0000, maxi, monPc, 2)        // maximizada sin título que se sale del monitor
+            && !Barra.EsPantallaCompleta(true, 0x170B0000, exacta, monPc, 0)      // maximizada justa, pero Windows no ve pantalla completa
+            && !Barra.EsPantallaCompleta(true, 0x17CF0000, maxi, monPc, 2)        // maximizada normal, con barra de título
+            && !Barra.EsPantallaCompleta(false, 0x160B0000, chica, monPc, 2),     // sin título pero chica
+            "un video en pantalla completa se reconoce aunque el navegador siga maximizado, y una app maximizada no");
+        // La tarea de inicio: abre este .exe con --inicio, sin límite de tiempo, con prioridad normal y solo para esta persona.
+        string tx = ConWindows.TareaXml(@"C:\Prog & Co\Lateral.exe", @"PC\Ana");
+        Ok(tx.Contains("<Command>C:\\Prog &amp; Co\\Lateral.exe</Command>") && tx.Contains("<Arguments>--inicio</Arguments>")
+            && tx.Contains("<WorkingDirectory>C:\\Prog &amp; Co</WorkingDirectory>") && tx.Contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>")
+            && tx.Contains("<Priority>4</Priority>") && tx.Contains("<LogonTrigger><Enabled>true</Enabled><UserId>PC\\Ana</UserId>")
+            && tx.Contains("<RunLevel>LeastPrivilege</RunLevel>") && !tx.Contains("& Co"),
+            "la tarea de inicio abre Lateral al iniciar sesión, sin límite de tiempo y sin pedir administrador");
         // Con una app de la Tienda que trae Windows (la Calculadora), una ruta de una versión vieja se pasa a su dirección fija.
         string calc = Paquetes.ExeDe("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
         if (calc != null && calc.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0)

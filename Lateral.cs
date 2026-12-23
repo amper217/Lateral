@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Lateral")]
 [assembly: AssemblyDescription("Barra lateral de apps para Windows")]
 [assembly: AssemblyCopyright("© 2026 amper217. Freeware, all rights reserved.")]
-[assembly: AssemblyVersion("1.5.5.0")]
-[assembly: AssemblyFileVersion("1.5.5.0")]
+[assembly: AssemblyVersion("1.5.6.0")]
+[assembly: AssemblyFileVersion("1.5.6.0")]
 
 partial class Barra : Window
 {
@@ -68,7 +68,8 @@ partial class Barra : Window
         SenalAjustes = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\LateralAjustes");
         // El instalador pide cerrarla con esta señal.
         SenalCerrar = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\LateralCerrar");
-        if (!nuevo) { SenalAjustes.Set(); return 0; }
+        if (!nuevo) { if (a0 != ConWindows.Argumento) SenalAjustes.Set(); return 0; }
+        if (a0 == ConWindows.Argumento) ConWindows.EsperarEscritorio();   // la abrió la tarea al iniciar sesión
 
         var cfg = Config.Cargar(Dir);
         var apps = Lista.Cargar(Dir);
@@ -101,6 +102,7 @@ partial class Barra : Window
         // Los topes de consumo (Topes.cs) se ponen medio minuto después: el arranque no se frena.
         Topes.Reiniciada = a0 == "--reiniciada";
         Despues(Topes.EsperaInicial, Topes.Arrancar);
+        Despues(20000, () => System.Threading.ThreadPool.QueueUserWorkItem(_ => ConWindows.PasarATarea()));   // si aún arranca desde la carpeta Inicio
         app.Run();
         Topes.Terminar();
         if (Actualizador.Reiniciar || Topes.Reiniciar || Reabrir)
@@ -1822,18 +1824,30 @@ partial class Barra : Window
         var mon = Win.MonitorFromWindow(fg, 2);
         if (mon != monitorH) return false;   // pantalla completa en otro monitor: no estorba
         int quns;
-        if (!(Win.SHQueryUserNotificationState(out quns) == 0 && quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */))
+        if (Win.SHQueryUserNotificationState(out quns) != 0) quns = 0;
+        if (quns != 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */)
         {
-            if (Win.IsZoomed(fg)) return false;   // maximizada: es una app normal, no pantalla completa
-            if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
             Win.RECT r;
             if (!Win.GetWindowRect(fg, out r)) return false;
             var mi = new Win.MONITORINFOEX { cb = Marshal.SizeOf(typeof(Win.MONITORINFOEX)) };
             if (!Win.GetMonitorInfo(mon, ref mi)) return false;
-            if (!(r.L <= mi.mon.L && r.T <= mi.mon.T && r.R >= mi.mon.R && r.B >= mi.mon.B)) return false;
+            if (!EsPantallaCompleta(Win.IsZoomed(fg), Win.GetWindowLong(fg, -16), r, mi.mon, quns)) return false;
         }
         // Lo caro al final (abre el proceso de la ventana): la tecla Windows sobre un juego deja ver la barra mientras Inicio esté abierto.
         return !Ventanas.EsMenuDeWindows(fg);
+    }
+
+    // Sin barra de título y tapando todo el monitor. Una ventana maximizada es una app normal (Codex y otras con su
+    // propio marco tapan todo), salvo una: Opera y Chrome con un video en pantalla completa se quedan marcados como
+    // maximizados. Esa se reconoce porque Windows avisa que hay una app en pantalla completa (QUNS_BUSY) y la ventana
+    // mide justo el monitor (una maximizada se sale unos píxeles por los bordes).
+    public static bool EsPantallaCompleta(bool maximizada, int estilo, Win.RECT r, Win.RECT mon, int quns)
+    {
+        if (quns == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */) return true;
+        if ((estilo & 0x00C00000) == 0x00C00000) return false;   // con barra de título: no es pantalla completa
+        if (!(r.L <= mon.L && r.T <= mon.T && r.R >= mon.R && r.B >= mon.B)) return false;
+        if (!maximizada) return true;
+        return quns == 2 /* QUNS_BUSY */ && r.L == mon.L && r.T == mon.T && r.R == mon.R && r.B == mon.B;
     }
     static readonly uint miPid = (uint)Process.GetCurrentProcess().Id;
 

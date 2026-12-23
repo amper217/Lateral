@@ -661,34 +661,132 @@ class Lista
 }
 
 // ======================================================================= INICIAR CON WINDOWS
-// Un acceso Lateral.lnk en la carpeta Inicio. Apagarlo solo le cambia el nombre a .desactivado.
+// Con una tarea programada "al iniciar sesión": Windows la corre en cuanto entras. Lo de la carpeta Inicio, en
+// cambio, Windows lo abre al final y cuando la PC se desocupa (con varias apps de inicio, minutos después).
+// Si la tarea no se puede crear, queda el acceso Lateral.lnk en la carpeta Inicio. Apagado = Lateral.lnk.desactivado
+// (así el instalador sabe que lo apagaste).
 static class ConWindows
 {
     static string Acceso { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Lateral.lnk"); } }
-    public static bool Activo { get { return File.Exists(Acceso); } }
+    public static string Tarea { get { return "Lateral (" + Environment.UserName + ")"; } }
+    public const string Argumento = "--inicio";   // así la abre la tarea: espera a la barra de tareas de Windows
+    public static bool Activo { get { return File.Exists(Acceso) || HayTarea(); } }
+
+    static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
 
     public static void Cambiar(bool encender)
     {
         string off = Acceso + ".desactivado";
         if (encender)
         {
+            if (CrearTarea(Exe))
+            {
+                foreach (var r in new[] { Acceso, off }) try { if (File.Exists(r)) File.Delete(r); } catch { }
+                return;
+            }
             if (File.Exists(Acceso)) return;
             if (File.Exists(off)) { File.Move(off, Acceso); return; }
-            // No estaba instalada con el instalador: el acceso apunta a este mismo .exe.
-            string exe = Assembly.GetExecutingAssembly().Location;
-            var sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { Acceso });
-            var t = a.GetType();
-            t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, a, new object[] { exe });
-            t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, a, new object[] { Path.GetDirectoryName(exe) });
-            t.InvokeMember("Description", BindingFlags.SetProperty, null, a, new object[] { "Lateral" });
-            t.InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
+            CrearAcceso(Acceso, Exe);   // no estaba instalada con el instalador: el acceso apunta a este mismo .exe
         }
-        else if (File.Exists(Acceso))
+        else
         {
-            if (File.Exists(off)) File.Delete(off);
-            File.Move(Acceso, off);
+            bool habia = BorrarTarea();
+            if (File.Exists(Acceso)) { if (File.Exists(off)) File.Delete(off); File.Move(Acceso, off); }
+            else if (habia && !File.Exists(off)) { try { CrearAcceso(off, Exe); } catch { } }
         }
+    }
+
+    // Al abrir Lateral: si arranca con el acceso de la carpeta Inicio que apunta a ESTE .exe, se pasa a la tarea.
+    // (Las copias de prueba apuntan a otro .exe y no tocan nada.)
+    public static void PasarATarea()
+    {
+        try
+        {
+            if (!File.Exists(Acceso) || !string.Equals(Destino(Acceso), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase)) return;
+            if (CrearTarea(Exe)) { File.Delete(Acceso); Barra.Log("inicio con Windows: ahora con una tarea programada (abre al iniciar sesión)"); }
+            else Barra.Log("inicio con Windows: no pude crear la tarea; sigue en la carpeta Inicio");
+        }
+        catch (Exception ex) { Barra.Log("inicio con Windows: " + ex.Message); }
+    }
+
+    // Abierta por la tarea: Windows puede estar armando el escritorio. Espera (hasta 1 min) a su barra de tareas.
+    public static void EsperarEscritorio()
+    {
+        var t = System.Diagnostics.Stopwatch.StartNew();
+        while (FindWindow("Shell_TrayWnd", null) == IntPtr.Zero && t.ElapsedMilliseconds < 60000) System.Threading.Thread.Sleep(250);
+        if (t.ElapsedMilliseconds > 0) System.Threading.Thread.Sleep(1000);   // que termine de acomodarse
+        Barra.Log("inicio con Windows: barra de tareas lista tras " + t.ElapsedMilliseconds / 1000.0 + " s");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr FindWindow(string clase, string titulo);
+
+    public static string TareaXml(string exe, string usuario)
+    {
+        Func<string, string> x = System.Security.SecurityElement.Escape;
+        return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
+            + "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
+            + "  <RegistrationInfo><Author>Lateral</Author><Description>Abre Lateral al iniciar sesión.</Description></RegistrationInfo>\r\n"
+            + "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + x(usuario) + "</UserId></LogonTrigger></Triggers>\r\n"
+            + "  <Principals><Principal id=\"Author\"><UserId>" + x(usuario) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n"
+            + "  <Settings>\r\n"
+            + "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n"
+            + "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n"
+            + "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n"
+            + "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n"   // sin esto Windows la cerraría a los 3 días
+            + "    <Priority>4</Priority>\r\n"                          // normal (la de fábrica, 7, la frena)
+            + "    <Enabled>true</Enabled>\r\n"
+            + "  </Settings>\r\n"
+            + "  <Actions Context=\"Author\"><Exec><Command>" + x(exe) + "</Command><Arguments>" + Argumento + "</Arguments><WorkingDirectory>" + x(Path.GetDirectoryName(exe)) + "</WorkingDirectory></Exec></Actions>\r\n"
+            + "</Task>\r\n";
+    }
+
+    public static bool CrearTarea(string exe)
+    {
+        string f = Path.Combine(Path.GetTempPath(), "lateral_tarea_" + Guid.NewGuid().ToString("N") + ".xml");
+        try
+        {
+            File.WriteAllText(f, TareaXml(exe, System.Security.Principal.WindowsIdentity.GetCurrent().Name), Encoding.Unicode);
+            return Schtasks("/Create /TN \"" + Tarea + "\" /XML \"" + f + "\" /F") == 0;
+        }
+        catch { return false; }
+        finally { try { File.Delete(f); } catch { } }
+    }
+    public static bool BorrarTarea() { return HayTarea() && Schtasks("/Delete /TN \"" + Tarea + "\" /F") == 0; }
+    static bool HayTarea() { return Schtasks("/Query /TN \"" + Tarea + "\"") == 0; }
+
+    static int Schtasks(string args)
+    {
+        try
+        {
+            var i = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args)
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (var p = System.Diagnostics.Process.Start(i))
+            {
+                p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+                return p.WaitForExit(15000) ? p.ExitCode : -1;
+            }
+        }
+        catch { return -1; }
+    }
+
+    static object Shell() { return Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); }
+    static void CrearAcceso(string lnk, string exe)
+    {
+        var sh = Shell();
+        var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+        var t = a.GetType();
+        t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, a, new object[] { exe });
+        t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, a, new object[] { Path.GetDirectoryName(exe) });
+        t.InvokeMember("Description", BindingFlags.SetProperty, null, a, new object[] { "Lateral" });
+        t.InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
+    }
+    static string Destino(string lnk)
+    {
+        var sh = Shell();
+        var a = sh.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+        string r = (string)a.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, a, null);
+        return string.IsNullOrEmpty(r) ? "" : Path.GetFullPath(r);
     }
 }
 

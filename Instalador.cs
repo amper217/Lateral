@@ -261,6 +261,18 @@ class Instalador : Window
         return string.Equals(Path.GetFullPath(d).TrimEnd('\\'), Path.GetFullPath(dir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(d);
     }
     static string Inicio { get { return Environment.GetFolderPath(Environment.SpecialFolder.Startup); } }
+
+    // La tarea programada con la que Lateral abre al iniciar sesión (el mismo nombre que en ConWindows).
+    static void BorrarTareaInicio()
+    {
+        try
+        {
+            var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/Delete /TN \"Lateral (" + Environment.UserName + ")\" /F")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (var p = Process.Start(i)) { p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd(); p.WaitForExit(15000); }
+        }
+        catch { }
+    }
     static string Programas { get { return Environment.GetFolderPath(Environment.SpecialFolder.Programs); } }
     bool InicioApagado() { return File.Exists(Path.Combine(Inicio, "Lateral.lnk.desactivado")) && !File.Exists(Path.Combine(Inicio, "Lateral.lnk")); }
 
@@ -322,6 +334,7 @@ class Instalador : Window
         if (prueba) return;
         Mostrar(X("Creando accesos...", "Creating shortcuts..."), Claro);
         string lat = Path.Combine(dir, "Lateral.exe");
+        BorrarTareaInicio();   // si el inicio queda encendido, Lateral la vuelve a crear al abrir (ver ConWindows)
         foreach (var carpeta in new[] { Programas, Inicio })
             foreach (var viejo in new[] { "Lateral.lnk", "Lateral.lnk.desactivado" })
             {
@@ -366,6 +379,7 @@ class Instalador : Window
                     if (File.Exists(r) && EsMio(r)) File.Delete(r);
                 }
             try { Registry.CurrentUser.DeleteSubKey(Clave, false); } catch { }
+            BorrarTareaInicio();
         }
         DevolverAlEscritorio();
         var archivos = new List<string> { "Lateral.exe", "Lateral_anterior.exe", "Lateral_nueva.exe", "lateral.ico", "LICENSE", "LEEME.txt", "README.txt", "log.txt" };
